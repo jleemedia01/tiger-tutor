@@ -57,7 +57,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 
   <div id="students" class="hidden">
     <p class="note">학생 이름을 넣고 코드를 만들어 나눠 주세요. 학생은 타이거튜터 첫 화면 <b>내 코드</b> 칸에 이 코드를 넣으면 돼요. 이름 말고 다른 개인정보는 받지 않아요.</p>
-    <div class="row" style="margin-top:10px"><input id="sName" placeholder="학생 이름 (예: 김민지)" style="flex:2"><select id="sLvl" style="flex:1"><option value="0">학년</option><option value="1">중1</option><option value="2">중2</option><option value="3">중3</option></select><button class="main" id="sAdd">코드 만들기</button></div>
+    <div class="row" style="margin-top:10px"><input id="sName" placeholder="학생 이름 (예: 김민지)" style="flex:2"><input id="sCode" placeholder="코드 (비우면 자동)" style="flex:1;text-transform:uppercase" maxlength="12"><select id="sLvl" style="flex:1"><option value="0">학년</option><option value="1">중1</option><option value="2">중2</option><option value="3">중3</option></select><button class="main" id="sAdd">코드 만들기</button></div>
     <p class="note" id="sMsg"></p>
     <div id="sList"></div>
   </div>
@@ -163,7 +163,7 @@ async function loadStu(){const box=$("sList");$("sMsg").textContent="불러오�
       c.append(del);box.append(c)})
   }catch(e){$("sMsg").textContent="학생 목록을 불러오지 못했어요."}}
 $("sAdd").onclick=async()=>{const name=$("sName").value.trim();if(!name){$("sMsg").textContent="학생 이름을 넣어 주세요.";return}
-  $("sAdd").disabled=true;try{const r=await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({add:{name,lvl:+$("sLvl").value}})});if(!r.ok)throw 0;$("sName").value="";await loadStu()}catch(e){$("sMsg").textContent="코드를 만들지 못했어요. 다시 눌러 주세요."}$("sAdd").disabled=false};
+  $("sAdd").disabled=true;try{const r=await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({add:{name,lvl:+$("sLvl").value,code:$("sCode").value.trim()}})});if(r.status===400){$("sMsg").textContent="그 코드는 쓸 수 없어요 (이미 있거나, 영문·숫자 4~12자가 아님).";$("sAdd").disabled=false;return}if(!r.ok)throw 0;$("sName").value="";$("sCode").value="";await loadStu()}catch(e){$("sMsg").textContent="코드를 만들지 못했어요. 다시 눌러 주세요."}$("sAdd").disabled=false};
 $("sName").addEventListener("keydown",e=>{if(e.key==="Enter")$("sAdd").click()});
 
 $("add").onclick=()=>{C.units.push({id:uid(),name:`${C.units.length+1}단원`,lvl:0,ex:[],words:[],text:""});mark();render();$("units").lastChild.scrollIntoView({behavior:"smooth"})};

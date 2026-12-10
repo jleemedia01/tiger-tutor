@@ -186,7 +186,10 @@ export default {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
       if (!env.DATA) return json({ error: "storage" }, 500, cors);
       const all = await getStudents(env);
-      if (b.add) { const c = newCode(new Set(Object.keys(all))); all[c] = { name: clean(b.add.name, 30) || "학생", lvl: [1, 2, 3].includes(+b.add.lvl) ? +b.add.lvl : 0, created: Date.now() }; }
+      if (b.add) {
+        const want = String(b.add.code || "").trim().toUpperCase();
+        if (want && (!/^[A-Z0-9]{4,12}$/.test(want) || all[want] || want === ACCESS || want === teacherCode)) return json({ error: "code_taken" }, 400, cors);
+        const c = want || newCode(new Set(Object.keys(all))); all[c] = { name: clean(b.add.name, 30) || "학생", lvl: [1, 2, 3].includes(+b.add.lvl) ? +b.add.lvl : 0, created: Date.now() }; }
       if (b.remove && all[b.remove]) { delete all[b.remove]; await env.DATA.delete("stats:" + b.remove); }
       if (b.rename && all[b.rename.code]) all[b.rename.code].name = clean(b.rename.name, 30) || all[b.rename.code].name;
       if (Object.keys(all).length > 500) return json({ error: "too_many" }, 400, cors);
