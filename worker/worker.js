@@ -3,6 +3,7 @@
 // - POST /tts  : 영어 문장 → ElevenLabs 감정 음성(mp3)
 // - GET  /curriculum : 학원 교과과정 (학생·선생님 코드)
 // - POST /curriculum : 교과과정 저장 (선생님 코드)
+// - GET/POST /students : 학생 코드 발급·기록 (선생님)   GET /me : 코드 주인 확인
 // - POST /extract    : 교재 사진 → 단원 표현·단어·본문 자동 추출 (선생님 코드)
 // API 키는 Cloudflare Secret에만 있고 화면 코드에는 없습니다.
 
@@ -47,7 +48,7 @@ Conversation so far:
 ${hist}`;
 }
 
-async function chat(b, env, cors) {
+async function chat(b, env, cors, ctx, student) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -55,7 +56,9 @@ async function chat(b, env, cors) {
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) return json({ error: "claude", detail: j?.error?.message || r.status }, 502, cors);
-  return json(parseReply((j.content || []).map(c => c.text || "").join("")), 200, cors);
+  const out = parseReply((j.content || []).map(c => c.text || "").join(""));
+  if (student && env.DATA && ctx) ctx.waitUntil(recordStats(env, student, b, out).catch(() => {}));
+  return json(out, 200, cors);
 }
 
 // Claude 답에서 JSON만 꺼내기. ```json 감싸기나 중간 잘림이 있어도 엘리 대사는 살린다
@@ -120,8 +123,29 @@ If something is not on the page, use an empty value.`;
   catch { return json({ error: "parse" }, 502, cors); }
 }
 
+// ---------- 학생 코드·기록 ----------
+const ALPH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const newCode = taken => { for (;;) { let c = ""; const a = crypto.getRandomValues(new Uint8Array(6)); for (const x of a) c += ALPH[x % ALPH.length]; if (!taken.has(c)) return c; } };
+const getStudents = async env => (env.DATA && await env.DATA.get("students", "json")) || {};
+async function recordStats(env, code, b, out) {
+  const key = "stats:" + code;
+  const st = (await env.DATA.get(key, "json")) || { n: 0, w: 0, fixes: [], used: {}, days: [] };
+  const said = [...(Array.isArray(b.hist) ? b.hist : [])].reverse().find(h => h.r === "Student")?.t || "";
+  st.n += 1; st.w += (String(said).match(/[A-Za-z']+/g) || []).length;
+  if (out.fix && out.fix.better) { st.fixes.unshift({ said: clean(said, 200), better: clean(out.fix.better, 200), why: clean(out.fix.why, 200), at: Date.now() }); st.fixes = st.fixes.slice(0, 30); }
+  if (b.cur && Array.isArray(b.cur.ex) && Array.isArray(out.used)) {
+    const u = clean(b.cur.name, 80) || "단원"; const set = new Set(st.used[u] || []);
+    out.used.forEach(i => { if (Number.isInteger(i) && b.cur.ex[i]) set.add(clean(b.cur.ex[i], 120)); });
+    if (set.size) st.used[u] = [...set];
+  }
+  const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  if (st.days[0] !== day) st.days = [day, ...st.days].slice(0, 60);
+  st.last = Date.now();
+  await env.DATA.put(key, JSON.stringify(st));
+}
+
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const origin = req.headers.get("Origin") || "";
     const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean);
     const ok = allowed.includes(origin);
@@ -135,10 +159,20 @@ export default {
     const path = new URL(req.url).pathname;
     if (req.method === "GET" && path === "/") return json({ ok: true, name: "tiger-tutor-api" }, 200, cors);
     if (!ok) return json({ error: "origin" }, 403, cors);
-    const code = req.headers.get("X-Access-Code") || "";
+    const code = (req.headers.get("X-Access-Code") || "").trim();
     const teacherCode = env.TEACHER_CODE || env.ACCESS_CODE;
     const isTeacher = !!teacherCode && code === teacherCode;
-    if (env.ACCESS_CODE && code !== env.ACCESS_CODE && !isTeacher) return json({ error: "code" }, 401, cors);
+    const students = (code && !isTeacher && code !== env.ACCESS_CODE) ? await getStudents(env) : {};
+    const sCode = code.toUpperCase();
+    const student = students[sCode] ? sCode : "";
+    if (env.ACCESS_CODE && code !== env.ACCESS_CODE && !isTeacher && !student) return json({ error: "code" }, 401, cors);
+    if (path === "/me") return json({ role: isTeacher ? "teacher" : student ? "student" : "guest", name: student ? students[sCode].name : "", lvl: student ? students[sCode].lvl || 0 : 0 }, 200, cors);
+    if (path === "/students" && req.method === "GET") {
+      if (!isTeacher) return json({ error: "teacher" }, 403, cors);
+      const all = await getStudents(env);
+      const list = await Promise.all(Object.entries(all).map(async ([c, v]) => ({ code: c, ...v, stats: (await env.DATA.get("stats:" + c, "json")) || null })));
+      return json({ students: list.sort((a, b) => (a.created || 0) - (b.created || 0)) }, 200, cors);
+    }
     if (path === "/curriculum" && req.method === "GET") {
       if (!env.DATA) return json({ units: [] }, 200, cors);
       const c = await env.DATA.get(CUR_KEY, "json");
@@ -146,6 +180,17 @@ export default {
     }
     if (req.method !== "POST") return json({ error: "method" }, 405, cors);
     const b = await req.json().catch(() => ({}));
+    if (path === "/students") {
+      if (!isTeacher) return json({ error: "teacher" }, 403, cors);
+      if (!env.DATA) return json({ error: "storage" }, 500, cors);
+      const all = await getStudents(env);
+      if (b.add) { const c = newCode(new Set(Object.keys(all))); all[c] = { name: clean(b.add.name, 30) || "학생", lvl: [1, 2, 3].includes(+b.add.lvl) ? +b.add.lvl : 0, created: Date.now() }; }
+      if (b.remove && all[b.remove]) { delete all[b.remove]; await env.DATA.delete("stats:" + b.remove); }
+      if (b.rename && all[b.rename.code]) all[b.rename.code].name = clean(b.rename.name, 30) || all[b.rename.code].name;
+      if (Object.keys(all).length > 500) return json({ error: "too_many" }, 400, cors);
+      await env.DATA.put("students", JSON.stringify(all));
+      return json({ ok: true }, 200, cors);
+    }
     if (path === "/curriculum" || path === "/extract") {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
       if (path === "/extract") return extract(b, env, cors);
@@ -154,7 +199,7 @@ export default {
       await env.DATA.put(CUR_KEY, JSON.stringify(c));
       return json(c, 200, cors);
     }
-    if (path === "/chat") return chat(b, env, cors);
+    if (path === "/chat") return chat(b, env, cors, ctx, student);
     if (path === "/tts") return tts(b, env, cors);
     return json({ error: "not found" }, 404, cors);
   },

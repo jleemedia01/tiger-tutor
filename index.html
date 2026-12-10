@@ -90,7 +90,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
     <div class="chips" id="chips"></div>
     <p class="note" id="curNote">학년별 단원은 예시입니다. 단원을 고르면 엘리가 대화 속에서 그 표현을 쓰도록 자연스럽게 이끌어요. 쓴 표현은 색이 채워집니다.</p>
     <div class="row voice"><label>내 캐릭터</label></div><div class="pick" id="pick"></div>
-    <div class="row voice"><label for="code">학원 코드</label><input id="code" type="password" placeholder="선생님께 받은 코드" autocomplete="off" style="flex:1"><span id="stat" class="note" style="margin:0"></span></div>
+    <div class="row voice"><label for="code">내 코드</label><input id="code" placeholder="선생님께 받은 내 코드" autocomplete="off" autocapitalize="characters" spellcheck="false" style="flex:1;text-transform:uppercase;letter-spacing:2px"><span id="stat" class="note" style="margin:0"></span></div>
   </div>
 </div>
 
@@ -195,7 +195,7 @@ async function speak(voiceText){
   stat("목소리 준비 중…");
   try{
     const r=await fetch(API+"/tts",{method:"POST",headers:headers(),body:JSON.stringify({text:voiceText})});
-    if(!r.ok)throw new Error(r.status===401?"학원 코드를 확인해 주세요":"음성 오류 ("+r.status+")");
+    if(!r.ok)throw new Error(r.status===401?"내 코드를 확인해 주세요":"음성 오류 ("+r.status+")");
     const ab=await r.arrayBuffer();
     const b=await new Promise((ok,no)=>c.decodeAudioData(ab,ok,no));
     const s=c.createBufferSource();s.buffer=b;s.connect(an);s.onended=()=>{if(src===s){src=null;pose("idle")}};src=s;pose(moodOf(voiceText));s.start();stat("");
@@ -244,12 +244,17 @@ async function loadCur(){if(!API||!$("code").value.trim())return;
   try{const r=await fetch(API+"/curriculum",{headers:{"X-Access-Code":$("code").value.trim()}});if(!r.ok)return;const d=await r.json();
     TU=Array.isArray(d.units)?d.units.filter(x=>x&&x.ex&&x.ex.length||x.text):[];TCUR=d.current||"";
     if(d.title)$("who").textContent="Ellie · "+d.title;units($("unit").value)}catch(e){}}
-$("code").addEventListener("change",loadCur);
+async function whoAmI(){const c=$("code").value.trim();if(!API||!c)return;
+  try{const r=await fetch(API+"/me",{headers:{"X-Access-Code":c}});
+    if(r.status===401){stat("코드를 다시 확인해 주세요");return}
+    const d=await r.json();if(d.role==="student"){stat("");show(`Hi ${d.name}! I'm Ellie. Let's chat!`,`${d.name} 학생, 반가워요! 아무 말이나 영어로 걸어 보세요.`,`[excited] Hi! I'm Ellie. Let's chat!`);
+      if(d.lvl&&$("lvl").value!==String(d.lvl)){$("lvl").value=String(d.lvl);units()}}}catch(e){}}
+$("code").addEventListener("change",()=>{$("code").value=$("code").value.trim().toUpperCase();store.set("ellieCode",$("code").value);whoAmI();loadCur()});
 $("cSave").addEventListener("click",()=>{const ex=$("cEx").value.split("\n").map(s=>s.trim()).filter(Boolean).slice(0,12);
   if(!ex.length){$("curNote").textContent="목표 표현을 한 줄 이상 적어 주세요.";return}
   cur={name:$("cName").value.trim()||"이번 주 진도",ex};usedSet=new Set();store.set("ellieCur",JSON.stringify(cur));
   $("curNote").textContent="저장했어요. 이제 엘리가 이 표현들을 쓰도록 대화를 이끌어요.";chips()});
-units();loadCur();
+units();loadCur();whoAmI();
 
 function picker(){const p=$("pick");p.textContent="";ANI.forEach(([a,k])=>{const b=document.createElement("button");b.type="button";b.setAttribute("aria-label",k);b.setAttribute("aria-pressed",a===me);const i=document.createElement("img");i.src=img(a,"thumb");i.alt="";b.appendChild(i);b.onclick=()=>{me=a;try{localStorage.setItem("ttMe",a)}catch(e){}picker();document.querySelectorAll(".ava").forEach(x=>x.src=img(a,x.dataset.p||"idle"))};p.appendChild(b)})}
 picker();
@@ -270,7 +275,7 @@ $("f").addEventListener("submit",async e=>{
   try{
     if(!API)throw new Error("서버 주소가 아직 설정되지 않았어요");
     const r=await fetch(API+"/chat",{method:"POST",headers:headers(),body:JSON.stringify({lvl:$("lvl").value,topic:topic.en,hist,cur,unused:cur?cur.ex.map((x,i)=>usedSet.has(i)?null:i).filter(x=>x!==null):[]})});
-    if(r.status===401)throw new Error("학원 코드를 확인해 주세요");
+    if(r.status===401)throw new Error("내 코드를 확인해 주세요");
     if(!r.ok)throw new Error("서버 오류 ("+r.status+")");
     const a=await r.json();wait.remove();
     if(a.fix&&a.fix.better){const f=document.createElement("div");f.className="fix";const b=document.createElement("b");b.textContent=String(a.fix.better);f.append("✏️ 이렇게 말하면 더 자연스러워요",b,String(a.fix.why||""));chat.appendChild(f);st.fixes.push({better:String(a.fix.better),why:String(a.fix.why||"")})}
