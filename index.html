@@ -90,7 +90,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
     <div class="chips" id="chips"></div>
     <p class="note" id="curNote">학년별 단원은 예시입니다. 단원을 고르면 엘리가 대화 속에서 그 표현을 쓰도록 자연스럽게 이끌어요. 쓴 표현은 색이 채워집니다.</p>
     <div class="row voice"><label>내 캐릭터</label></div><div class="pick" id="pick"></div>
-    <div class="row voice"><label for="code">내 코드</label><input id="code" placeholder="선생님께 받은 내 코드" autocomplete="off" autocapitalize="characters" spellcheck="false" style="flex:1;text-transform:uppercase;letter-spacing:2px"><span id="stat" class="note" style="margin:0"></span></div>
+    <div class="row voice"><label for="code">내 코드</label><input id="code" placeholder="선생님께 받은 내 코드" autocomplete="off" autocapitalize="characters" spellcheck="false" style="flex:1;text-transform:uppercase;letter-spacing:2px"><button type="button" id="codeOk" class="mini" style="min-width:64px">확인</button><span id="stat" class="note" style="margin:0"></span></div>
   </div>
 </div>
 
@@ -257,14 +257,18 @@ async function loadCur(){if(!API||!$("code").value.trim())return;
 async function whoAmI(){const c=$("code").value.trim();if(!API||!c)return;
   try{const r=await apiFetch("/me",{headers:{"X-Access-Code":c}});
     if(r.status===401){stat("코드를 다시 확인해 주세요");return}
-    const d=await r.json();if(d.role==="student"){stat("");show(`Hi ${d.name}! I'm Ellie. Let's chat!`,`${d.name} 학생, 반가워요! 아무 말이나 영어로 걸어 보세요.`,`[excited] Hi! I'm Ellie. Let's chat!`);
+    const d=await r.json();stat(d.role==="student"?"✓ "+d.name:d.role==="teacher"?"✓ 선생님":"✓");if(d.role==="student"){show(`Hi ${d.name}! I'm Ellie. Let's chat!`,`${d.name} 학생, 반가워요! 아무 말이나 영어로 걸어 보세요.`,`[excited] Hi! I'm Ellie. Let's chat!`);
       if(d.lvl&&$("lvl").value!==String(d.lvl)){$("lvl").value=String(d.lvl);units()}}}catch(e){}}
-$("code").addEventListener("change",()=>{$("code").value=$("code").value.trim().toUpperCase();store.set("ellieCode",$("code").value);whoAmI();loadCur()});
+let codeT=0,lastCode="";function applyCode(){const v=$("code").value.trim().toUpperCase();if(!v||v===lastCode)return;lastCode=v;store.set("ellieCode",v);whoAmI();loadCur()}
+$("code").addEventListener("change",()=>{$("code").value=$("code").value.trim().toUpperCase();applyCode()});
+$("code").addEventListener("input",()=>{clearTimeout(codeT);codeT=setTimeout(applyCode,700)});
+$("codeOk").addEventListener("click",()=>{lastCode="";$("code").value=$("code").value.trim().toUpperCase();applyCode();$("code").blur()});
+$("code").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("code").blur()}});
 $("cSave").addEventListener("click",()=>{const ex=$("cEx").value.split("\n").map(s=>s.trim()).filter(Boolean).slice(0,12);
   if(!ex.length){$("curNote").textContent="목표 표현을 한 줄 이상 적어 주세요.";return}
   cur={name:$("cName").value.trim()||"이번 주 진도",ex};usedSet=new Set();store.set("ellieCur",JSON.stringify(cur));
   $("curNote").textContent="저장했어요. 이제 엘리가 이 표현들을 쓰도록 대화를 이끌어요.";chips()});
-units();loadCur();whoAmI();
+units();lastCode=($("code").value||"").trim().toUpperCase();loadCur();whoAmI();
 
 function picker(){const p=$("pick");p.textContent="";ANI.forEach(([a,k])=>{const b=document.createElement("button");b.type="button";b.setAttribute("aria-label",k);b.setAttribute("aria-pressed",a===me);const i=document.createElement("img");i.src=img(a,"thumb");i.alt="";b.appendChild(i);b.onclick=()=>{me=a;try{localStorage.setItem("ttMe",a)}catch(e){}picker();document.querySelectorAll(".ava").forEach(x=>x.src=img(a,x.dataset.p||"idle"))};p.appendChild(b)})}
 picker();
