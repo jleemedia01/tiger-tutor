@@ -40,14 +40,21 @@ async function chat(b, env, cors) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: 700, messages: [{ role: "user", content: buildPrompt(b) }] }),
+    body: JSON.stringify({ model: env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: 1500, messages: [{ role: "user", content: buildPrompt(b) }] }),
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) return json({ error: "claude", detail: j?.error?.message || r.status }, 502, cors);
-  const text = (j.content || []).map(c => c.text || "").join("");
-  const m = text.match(/\{[\s\S]*\}/);
-  try { return json(JSON.parse(m ? m[0] : text), 200, cors); }
-  catch { return json({ reply: text.trim() || "Tell me more!", voice: "", ko: "", fix: null, cheer: "", used: [] }, 200, cors); }
+  return json(parseReply((j.content || []).map(c => c.text || "").join("")), 200, cors);
+}
+
+// Claude 답에서 JSON만 꺼내기. ```json 감싸기나 중간 잘림이 있어도 엘리 대사는 살린다
+function parseReply(text) {
+  const t = String(text).replace(/```(?:json)?/gi, "").trim();
+  const s = t.indexOf("{"), e = t.lastIndexOf("}");
+  if (s >= 0 && e > s) { try { const o = JSON.parse(t.slice(s, e + 1)); if (o && o.reply) return o; } catch {} }
+  const field = k => { const m = t.match(new RegExp(`"${k}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`)); try { return m ? JSON.parse(`"${m[1]}"`) : ""; } catch { return m ? m[1] : ""; } };
+  const reply = field("reply") || (s < 0 ? t : "") || "Haha, tell me more!";
+  return { reply, voice: field("voice") || reply, ko: field("ko"), fix: null, cheer: field("cheer"), used: [] };
 }
 
 async function tts(b, env, cors) {
