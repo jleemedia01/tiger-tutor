@@ -87,6 +87,7 @@ async function tts(b, env, cors) {
 }
 
 const CUR_KEY = "curriculum";
+const DEFAULT_ORIGINS = ["https://tiger.jleemedia.co.kr", "http://tiger.jleemedia.co.kr", "https://jleemedia01.github.io"];
 const clean = (v, n) => String(v ?? "").slice(0, n);
 function sanitizeCurriculum(c) {
   const units = (Array.isArray(c?.units) ? c.units : []).slice(0, 80).map((u, i) => ({
@@ -147,7 +148,7 @@ async function recordStats(env, code, b, out) {
 export default {
   async fetch(req, env, ctx) {
     const origin = req.headers.get("Origin") || "";
-    const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean);
+    const allowed = [...new Set([...DEFAULT_ORIGINS, ...String(env.ALLOWED_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean)])];
     const ok = allowed.includes(origin);
     const cors = {
       "Access-Control-Allow-Origin": ok ? origin : (allowed[0] || ""),
