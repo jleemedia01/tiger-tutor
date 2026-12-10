@@ -199,25 +199,36 @@ function anim(){
 requestAnimationFrame(anim);
 
 function headers(){return{"content-type":"application/json","X-Access-Code":$("code").value.trim()}}
+let speakSeq=0;
+function stopVoice(){speakSeq++;try{if(src){src.onended=null;src.stop()}}catch(e){}src=null}
+function splitVoice(v){const m=v.match(/^(.{12,}?[.!?])\s+(\S[\s\S]{8,})$/);return m?[m[1],m[2]]:[v]}
+async function ttsBuf(t){const r=await apiFetch("/tts",{method:"POST",headers:headers(),body:JSON.stringify({text:t})});
+  if(!r.ok)throw new Error(r.status===401?"내 코드를 확인해 주세요":"음성 오류 ("+r.status+")");return r.arrayBuffer()}
 async function speak(voiceText){
   const c=audioCtx();if(!c||!API)return;
-  try{if(src){src.onended=null;src.stop()}}catch(e){}src=null;
+  stopVoice();const id=speakSeq;
   stat("목소리 준비 중…");
+  const parts=splitVoice(String(voiceText||""));const jobs=parts.map(ttsBuf);jobs.forEach(j=>j.catch(()=>{}));
+  mood=moodOf(voiceText);let first=true;
   try{
-    const r=await apiFetch("/tts",{method:"POST",headers:headers(),body:JSON.stringify({text:voiceText})});
-    if(!r.ok)throw new Error(r.status===401?"내 코드를 확인해 주세요":"음성 오류 ("+r.status+")");
-    const ab=await r.arrayBuffer();
-    const b=await new Promise((ok,no)=>c.decodeAudioData(ab,ok,no));
-    const s=c.createBufferSource();s.buffer=b;s.connect(an);s.onended=()=>{if(src===s){src=null;moodUntil=mood!=="idle"?performance.now()+1500:0}};src=s;mood=moodOf(voiceText);moodUntil=mood!=="idle"?performance.now()+650:0;s.start();stat("");
-  }catch(e){stat(e.message||"음성을 불러오지 못했어요")}
+    for(const j of jobs){
+      const ab=await j;if(id!==speakSeq)return;
+      const b=await new Promise((ok,no)=>c.decodeAudioData(ab,ok,no));if(id!==speakSeq)return;
+      if(first){first=false;moodUntil=mood!=="idle"?performance.now()+650:0;stat("")}
+      await new Promise(done=>{const s=c.createBufferSource();s.buffer=b;s.connect(an);s.onended=()=>{if(src===s)src=null;done()};src=s;s.start()});
+      if(id!==speakSeq)return;
+    }
+    moodUntil=mood!=="idle"?performance.now()+1500:0;
+  }catch(e){if(id===speakSeq)stat(e.message||"음성을 불러오지 못했어요")}
 }
 
 /* ---------- 화면 ---------- */
 $("topics").innerHTML=T.map((t,i)=>`<button type="button" data-i="${i}" aria-pressed="false">${t.k}</button>`).join("");
 function add(cls,text,extra,ko,v){const d=document.createElement("div");d.className="msg "+cls+(cls==="ai"?" en":"");d.textContent=text;if(extra)d.classList.add(extra);
   if(cls==="ai"&&text){const b=document.createElement("button");b.type="button";b.className="play";b.setAttribute("aria-label","다시 듣기");b.textContent="🔊";b.onclick=()=>speak(v||text);d.appendChild(b);
-    if(ko){const k=document.createElement("div");k.className="ko";k.textContent=ko;const t=document.createElement("button");t.type="button";t.className="tr";t.textContent="번역";
-      t.onclick=()=>{const on=k.classList.toggle("on");t.textContent=on?"번역 숨기기":"번역"};d.append(t,k)}}
+    {const k=document.createElement("div");k.className="ko";if(ko)k.textContent=ko;const t=document.createElement("button");t.type="button";t.className="tr";t.textContent="번역";
+      t.onclick=async()=>{if(!k.textContent){t.textContent="번역 중…";try{const r=await apiFetch("/translate",{method:"POST",headers:headers(),body:JSON.stringify({text})});k.textContent=r.ok?(await r.json()).ko||"":""}catch(e){}if(!k.textContent){t.textContent="번역";return}}
+        const on=k.classList.toggle("on");t.textContent=on?"번역 숨기기":"번역"};d.append(t,k)}}
   if(cls==="me"){const r=document.createElement("div");r.className="merow";const a=document.createElement("img");a.className="ava";a.alt="";a.src=img(me,"idle");r.append(d,a);chat.appendChild(r);lastAva=a;r.scrollIntoView({block:"end",behavior:"smooth"});return d}
   chat.appendChild(d);d.scrollIntoView({block:"end",behavior:"smooth"});return d}
 function show(text,ko,v){last={text,v:v||text};say.textContent=text;if(ko){const s=document.createElement("small");s.textContent=ko;say.appendChild(s)}}
@@ -306,13 +317,23 @@ $("f").addEventListener("submit",async e=>{
 
 /* ---------- 음성 입력 (아이폰 사파리·크롬) ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition,mic=$("mic");
-if(SR){mic.style.display="block";let rec=null,base="";
-  mic.addEventListener("click",()=>{audioCtx();
-    if(rec){rec.stop();return}
-    rec=new SR();rec.lang="en-US";rec.interimResults=true;rec.continuous=false;base="";inp.value="";
-    rec.onresult=ev=>{let fin="",tmp="";for(const r of ev.results)(r.isFinal?(fin+=r[0].transcript):(tmp+=r[0].transcript));base=fin;inp.value=(fin+" "+tmp).trim()};
-    rec.onerror=()=>{};rec.onend=()=>{rec=null;mic.classList.remove("on");if(inp.value.trim())$("f").requestSubmit()};
-    try{rec.start();mic.classList.add("on")}catch(e){rec=null}
+if(SR){mic.style.display="block";let rec=null,want=false,base="",silT=0;
+  const finish=()=>{want=false;clearTimeout(silT);try{rec&&rec.stop()}catch(e){}};
+  const startRec=()=>{
+    rec=new SR();rec.lang="en-US";rec.interimResults=true;rec.continuous=true;
+    let fin="";
+    rec.onresult=ev=>{let f="",t="";for(const r of ev.results)(r.isFinal?(f+=r[0].transcript+" "):(t+=r[0].transcript));fin=f;
+      inp.value=(base+" "+f+t).replace(/\s+/g," ").trim();clearTimeout(silT);silT=setTimeout(finish,2200)};
+    rec.onerror=e=>{if(e.error==="not-allowed"||e.error==="service-not-allowed"){want=false;stat("마이크를 허용해 주세요 (설정 → Safari → 마이크)")}};
+    rec.onend=()=>{base=(base+" "+fin).trim();rec=null;
+      if(want){try{startRec();return}catch(e){}}
+      want=false;mic.classList.remove("on");stat("");if(inp.value.trim())$("f").requestSubmit()};
+    rec.start()};
+  mic.addEventListener("click",()=>{
+    if(rec||want){finish();return}
+    stopVoice();try{ctx&&ctx.state==="running"&&ctx.suspend()}catch(e){}
+    base="";inp.value="";want=true;
+    try{startRec();mic.classList.add("on");stat("듣고 있어요… 다 말하면 🎤를 한 번 더 누르세요")}catch(e){want=false;rec=null;stat("마이크를 시작하지 못했어요. 다시 눌러 주세요.")}
   })}
 }
 </script>

@@ -41,9 +41,8 @@ How to talk:
 - Use natural, simple English the student can follow (1-3 sentences). Contractions and casual words are good.
 - Keep it school-appropriate. Only if the student brings up something inappropriate or unsafe, kindly change the subject.
 - Check ONLY the student's LAST message. Fix only real mistakes or clearly unnatural English; ignore small slips that don't matter in casual talk. If it is fine, fix is null. If the student wrote Korean, give the natural English sentence in fix.better.
-${cur}- "voice" is the SAME words as "reply", plus 1-3 ElevenLabs audio tags placed where the feeling changes, chosen to fit the moment, e.g. [excited] [laughs] [giggles] [curious] [surprised] [gasps] [warmly] [playfully] [sighs] [softly]. Do not add or remove any words.
-- "ko" is a natural Korean translation of "reply" (반말, 친구 말투).
-- Return ONLY JSON: {"reply":"...","voice":"...","ko":"...","fix":null or {"better":"corrected full sentence","why":"한국어 한 문장 설명"},"cheer":"짧은 한국어 칭찬 5~12자","used":[]}
+${cur}- Put 1-3 ElevenLabs audio tags inside "voice" where the feeling changes, e.g. [excited] [laughs] [giggles] [curious] [surprised] [warmly] [playfully] [sighs] [softly].
+- Return ONLY compact JSON, no code fences: {"voice":"your reply with audio tags","fix":null or {"better":"corrected full sentence","why":"한국어 한 문장 설명"},"cheer":"짧은 한국어 칭찬 5~12자","used":[]}
 Conversation so far:
 ${hist}`;
 }
@@ -52,7 +51,7 @@ async function chat(b, env, cors, ctx, student) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: 1500, messages: [{ role: "user", content: buildPrompt(b) }] }),
+    body: JSON.stringify({ model: env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: 500, messages: [{ role: "user", content: buildPrompt(b) }] }),
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) return json({ error: "claude", detail: j?.error?.message || r.status }, 502, cors);
@@ -62,13 +61,18 @@ async function chat(b, env, cors, ctx, student) {
 }
 
 // Claude 답에서 JSON만 꺼내기. ```json 감싸기나 중간 잘림이 있어도 엘리 대사는 살린다
+const stripTags = v => String(v || "").replace(/\[[^\]]{1,30}\]\s*/g, "").replace(/\s+/g, " ").trim();
 function parseReply(text) {
   const t = String(text).replace(/```(?:json)?/gi, "").trim();
   const s = t.indexOf("{"), e = t.lastIndexOf("}");
-  if (s >= 0 && e > s) { try { const o = JSON.parse(t.slice(s, e + 1)); if (o && o.reply) return o; } catch {} }
-  const field = k => { const m = t.match(new RegExp(`"${k}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`)); try { return m ? JSON.parse(`"${m[1]}"`) : ""; } catch { return m ? m[1] : ""; } };
-  const reply = field("reply") || (s < 0 ? t : "") || "Haha, tell me more!";
-  return { reply, voice: field("voice") || reply, ko: field("ko"), fix: null, cheer: field("cheer"), used: [] };
+  let o = null;
+  if (s >= 0 && e > s) { try { o = JSON.parse(t.slice(s, e + 1)); } catch {} }
+  if (!o) {
+    const field = k => { const m = t.match(new RegExp(`"${k}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`)); try { return m ? JSON.parse(`"${m[1]}"`) : ""; } catch { return m ? m[1] : ""; } };
+    o = { voice: field("voice") || field("reply") || (s < 0 ? t : ""), cheer: field("cheer"), fix: null, used: [] };
+  }
+  const voice = String(o.voice || o.reply || "Haha, tell me more!");
+  return { reply: o.reply ? String(o.reply) : stripTags(voice) || "Haha, tell me more!", voice, ko: o.ko || "", fix: o.fix || null, cheer: o.cheer || "", used: Array.isArray(o.used) ? o.used : [] };
 }
 
 async function tts(b, env, cors) {
@@ -100,6 +104,20 @@ function sanitizeCurriculum(c) {
   }));
   const current = units.some(u => u.id === c?.current) ? c.current : (units[0]?.id || "");
   return { title: clean(c?.title, 60), units, current, updated: new Date().toISOString() };
+}
+
+async function translate(b, env, cors) {
+  const text = stripTags(b.text).slice(0, 800);
+  if (!text) return json({ ko: "" }, 200, cors);
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: 400,
+      messages: [{ role: "user", content: `Translate into natural casual Korean (반말, 친구 말투) for a middle school student. Output only the translation.\n\n${text}` }] }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) return json({ error: "claude" }, 502, cors);
+  return json({ ko: (j.content || []).map(c => c.text || "").join("").trim() }, 200, cors);
 }
 
 async function extract(b, env, cors) {
@@ -206,6 +224,7 @@ export default {
     }
     if (path === "/chat") return chat(b, env, cors, ctx, student);
     if (path === "/tts") return tts(b, env, cors);
+    if (path === "/translate") return translate(b, env, cors);
     return json({ error: "not found" }, 404, cors);
   },
 };
