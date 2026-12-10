@@ -1,6 +1,7 @@
 name = "tiger-tutor-api"
 main = "worker.js"
 compatibility_date = "2026-11-01"
+routes = [{ pattern = "tiger-api.jleemedia.co.kr", custom_domain = true }]
 
 [vars]
 # 화면 주소 (GitHub Pages). 여러 개면 쉼표로
