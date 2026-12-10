@@ -49,15 +49,25 @@ Conversation so far:
 ${hist}`;
 }
 
+const REPLY_TOOL = { name: "reply", description: "Ellie's next turn in the conversation.",
+  input_schema: { type: "object", required: ["voice"], properties: {
+    voice: { type: "string", description: "Ellie's reply in simple English with 1-3 ElevenLabs audio tags like [excited]" },
+    fix: { type: ["object", "null"], properties: { better: { type: "string" }, why: { type: "string", description: "한국어 한 문장" } } },
+    cheer: { type: "string", description: "짧은 한국어 칭찬 5~12자" },
+    used: { type: "array", items: { type: "integer" } } } } };
+
 async function chat(b, env, cors, ctx, student) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: 500, messages: [{ role: "user", content: buildPrompt(b) }] }),
+    body: JSON.stringify({ model: env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: 700,
+      tools: [REPLY_TOOL], tool_choice: { type: "tool", name: "reply" },
+      messages: [{ role: "user", content: buildPrompt(b) + "\n\nAnswer by calling the reply tool." }] }),
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) return json({ error: "claude", detail: j?.error?.message || r.status }, 502, cors);
-  const out = parseReply((j.content || []).map(c => c.text || "").join(""));
+  const tool = (j.content || []).find(c => c.type === "tool_use");
+  const out = tool && tool.input && tool.input.voice ? parseReply(JSON.stringify(tool.input)) : parseReply((j.content || []).map(c => c.text || "").join(""));
   if (student && env.DATA && ctx) ctx.waitUntil(recordStats(env, student, b, out).catch(() => {}));
   return json(out, 200, cors);
 }
@@ -129,9 +139,14 @@ async function sha(t) { const d = await crypto.subtle.digest("SHA-256", new Text
 async function claudeJSON(env, prompt, max) {
   const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: env.LESSON_MODEL || env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: max, messages: [{ role: "user", content: prompt }] }) });
+    body: JSON.stringify({ model: env.LESSON_MODEL || env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: max,
+      tools: [{ name: "answer", description: "Return the requested JSON object.", input_schema: { type: "object", additionalProperties: true } }],
+      tool_choice: { type: "tool", name: "answer" },
+      messages: [{ role: "user", content: prompt + "\n\nReturn it by calling the answer tool with exactly that JSON object as input." }] }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error("claude " + r.status);
+  const tool = (j.content || []).find(c => c.type === "tool_use");
+  if (tool && tool.input && Object.keys(tool.input).length) return tool.input;
   const t = (j.content || []).map(c => c.text || "").join("").replace(/```(?:json)?/gi, "");
   return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
 }
