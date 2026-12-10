@@ -166,9 +166,17 @@ const chat=$("chat"),say=$("say"),inp=$("inp"),tutor=$("tutor");
 const ANI=[["tiger","호랑이"],["fox","여우"],["bear","곰"],["cat","고양이"],["frog","개구리"],["panda","판다"],["penguin","펭귄"],["rabbit","토끼"]];
 const img=(a,p)=>`img/${a}-${p}.webp`;
 ANI.forEach(([a])=>["cheer","thumb","idle","sad"].forEach(p=>{const i=new Image();i.src=img(a,p)}));
+["talk-closed","talk-uh","talk-ah","talk-oh","talk-ee","blink"].forEach(p=>{const i=new Image();i.src=img("tiger",p)});
+let mood="idle",moodUntil=0,blinkUntil=0,mouth="talk-closed",mouthAt=0,mi=0;const MOUTHS=["talk-ah","talk-oh","talk-ee","talk-ah","talk-uh"];
 let me=null;try{me=localStorage.getItem("ttMe")}catch(e){}if(!ANI.some(x=>x[0]===me))me="fox";
 let lastAva=null;
 function pose(p){const u=img("tiger",p);if(!tutor.src.endsWith(u))tutor.src=u}
+function frame(now,level){
+  if(now<moodUntil&&mood!=="idle")return mood;
+  if(src){if(level<.04)return"talk-closed";if(level<.12)return"talk-uh";
+    if(now-mouthAt>105){mouthAt=now;mi=(mi+1+(Math.random()<.3))%MOUTHS.length;mouth=MOUTHS[mi]}return mouth}
+  return now<blinkUntil?"blink":"idle"}
+function blink(){if(!src)blinkUntil=performance.now()+150;setTimeout(blink,2800+Math.random()*2600)}setTimeout(blink,3000);
 function moodOf(v){v=String(v||"").toLowerCase();if(/\[(sad|sighs|sympathetic|concerned|worried|crying)/.test(v))return"sad";if(/\[(excited|laughs|gasps|surprised|cheer|shouts|amazed)/.test(v))return"cheer";if(/\[(warmly|happily|giggles|proud|playfully|cheerfully)/.test(v))return"thumb";return"idle"}
 let topic=null,hist=[],busy=false,cur=null,usedSet=new Set(),last={text:"Hi! I'm Ellie. Say anything — let's just chat!",v:"[excited] Hi! I'm Ellie. Say anything, let's just chat!"};
 const st={s:0,w:0,fixes:[]};
@@ -185,7 +193,8 @@ document.addEventListener("pointerdown",audioCtx,{capture:true});
 document.addEventListener("keydown",audioCtx,{capture:true});
 function anim(){
   if(an&&src){an.getByteTimeDomainData(buf);let s=0;for(const x of buf){const d=(x-128)/128;s+=d*d}level+=(Math.min(1,Math.sqrt(s/buf.length)*5)-level)*.5}else level*=.7;
-  tutor.style.transform=level<.03?"":`translateY(${(-level*12).toFixed(1)}px) scale(${(1+level*.04).toFixed(3)})`;requestAnimationFrame(anim)}
+  const now=performance.now();pose(frame(now,level));
+  tutor.style.transform=level<.03?"":`translateY(${(-level*4).toFixed(1)}px) rotate(${(Math.sin(now/260)*level*2).toFixed(2)}deg)`;requestAnimationFrame(anim)}
 requestAnimationFrame(anim);
 
 function headers(){return{"content-type":"application/json","X-Access-Code":$("code").value.trim()}}
@@ -198,7 +207,7 @@ async function speak(voiceText){
     if(!r.ok)throw new Error(r.status===401?"내 코드를 확인해 주세요":"음성 오류 ("+r.status+")");
     const ab=await r.arrayBuffer();
     const b=await new Promise((ok,no)=>c.decodeAudioData(ab,ok,no));
-    const s=c.createBufferSource();s.buffer=b;s.connect(an);s.onended=()=>{if(src===s){src=null;pose("idle")}};src=s;pose(moodOf(voiceText));s.start();stat("");
+    const s=c.createBufferSource();s.buffer=b;s.connect(an);s.onended=()=>{if(src===s){src=null;moodUntil=mood!=="idle"?performance.now()+1500:0}};src=s;mood=moodOf(voiceText);moodUntil=mood!=="idle"?performance.now()+650:0;s.start();stat("");
   }catch(e){stat(e.message||"음성을 불러오지 못했어요")}
 }
 
