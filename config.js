@@ -1,2 +1,2 @@
-// Cloudflare Worker 배포 후 나오는 주소를 넣으세요 (예: https://tiger-tutor-api.이름.workers.dev)
-window.ELLIE_API = "";
+// 타이거튜터 서버 주소 (Cloudflare Worker)
+window.ELLIE_API = "https://tiger-tutor-api.jleemedia01.workers.dev";
