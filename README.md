@@ -27,7 +27,7 @@
 `config.js`의 `window.ELLIE_API = "";` 따옴표 안에 위 주소를 넣고 저장.
 
 ### 4. GitHub Pages 켜기
-**Settings → Pages → Branch: main / (root)** → 저장. 주소: `https://jleemedia01.github.io/tiger-tutor/`
+**Settings → Pages → Branch: main / (root)** → 저장. 주소: `https://tiger.jleemedia.co.kr`
 
 ## 목소리 바꾸기
 ElevenLabs 보이스 라이브러리에서 마음에 드는 목소리의 Voice ID를 복사해 `worker/wrangler.toml`의 `VOICE_ID`를 바꾸면 자동으로 다시 배포됩니다.

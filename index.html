@@ -30,7 +30,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .top h1{font-size:30px}
 .top select{font-size:16px;border:0;border-radius:12px;padding:8px 10px;background:#fff;color:#141a33;min-height:44px}
 .char{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:14px;align-items:end;max-width:760px;margin:6px auto 0}
-.char svg{width:100%;height:auto;display:block}
+.char #tutor{width:100%;height:auto;display:block;transform-origin:50% 100%;filter:drop-shadow(0 10px 6px rgba(0,0,0,.25))}
 .say{background:#fff;color:#141a33;border-radius:20px 20px 20px 4px;padding:14px 16px;margin-bottom:28px;font-size:18px;line-height:1.4;box-shadow:0 8px 0 rgba(0,0,0,.15);min-height:64px}
 .say small{display:block;font:13px "Noto Sans KR";color:#5b6280;margin-top:6px}
 .badge{font-size:13px;opacity:.85;margin-bottom:6px}
@@ -42,25 +42,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
     <select id="lvl" aria-label="학년"><option value="1">중1</option><option value="2" selected>중2</option><option value="3">중3</option></select>
   </div>
   <div class="char">
-    <svg viewBox="0 0 200 210" aria-label="튜터 캐릭터 엘리 (호랑이)">
-      <ellipse cx="100" cy="204" rx="64" ry="6" fill="rgba(0,0,0,.25)"/>
-      <path d="M40 205c0-40 26-60 60-60s60 20 60 60z" fill="#8e2b22" stroke="#3b2414" stroke-width="3"/>
-      <path d="M84 150l16 16 16-16" fill="#e8a33d" stroke="#3b2414" stroke-width="3" stroke-linejoin="round"/>
-      <circle cx="100" cy="180" r="3" fill="#f6e2b8"/><circle cx="100" cy="194" r="3" fill="#f6e2b8"/>
-      <text x="122" y="190" font-family="Nunito,sans-serif" font-weight="800" font-size="20" fill="#f6e2b8">E</text>
-      <circle cx="46" cy="42" r="21" fill="#6b3f1f" stroke="#3b2414" stroke-width="3"/><circle cx="46" cy="42" r="11" fill="#f3dcb0"/>
-      <circle cx="154" cy="42" r="21" fill="#6b3f1f" stroke="#3b2414" stroke-width="3"/><circle cx="154" cy="42" r="11" fill="#f3dcb0"/>
-      <ellipse cx="100" cy="92" rx="72" ry="62" fill="#e8a33d" stroke="#3b2414" stroke-width="3"/>
-      <g fill="#6b3f1f"><path d="M86 31q4 14 2 22l7-1q2-10-3-22z"/><path d="M100 30q2 15-1 24l7 0q3-11-1-24z"/><path d="M114 31q-6 12-4 22l7 1q1-11 4-22z"/>
-      <path d="M29 82q16-2 26 4l-2 7q-12-4-24-2z"/><path d="M30 104q14-3 23 1l-1 7q-11-2-22 0z"/>
-      <path d="M171 82q-16-2-26 4l2 7q12-4 24-2z"/><path d="M170 104q-14-3-23 1l1 7q11-2 22 0z"/></g>
-      <ellipse cx="100" cy="120" rx="32" ry="23" fill="#f6e2b8"/>
-      <ellipse cx="62" cy="112" rx="9" ry="5" fill="#ff8a7a" opacity=".5"/><ellipse cx="138" cy="112" rx="9" ry="5" fill="#ff8a7a" opacity=".5"/>
-      <g id="eyes" fill="none" stroke="#3b2414" stroke-width="5" stroke-linecap="round"><path d="M64 92q10-10 20 0"/><path d="M116 92q10-10 20 0"/></g>
-      <path d="M92 104h16q-2 7-8 9q-6-2-8-9z" fill="#3b2414"/>
-      <path d="M100 112v4M88 116q6 7 12 0q6 7 12 0" fill="none" stroke="#3b2414" stroke-width="3" stroke-linecap="round"/>
-      <ellipse id="mouth" cx="100" cy="124" rx="9" ry="0" fill="#7a1f2b" stroke="#3b2414" stroke-width="2"/>
-    </svg>
+    <img id="tutor" src="img/tiger-idle.webp" alt="호랑이 선생님 엘리">
     <div>
       <div class="badge" id="who">Ellie · 영어 튜터</div>
       <div class="say en" id="say">Hi! I'm Ellie. Say anything — let's just chat!<small>아무 말이나 영어로 걸어 보세요. 주제를 골라 시작해도 돼요.</small></div>
@@ -107,6 +89,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
     </div>
     <div class="chips" id="chips"></div>
     <p class="note" id="curNote">학년별 단원은 예시입니다. 단원을 고르면 엘리가 대화 속에서 그 표현을 쓰도록 자연스럽게 이끌어요. 쓴 표현은 색이 채워집니다.</p>
+    <div class="row voice"><label>내 캐릭터</label></div><div class="pick" id="pick"></div>
     <div class="row voice"><label for="code">학원 코드</label><input id="code" type="password" placeholder="선생님께 받은 코드" autocomplete="off" style="flex:1"><span id="stat" class="note" style="margin:0"></span></div>
   </div>
 </div>
@@ -119,7 +102,13 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .fix{align-self:flex-end;max-width:86%;background:var(--hi);border-radius:12px;padding:10px 12px;font-size:14px}
 .fix b{display:block;font-family:Nunito,sans-serif;font-size:16px;margin-bottom:2px}
 .play{border:0;background:var(--blue);color:#fff;border-radius:999px;width:36px;height:36px;margin-left:8px;vertical-align:middle;font-size:15px}
-.char svg{cursor:pointer}
+.char #tutor{cursor:pointer}
+.merow{align-self:flex-end;display:flex;align-items:flex-end;gap:6px;max-width:92%}.merow .msg{max-width:none}
+.ava{width:52px;height:52px;flex:none;object-fit:contain}
+.pick{display:flex;gap:6px;overflow-x:auto;padding:4px 0 2px}
+.pick button{flex:none;border:2px solid var(--line);background:var(--bg);border-radius:14px;padding:2px;width:60px;height:60px}
+.pick button[aria-pressed=true]{border-color:var(--coral);background:var(--hi)}
+.pick img{width:100%;height:100%;object-fit:contain}
 .tr{border:0;background:var(--line);color:var(--ink);border-radius:999px;height:36px;padding:0 12px;margin-left:6px;vertical-align:middle;font:700 13px "Noto Sans KR",sans-serif}
 .ko{display:none;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font:15px/1.5 "Noto Sans KR",sans-serif;color:var(--mute)}
 .ko.on{display:block}
@@ -173,7 +162,14 @@ const U={
  2:[["1단원 계획 말하기",["I'm going to ~.","What are you planning to do?","That sounds fun!"]],["2단원 걱정과 조언",["What's wrong?","I'm worried about ~.","You should ~."]],["3단원 경험 말하기",["Have you ever ~?","I've never ~.","It was ~."]],["4단원 비교하기",["Which do you prefer, A or B?","I prefer ~.","~ is better than ~."]]],
  3:[["1단원 의견 말하기",["What do you think about ~?","In my opinion, ~.","I agree with you."]],["2단원 꿈과 희망",["I hope to ~.","I want to be ~ because ~.","I'm looking forward to ~."]],["3단원 바람과 가정",["I wish I could ~.","If I were ~, I would ~.","That would be great."]],["4단원 설명하기",["It's used for ~.","It's made of ~.","Can you explain how ~?"]]]};
 const $=id=>document.getElementById(id);
-const chat=$("chat"),say=$("say"),inp=$("inp"),mouth=$("mouth"),eyes=$("eyes");
+const chat=$("chat"),say=$("say"),inp=$("inp"),tutor=$("tutor");
+const ANI=[["tiger","호랑이"],["fox","여우"],["bear","곰"],["cat","고양이"],["frog","개구리"],["panda","판다"],["penguin","펭귄"],["rabbit","토끼"]];
+const img=(a,p)=>`img/${a}-${p}.webp`;
+ANI.forEach(([a])=>["cheer","thumb","idle","sad"].forEach(p=>{const i=new Image();i.src=img(a,p)}));
+let me=null;try{me=localStorage.getItem("ttMe")}catch(e){}if(!ANI.some(x=>x[0]===me))me="fox";
+let lastAva=null;
+function pose(p){const u=img("tiger",p);if(!tutor.src.endsWith(u))tutor.src=u}
+function moodOf(v){v=String(v||"").toLowerCase();if(/\[(sad|sighs|sympathetic|concerned|worried|crying)/.test(v))return"sad";if(/\[(excited|laughs|gasps|surprised|cheer|shouts|amazed)/.test(v))return"cheer";if(/\[(warmly|happily|giggles|proud|playfully|cheerfully)/.test(v))return"thumb";return"idle"}
 let topic=null,hist=[],busy=false,cur=null,usedSet=new Set(),last={text:"Hi! I'm Ellie. Say anything — let's just chat!",v:"[excited] Hi! I'm Ellie. Say anything, let's just chat!"};
 const st={s:0,w:0,fixes:[]};
 const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
@@ -189,9 +185,8 @@ document.addEventListener("pointerdown",audioCtx,{capture:true});
 document.addEventListener("keydown",audioCtx,{capture:true});
 function anim(){
   if(an&&src){an.getByteTimeDomainData(buf);let s=0;for(const x of buf){const d=(x-128)/128;s+=d*d}level+=(Math.min(1,Math.sqrt(s/buf.length)*5)-level)*.5}else level*=.7;
-  mouth.setAttribute("ry",(level<.04?0:3+level*9).toFixed(1));requestAnimationFrame(anim)}
+  tutor.style.transform=level<.03?"":`translateY(${(-level*12).toFixed(1)}px) scale(${(1+level*.04).toFixed(3)})`;requestAnimationFrame(anim)}
 requestAnimationFrame(anim);
-setInterval(()=>{eyes.style.transformOrigin="100px 88px";eyes.style.transform="scaleY(.2)";setTimeout(()=>eyes.style.transform="",130)},3800);
 
 function headers(){return{"content-type":"application/json","X-Access-Code":$("code").value.trim()}}
 async function speak(voiceText){
@@ -203,7 +198,7 @@ async function speak(voiceText){
     if(!r.ok)throw new Error(r.status===401?"학원 코드를 확인해 주세요":"음성 오류 ("+r.status+")");
     const ab=await r.arrayBuffer();
     const b=await new Promise((ok,no)=>c.decodeAudioData(ab,ok,no));
-    const s=c.createBufferSource();s.buffer=b;s.connect(an);s.onended=()=>{if(src===s)src=null};src=s;s.start();stat("");
+    const s=c.createBufferSource();s.buffer=b;s.connect(an);s.onended=()=>{if(src===s){src=null;pose("idle")}};src=s;pose(moodOf(voiceText));s.start();stat("");
   }catch(e){stat(e.message||"음성을 불러오지 못했어요")}
 }
 
@@ -213,9 +208,10 @@ function add(cls,text,extra,ko,v){const d=document.createElement("div");d.classN
   if(cls==="ai"&&text){const b=document.createElement("button");b.type="button";b.className="play";b.setAttribute("aria-label","다시 듣기");b.textContent="🔊";b.onclick=()=>speak(v||text);d.appendChild(b);
     if(ko){const k=document.createElement("div");k.className="ko";k.textContent=ko;const t=document.createElement("button");t.type="button";t.className="tr";t.textContent="번역";
       t.onclick=()=>{const on=k.classList.toggle("on");t.textContent=on?"번역 숨기기":"번역"};d.append(t,k)}}
+  if(cls==="me"){const r=document.createElement("div");r.className="merow";const a=document.createElement("img");a.className="ava";a.alt="";a.src=img(me,"idle");r.append(d,a);chat.appendChild(r);lastAva=a;r.scrollIntoView({block:"end",behavior:"smooth"});return d}
   chat.appendChild(d);d.scrollIntoView({block:"end",behavior:"smooth"});return d}
 function show(text,ko,v){last={text,v:v||text};say.textContent=text;if(ko){const s=document.createElement("small");s.textContent=ko;say.appendChild(s)}}
-document.querySelector(".char svg").addEventListener("click",()=>speak(last.v));
+tutor.addEventListener("click",()=>speak(last.v));
 
 $("topics").addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b)return;
@@ -239,6 +235,9 @@ $("cSave").addEventListener("click",()=>{const ex=$("cEx").value.split("\n").map
   $("curNote").textContent="저장했어요. 이제 엘리가 이 표현들을 쓰도록 대화를 이끌어요.";chips()});
 units();
 
+function picker(){const p=$("pick");p.textContent="";ANI.forEach(([a,k])=>{const b=document.createElement("button");b.type="button";b.setAttribute("aria-label",k);b.setAttribute("aria-pressed",a===me);const i=document.createElement("img");i.src=img(a,"thumb");i.alt="";b.appendChild(i);b.onclick=()=>{me=a;try{localStorage.setItem("ttMe",a)}catch(e){}picker();document.querySelectorAll(".ava").forEach(x=>x.src=img(a,x.dataset.p||"idle"))};p.appendChild(b)})}
+picker();
+
 function report(){$("nS").textContent=st.s;$("nW").textContent=st.w;$("nF").textContent=st.fixes.length;
   $("curRep").textContent=cur?`진도 「${cur.name}」 목표 표현 ${usedSet.size}/${cur.ex.length}개 사용`:"";
   const box=$("fixList");box.textContent="";if(!st.fixes.length){box.textContent="아직 고친 표현이 없어요.";return}
@@ -260,7 +259,9 @@ $("f").addEventListener("submit",async e=>{
     const a=await r.json();wait.remove();
     if(a.fix&&a.fix.better){const f=document.createElement("div");f.className="fix";const b=document.createElement("b");b.textContent=String(a.fix.better);f.append("✏️ 이렇게 말하면 더 자연스러워요",b,String(a.fix.why||""));chat.appendChild(f);st.fixes.push({better:String(a.fix.better),why:String(a.fix.why||"")})}
     else if(a.cheer){const c=document.createElement("div");c.className="cheer";c.textContent=String(a.cheer);chat.appendChild(c)}
+    const before=usedSet.size;
     if(cur&&Array.isArray(a.used))a.used.forEach(i=>{if(Number.isInteger(i)&&i>=0&&i<cur.ex.length)usedSet.add(i)});
+    if(lastAva){const p=usedSet.size>before?"cheer":(a.fix&&a.fix.better)?"idle":"thumb";lastAva.dataset.p=p;lastAva.src=img(me,p)}
     chips();
     const reply=String(a.reply||"Tell me more!"),v=String(a.voice||reply),ko=String(a.ko||"");
     add("ai",reply,null,ko,v);hist.push({r:"Ellie",t:reply});show(reply,String(a.cheer||""),v);speak(v);
