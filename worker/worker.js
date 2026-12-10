@@ -159,13 +159,14 @@ export default {
     const path = new URL(req.url).pathname;
     if (req.method === "GET" && path === "/") return json({ ok: true, name: "tiger-tutor-api" }, 200, cors);
     if (!ok) return json({ error: "origin" }, 403, cors);
-    const code = (req.headers.get("X-Access-Code") || "").trim();
-    const teacherCode = env.TEACHER_CODE || env.ACCESS_CODE;
+    const code = (req.headers.get("X-Access-Code") || "").trim().toUpperCase();
+    const ACCESS = String(env.ACCESS_CODE || "").trim().toUpperCase();
+    const teacherCode = String(env.TEACHER_CODE || env.ACCESS_CODE || "").trim().toUpperCase();
     const isTeacher = !!teacherCode && code === teacherCode;
-    const students = (code && !isTeacher && code !== env.ACCESS_CODE) ? await getStudents(env) : {};
+    const students = (code && !isTeacher && code !== ACCESS) ? await getStudents(env) : {};
     const sCode = code.toUpperCase();
     const student = students[sCode] ? sCode : "";
-    if (env.ACCESS_CODE && code !== env.ACCESS_CODE && !isTeacher && !student) return json({ error: "code" }, 401, cors);
+    if (ACCESS && code !== ACCESS && !isTeacher && !student) return json({ error: "code" }, 401, cors);
     if (path === "/me") return json({ role: isTeacher ? "teacher" : student ? "student" : "guest", name: student ? students[sCode].name : "", lvl: student ? students[sCode].lvl || 0 : 0 }, 200, cors);
     if (path === "/students" && req.method === "GET") {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
