@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>타이거튜터 선생님</title>
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Nunito:wght@600;800&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1330);--ink:light-dark(#141a33,#eef1ff);--mute:light-dark(#5b6280,#a8b0d6);--blue:#2b5cff;--coral:#ff6b4a;--card:light-dark(#f3f5ff,#161e45);--line:light-dark(#dfe3f5,#2a3466);--hi:light-dark(#fff1a6,#5a4c0a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif}
+h1,h2{font-family:Jua,"Noto Sans KR",sans-serif;font-weight:400;margin:0;line-height:1.15}
+.top{background:linear-gradient(180deg,var(--blue),#1d3fc4);color:#fff;padding:18px max(5vw,16px);display:flex;align-items:center;gap:12px}
+.top img{width:64px;height:64px;object-fit:contain}
+.top h1{font-size:28px}.top p{margin:2px 0 0;opacity:.85;font-size:14px}
+.wrap{max-width:820px;margin:0 auto;padding:16px max(5vw,16px) 120px}
+label{display:block;font-weight:700;font-size:14px;margin:10px 0 4px}
+input,textarea,select{width:100%;font:16px "Noto Sans KR",sans-serif;border:2px solid var(--line);border-radius:12px;padding:9px 11px;background:var(--bg);color:var(--ink);min-height:44px}
+textarea{min-height:88px;resize:vertical}
+.en{font-family:Nunito,system-ui,sans-serif;font-weight:600}
+button{font:700 15px "Noto Sans KR",sans-serif;border:0;border-radius:12px;min-height:44px;padding:0 16px;cursor:pointer;background:var(--card);color:var(--ink)}
+button.main{background:var(--coral);color:#fff}button.blue{background:var(--blue);color:#fff}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.note{font-size:13px;color:var(--mute);margin:6px 0 0}
+.unit{border:2px solid var(--line);border-radius:16px;padding:14px 16px;margin:14px 0;background:var(--card)}
+.unit.cur{border-color:var(--coral)}
+.unit h2{font-size:20px;flex:1}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+@media(max-width:600px){.cols{grid-template-columns:minmax(0,1fr)}}
+.badge{background:var(--coral);color:#fff;border-radius:999px;padding:2px 10px;font-size:13px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px max(4vw,12px) calc(10px + env(safe-area-inset-bottom))}
+.bar .row{max-width:820px;margin:0 auto}
+#stat{flex:1;font-size:14px;color:var(--mute)}
+.photo{position:relative;overflow:hidden}.photo input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.hidden{display:none}
+.unit button{background:var(--bg);border:2px solid var(--line)}
+</style>
+</head>
+<body>
+<div class="top"><img src="img/tiger-thumb.webp" alt=""><div><h1>타이거튜터 선생님</h1><p>우리 학원 교과 과정과 교재를 넣으면 학생 화면의 엘리가 그 진도로 대화해요.</p></div></div>
+
+<div class="wrap">
+  <div id="login">
+    <label for="code">선생님 코드</label>
+    <div class="row"><input id="code" type="password" autocomplete="off" style="flex:1" placeholder="선생님 코드"><button class="blue" id="go">열기</button></div>
+    <p class="note" id="lmsg">GitHub에 등록한 TEACHER_CODE를 넣으세요. 따로 만들지 않았다면 학원 코드(ACCESS_CODE)와 같아요.</p>
+  </div>
+
+  <div id="editor" class="hidden">
+    <label for="title">학원·반 이름</label>
+    <input id="title" placeholder="예: 가산 타이거영어 중2반">
+    <p class="note">순서대로 단원을 만들고, 이번 주에 하는 단원에 <b>이번 주 진도</b>를 눌러 두세요. 학생 화면에 이 단원이 먼저 열려요.</p>
+    <div id="units"></div>
+    <button id="add">＋ 단원 추가</button>
+  </div>
+</div>
+
+<div class="bar hidden" id="bar"><div class="row"><span id="stat">저장 안 된 변경 없음</span><button class="main" id="save">저장</button></div></div>
+
+<script src="config.js"></script>
+<script>
+{
+const API=(window.ELLIE_API||"").replace(/\/$/,"");
+const $=id=>document.getElementById(id);
+let C={title:"",units:[],current:""},dirty=false;
+const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+$("code").value=store.get("ttTeacher")||"";
+const H=()=>({"content-type":"application/json","X-Access-Code":$("code").value.trim()});
+function stat(t){$("stat").textContent=t}
+function mark(){dirty=true;stat("저장 안 된 변경이 있어요")}
+const lines=v=>String(v||"").split(/\n|,(?![^(]*\))/).map(s=>s.trim()).filter(Boolean);
+const uid=()=>"u"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+async function load(){
+  $("lmsg").textContent="불러오는 중…";
+  try{
+    const r=await fetch(API+"/curriculum",{headers:H()});
+    if(r.status===401){$("lmsg").textContent="코드가 맞지 않아요.";return}
+    const d=await r.json();
+    if(!d.teacher){$("lmsg").textContent="학생용 코드예요. 선생님 코드를 넣어 주세요.";return}
+    store.set("ttTeacher",$("code").value.trim());
+    C={title:d.title||"",units:Array.isArray(d.units)?d.units:[],current:d.current||""};
+    if(!C.units.length)C.units.push({id:uid(),name:"1단원",lvl:0,ex:[],words:[],text:""});
+    $("login").classList.add("hidden");$("editor").classList.remove("hidden");$("bar").classList.remove("hidden");
+    $("title").value=C.title;render();stat(d.updated?"마지막 저장: "+new Date(d.updated).toLocaleString("ko-KR"):"아직 저장한 적 없어요");
+  }catch(e){$("lmsg").textContent="서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요."}
+}
+$("go").onclick=load;$("code").addEventListener("keydown",e=>{if(e.key==="Enter")load()});
+$("title").addEventListener("input",()=>{C.title=$("title").value;mark()});
+
+function el(tag,props,...kids){const e=document.createElement(tag);Object.assign(e,props||{});kids.forEach(k=>e.append(k));return e}
+function field(lbl,node){const id="f"+Math.random().toString(36).slice(2);node.id=id;const l=el("label",{htmlFor:id,textContent:lbl});return [l,node]}
+
+function render(){
+  const box=$("units");box.textContent="";
+  C.units.forEach((u,i)=>{
+    const card=el("div",{className:"unit"+(u.id===C.current?" cur":"")});
+    const head=el("div",{className:"row"});
+    head.append(el("h2",{textContent:`${i+1}. ${u.name||"이름 없는 단원"}`}));
+    if(u.id===C.current)head.append(el("span",{className:"badge",textContent:"이번 주 진도"}));
+    card.append(head);
+    const name=el("input",{value:u.name||"",placeholder:"예: 3과 My Weekend"});name.oninput=()=>{u.name=name.value;head.firstChild.textContent=`${i+1}. ${u.name||"이름 없는 단원"}`;mark()};
+    const lvl=el("select");[["0","전체 학년"],["1","중1"],["2","중2"],["3","중3"]].forEach(([v,t])=>lvl.append(el("option",{value:v,textContent:t})));lvl.value=String(u.lvl||0);lvl.onchange=()=>{u.lvl=+lvl.value;mark()};
+    const g=el("div",{className:"cols"});g.append(el("div",{},...field("단원 이름",name)),el("div",{},...field("학년",lvl)));card.append(g);
+    const ex=el("textarea",{className:"en",value:(u.ex||[]).join("\n"),placeholder:"한 줄에 하나씩\nI'm going to ~.\nWhat are you planning to do?"});ex.oninput=()=>{u.ex=lines(ex.value).slice(0,12);mark()};
+    const wd=el("textarea",{className:"en",value:(u.words||[]).join(", "),placeholder:"plan, weekend, visit, museum …"});wd.oninput=()=>{u.words=lines(wd.value).slice(0,40);mark()};
+    const g2=el("div",{className:"cols"});g2.append(el("div",{},...field("목표 표현 (최대 12개)",ex)),el("div",{},...field("핵심 단어",wd)));card.append(g2);
+    const tx=el("textarea",{className:"en",value:u.text||"",placeholder:"교재의 대화문이나 본문을 붙여 넣으세요. 엘리가 이 내용을 바탕으로 대화해요.",style:"min-height:130px"});tx.oninput=()=>{u.text=tx.value.slice(0,6000);mark()};
+    card.append(...field("교재 본문·대화문",tx));
+    const msg=el("p",{className:"note"});
+    const photo=el("label",{className:"photo",style:"margin:0"});const pb=el("span",{textContent:"📷 교재 사진으로 채우기",style:"display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:var(--blue);color:#fff;font-weight:700;font-size:15px"});
+    const fi=el("input",{type:"file",accept:"image/*"});photo.append(pb,fi);
+    fi.onchange=async()=>{const f=fi.files[0];fi.value="";if(!f)return;msg.textContent="사진을 읽는 중이에요… (10~30초)";
+      try{const data=await shrink(f);const r=await fetch(API+"/extract",{method:"POST",headers:H(),body:JSON.stringify({image:data})});
+        if(!r.ok)throw new Error(r.status);const d=await r.json();
+        if(d.name&&(!u.name.trim()||/^\d+단원$/.test(u.name)))u.name=d.name;
+        u.ex=[...new Set([...(u.ex||[]),...(d.ex||[])])].slice(0,12);u.words=[...new Set([...(u.words||[]),...(d.words||[])])].slice(0,40);
+        if(d.text)u.text=((u.text||"").trim()?u.text.trim()+"\n\n":"")+d.text;
+        mark();render();stat("사진에서 채웠어요. 확인하고 저장을 눌러 주세요.");
+      }catch(e){msg.textContent="사진을 읽지 못했어요. 더 밝고 반듯하게 찍어서 다시 해 보세요."}};
+    const cur=el("button",{type:"button",textContent:u.id===C.current?"✓ 이번 주 진도":"이번 주 진도로"});cur.onclick=()=>{C.current=u.id;mark();render()};
+    const up=el("button",{type:"button",textContent:"↑",ariaLabel:"위로"});up.onclick=()=>{if(i>0){[C.units[i-1],C.units[i]]=[C.units[i],C.units[i-1]];mark();render()}};
+    const dn=el("button",{type:"button",textContent:"↓",ariaLabel:"아래로"});dn.onclick=()=>{if(i<C.units.length-1){[C.units[i+1],C.units[i]]=[C.units[i],C.units[i+1]];mark();render()}};
+    const del=el("button",{type:"button",textContent:"삭제"});del.onclick=()=>{C.units.splice(i,1);if(C.current===u.id)C.current=C.units[0]?.id||"";mark();render();stat("단원을 지웠어요. 저장해야 반영돼요.")};
+    const act=el("div",{className:"row",style:"margin-top:12px"});act.append(photo,cur,up,dn,del);card.append(act,msg);
+    box.append(card);
+  });
+}
+$("add").onclick=()=>{C.units.push({id:uid(),name:`${C.units.length+1}단원`,lvl:0,ex:[],words:[],text:""});mark();render();$("units").lastChild.scrollIntoView({behavior:"smooth"})};
+
+function shrink(file){return new Promise((ok,no)=>{const img=new Image();img.onload=()=>{const m=1600,s=Math.min(1,m/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);ok(c.toDataURL("image/jpeg",.85))};img.onerror=no;img.src=URL.createObjectURL(file)})}
+
+$("save").onclick=async()=>{
+  stat("저장 중…");
+  try{const r=await fetch(API+"/curriculum",{method:"POST",headers:H(),body:JSON.stringify(C)});
+    if(!r.ok)throw new Error(r.status);const d=await r.json();C.current=d.current;dirty=false;
+    stat("저장했어요. 학생 화면에 바로 반영돼요 ("+new Date().toLocaleTimeString("ko-KR")+")");render();
+  }catch(e){stat("저장하지 못했어요 ("+e.message+"). 다시 눌러 주세요.")}
+};
+window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
+if($("code").value)load();
+}
+</script>
+</body>
+</html>

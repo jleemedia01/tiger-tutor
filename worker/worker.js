@@ -1,6 +1,9 @@
 // 엘리 API 서버 (Cloudflare Worker)
 // - POST /chat : 학생 대화 → Claude가 답변·번역·교정·감정 태그를 JSON으로
 // - POST /tts  : 영어 문장 → ElevenLabs 감정 음성(mp3)
+// - GET  /curriculum : 학원 교과과정 (학생·선생님 코드)
+// - POST /curriculum : 교과과정 저장 (선생님 코드)
+// - POST /extract    : 교재 사진 → 단원 표현·단어·본문 자동 추출 (선생님 코드)
 // API 키는 Cloudflare Secret에만 있고 화면 코드에는 없습니다.
 
 const json = (obj, status, cors) =>
@@ -12,13 +15,21 @@ function buildPrompt(b) {
   const hist = (Array.isArray(b.hist) ? b.hist : []).slice(-24)
     .map(h => `${h.r === "Ellie" ? "Ellie" : "Student"}: ${String(h.t || "").slice(0, 600)}`).join("\n");
   let cur = "";
-  if (b.cur && Array.isArray(b.cur.ex) && b.cur.ex.length) {
-    const ex = b.cur.ex.slice(0, 12).map(x => String(x).slice(0, 120));
+  if (b.cur && ((Array.isArray(b.cur.ex) && b.cur.ex.length) || b.cur.text)) {
+    const ex = (Array.isArray(b.cur.ex) ? b.cur.ex : []).slice(0, 12).map(x => String(x).slice(0, 120));
     const unused = (Array.isArray(b.unused) ? b.unused : []).filter(i => Number.isInteger(i) && i >= 0 && i < ex.length);
     cur = `- This week's lesson is "${String(b.cur.name || "").slice(0, 80)}". Target expressions:
 ${ex.map((x, i) => `  [${i}] ${x}`).join("\n")}
   Weave these in naturally: use them yourself as models, and ask things whose natural answer uses a target expression the student has NOT used yet (not used yet: ${unused.length ? unused.join(", ") : "all used, so praise and keep chatting"}). Never turn it into a drill; it should still feel like a friendly chat.
 - In "used", list the indexes of target expressions the student's LAST message used correctly (small variations are fine).
+`;
+    const words = (Array.isArray(b.cur.words) ? b.cur.words : []).slice(0, 40).map(x => String(x).slice(0, 60)).filter(Boolean);
+    if (words.length) cur += `- This unit's key words (use some of them naturally): ${words.join(", ")}\n`;
+    const text = String(b.cur.text || "").slice(0, 4000).trim();
+    if (text) cur += `- The teacher's lesson material for this unit is below. Base the conversation on its topic, situations, characters and vocabulary, and ask the student about it or connect it to their own life. Never read it aloud or quote long parts of it.
+<lesson_material>
+${text}
+</lesson_material>
 `;
   }
   return `You are "Ellie", a cute, cheerful tiger and an English-speaking friend and tutor chatting with a Korean middle school student (grade ${lvl}, 중${lvl}). Starting topic: ${topic}.
@@ -72,6 +83,43 @@ async function tts(b, env, cors) {
   return new Response(r.body, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store" } });
 }
 
+const CUR_KEY = "curriculum";
+const clean = (v, n) => String(v ?? "").slice(0, n);
+function sanitizeCurriculum(c) {
+  const units = (Array.isArray(c?.units) ? c.units : []).slice(0, 80).map((u, i) => ({
+    id: clean(u.id || `u${Date.now()}${i}`, 40),
+    name: clean(u.name, 80) || `단원 ${i + 1}`,
+    lvl: [1, 2, 3].includes(+u.lvl) ? +u.lvl : 0,
+    ex: (Array.isArray(u.ex) ? u.ex : []).map(x => clean(x, 120).trim()).filter(Boolean).slice(0, 12),
+    words: (Array.isArray(u.words) ? u.words : []).map(x => clean(x, 60).trim()).filter(Boolean).slice(0, 40),
+    text: clean(u.text, 6000),
+  }));
+  const current = units.some(u => u.id === c?.current) ? c.current : (units[0]?.id || "");
+  return { title: clean(c?.title, 60), units, current, updated: new Date().toISOString() };
+}
+
+async function extract(b, env, cors) {
+  const img = String(b.image || "");
+  const m = img.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) return json({ error: "image" }, 400, cors);
+  if (m[2].length > 7_000_000) return json({ error: "too_big" }, 413, cors);
+  const prompt = `This is a photo of a page from a Korean middle school English textbook or academy workbook that the teacher uses in class.
+Return ONLY JSON: {"name":"short unit name in Korean (e.g. 3과 My Weekend)","ex":["3-6 key communicative expressions/sentence patterns from the page, using ~ for blanks"],"words":["up to 20 key English words or phrases"],"text":"the main English dialogue or reading text on the page, transcribed as plain text (max 1500 characters)"}
+If something is not on the page, use an empty value.`;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: env.VISION_MODEL || env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: 2500,
+      messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: m[1], data: m[2] } }, { type: "text", text: prompt }] }] }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) return json({ error: "claude", detail: j?.error?.message || r.status }, 502, cors);
+  const t = (j.content || []).map(c => c.text || "").join("").replace(/```(?:json)?/gi, "");
+  const s = t.indexOf("{"), e = t.lastIndexOf("}");
+  try { const o = JSON.parse(t.slice(s, e + 1)); return json({ name: clean(o.name, 80), ex: (o.ex || []).map(x => clean(x, 120)), words: (o.words || []).map(x => clean(x, 60)), text: clean(o.text, 6000) }, 200, cors); }
+  catch { return json({ error: "parse" }, 502, cors); }
+}
+
 export default {
   async fetch(req, env) {
     const origin = req.headers.get("Origin") || "";
@@ -79,7 +127,7 @@ export default {
     const ok = allowed.includes(origin);
     const cors = {
       "Access-Control-Allow-Origin": ok ? origin : (allowed[0] || ""),
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type, X-Access-Code",
       Vary: "Origin",
     };
@@ -87,9 +135,25 @@ export default {
     const path = new URL(req.url).pathname;
     if (req.method === "GET" && path === "/") return json({ ok: true, name: "tiger-tutor-api" }, 200, cors);
     if (!ok) return json({ error: "origin" }, 403, cors);
-    if (env.ACCESS_CODE && req.headers.get("X-Access-Code") !== env.ACCESS_CODE) return json({ error: "code" }, 401, cors);
+    const code = req.headers.get("X-Access-Code") || "";
+    const teacherCode = env.TEACHER_CODE || env.ACCESS_CODE;
+    const isTeacher = !!teacherCode && code === teacherCode;
+    if (env.ACCESS_CODE && code !== env.ACCESS_CODE && !isTeacher) return json({ error: "code" }, 401, cors);
+    if (path === "/curriculum" && req.method === "GET") {
+      if (!env.DATA) return json({ units: [] }, 200, cors);
+      const c = await env.DATA.get(CUR_KEY, "json");
+      return json({ ...(c || { units: [] }), teacher: isTeacher }, 200, cors);
+    }
     if (req.method !== "POST") return json({ error: "method" }, 405, cors);
     const b = await req.json().catch(() => ({}));
+    if (path === "/curriculum" || path === "/extract") {
+      if (!isTeacher) return json({ error: "teacher" }, 403, cors);
+      if (path === "/extract") return extract(b, env, cors);
+      if (!env.DATA) return json({ error: "storage" }, 500, cors);
+      const c = sanitizeCurriculum(b);
+      await env.DATA.put(CUR_KEY, JSON.stringify(c));
+      return json(c, 200, cors);
+    }
     if (path === "/chat") return chat(b, env, cors);
     if (path === "/tts") return tts(b, env, cors);
     return json({ error: "not found" }, 404, cors);

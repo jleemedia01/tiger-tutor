@@ -222,18 +222,34 @@ $("topics").addEventListener("click",e=>{
 
 /* ---------- 진도 ---------- */
 function chips(){const c=$("chips");c.textContent="";if(cur)cur.ex.forEach((x,i)=>{const s=document.createElement("span");s.className="chip en"+(usedSet.has(i)?" done":"");s.textContent=(usedSet.has(i)?"✓ ":"")+x;c.appendChild(s)});report()}
-function units(){const u=$("unit"),l=$("lvl").value;u.textContent="";
-  [["","진도 없이 자유롭게"]].concat(U[l].map((x,i)=>[String(i),x[0]])).concat([["custom","직접 입력 (선생님용)"]]).forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;u.appendChild(o)});
-  cur=null;usedSet=new Set();chips();$("custom").classList.remove("on")}
-$("lvl").addEventListener("change",units);
-$("unit").addEventListener("change",e=>{const v=e.target.value;usedSet=new Set();$("custom").classList.toggle("on",v==="custom");
+let TU=[],TCUR="";
+function units(keep){const u=$("unit"),l=$("lvl").value;u.textContent="";
+  const add=(v,t)=>{const o=document.createElement("option");o.value=v;o.textContent=t;u.appendChild(o)};
+  add("","진도 없이 자유롭게");
+  const mine=TU.filter(x=>!x.lvl||String(x.lvl)===l);
+  if(mine.length)mine.forEach(x=>add("t:"+x.id,x.name+(x.id===TCUR?" (이번 주)":"")));
+  else{U[l].forEach((x,i)=>add("e:"+i,x[0]+" (예시)"));add("custom","직접 입력 (선생님용)")}
+  const pick=keep&&[...u.options].some(o=>o.value===keep)?keep:(mine.some(x=>x.id===TCUR)?"t:"+TCUR:"");
+  u.value=pick;$("custom").classList.remove("on");setUnit(pick)}
+function setUnit(v){usedSet=new Set();$("custom").classList.toggle("on",v==="custom");
   if(v==="custom"){try{const s=JSON.parse(store.get("ellieCur")||"null");if(s){$("cName").value=s.name;$("cEx").value=s.ex.join("\n")}}catch(_){}cur=null}
-  else cur=v===""?null:{name:U[$("lvl").value][+v][0],ex:U[$("lvl").value][+v][1]};chips()});
+  else if(v.startsWith("t:")){const x=TU.find(y=>"t:"+y.id===v);cur=x?{name:x.name,ex:x.ex||[],words:x.words||[],text:x.text||""}:null}
+  else if(v.startsWith("e:")){const x=U[$("lvl").value][+v.slice(2)];cur={name:x[0],ex:x[1]}}
+  else cur=null;
+  $("curNote").textContent=TU.length?"선생님이 넣은 우리 학원 진도예요. 엘리가 대화 속에서 이 표현을 쓰도록 이끌어요. 쓴 표현은 색이 채워집니다.":"학년별 단원은 예시입니다. 단원을 고르면 엘리가 대화 속에서 그 표현을 쓰도록 자연스럽게 이끌어요.";
+  chips()}
+$("lvl").addEventListener("change",()=>units());
+$("unit").addEventListener("change",e=>setUnit(e.target.value));
+async function loadCur(){if(!API||!$("code").value.trim())return;
+  try{const r=await fetch(API+"/curriculum",{headers:{"X-Access-Code":$("code").value.trim()}});if(!r.ok)return;const d=await r.json();
+    TU=Array.isArray(d.units)?d.units.filter(x=>x&&x.ex&&x.ex.length||x.text):[];TCUR=d.current||"";
+    if(d.title)$("who").textContent="Ellie · "+d.title;units($("unit").value)}catch(e){}}
+$("code").addEventListener("change",loadCur);
 $("cSave").addEventListener("click",()=>{const ex=$("cEx").value.split("\n").map(s=>s.trim()).filter(Boolean).slice(0,12);
   if(!ex.length){$("curNote").textContent="목표 표현을 한 줄 이상 적어 주세요.";return}
   cur={name:$("cName").value.trim()||"이번 주 진도",ex};usedSet=new Set();store.set("ellieCur",JSON.stringify(cur));
   $("curNote").textContent="저장했어요. 이제 엘리가 이 표현들을 쓰도록 대화를 이끌어요.";chips()});
-units();
+units();loadCur();
 
 function picker(){const p=$("pick");p.textContent="";ANI.forEach(([a,k])=>{const b=document.createElement("button");b.type="button";b.setAttribute("aria-label",k);b.setAttribute("aria-pressed",a===me);const i=document.createElement("img");i.src=img(a,"thumb");i.alt="";b.appendChild(i);b.onclick=()=>{me=a;try{localStorage.setItem("ttMe",a)}catch(e){}picker();document.querySelectorAll(".ava").forEach(x=>x.src=img(a,x.dataset.p||"idle"))};p.appendChild(b)})}
 picker();

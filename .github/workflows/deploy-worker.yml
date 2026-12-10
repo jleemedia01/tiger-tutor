@@ -36,21 +36,31 @@ jobs:
           if [ -n "$miss" ]; then echo "::error::등록 안 된 Secret:$miss"; exit 1; fi
           echo "키 5개 모두 확인"
 
-      - name: 1) 서버 배포
+      - name: 1) 교과과정 저장소(KV) 준비
+        run: |
+          find_id() { npx -y wrangler@3 kv namespace list 2>/dev/null | jq -r '[.[] | select(.title|endswith("TIGER_DATA"))][0].id // empty'; }
+          id=$(find_id)
+          if [ -z "$id" ]; then npx -y wrangler@3 kv namespace create TIGER_DATA; id=$(find_id); fi
+          if [ -z "$id" ]; then echo "::error::KV 저장소를 만들지 못했어요 (Cloudflare 토큰에 Workers KV 권한 필요)"; exit 1; fi
+          printf '\n[[kv_namespaces]]\nbinding = "DATA"\nid = "%s"\n' "$id" >> wrangler.toml
+          echo "KV 준비 완료"
+
+      - name: 2) 서버 배포
         run: npx -y wrangler@3 deploy
 
-      - name: 2) 서버에 키 넣기
+      - name: 3) 서버에 키 넣기
         env:
           A: ${{ secrets.ANTHROPIC_API_KEY }}
           E: ${{ secrets.ELEVENLABS_API_KEY }}
           C: ${{ secrets.ACCESS_CODE }}
+          T: ${{ secrets.TEACHER_CODE }}
         run: |
-          jq -n --arg a "$A" --arg e "$E" --arg c "$C" \
-            '{ANTHROPIC_API_KEY:$a, ELEVENLABS_API_KEY:$e, ACCESS_CODE:$c}' > "$RUNNER_TEMP/s.json"
+          jq -n --arg a "$A" --arg e "$E" --arg c "$C" --arg t "${T:-$C}" \
+            '{ANTHROPIC_API_KEY:$a, ELEVENLABS_API_KEY:$e, ACCESS_CODE:$c, TEACHER_CODE:$t}' > "$RUNNER_TEMP/s.json"
           npx -y wrangler@3 secret bulk "$RUNNER_TEMP/s.json"
           rm -f "$RUNNER_TEMP/s.json"
 
-      - name: 3) 서버 주소 확인
+      - name: 4) 서버 주소 확인
         run: |
           sub=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty')
