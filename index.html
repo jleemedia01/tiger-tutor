@@ -88,6 +88,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
       <button type="button" class="mini" id="cSave">이 진도로 대화하기</button>
     </div>
     <div class="chips" id="chips"></div>
+    <button type="button" class="mini" id="lessonBtn">📘 이 단원 강의 듣기</button>
     <p class="note" id="curNote">학년별 단원은 예시입니다. 단원을 고르면 엘리가 대화 속에서 그 표현을 쓰도록 자연스럽게 이끌어요. 쓴 표현은 색이 채워집니다.</p>
     <div class="row voice"><label>내 캐릭터</label></div><div class="pick" id="pick"></div>
     <div class="row voice"><label for="code">내 코드</label><input id="code" placeholder="선생님께 받은 내 코드" autocomplete="off" autocapitalize="characters" spellcheck="false" style="flex:1;text-transform:uppercase;letter-spacing:2px"><button type="button" id="codeOk" class="mini" style="min-width:64px">확인</button><span id="stat" class="note" style="margin:0"></span></div>
@@ -95,7 +96,8 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 </div>
 
 <style>
-.chat{display:flex;flex-direction:column;gap:12px;padding-bottom:110px}
+.chat{display:flex;flex-direction:column;gap:12px;padding-bottom:120px}
+.chat .ai{margin-left:0}
 .msg{max-width:86%;padding:10px 14px;border-radius:18px;font-size:16px;line-height:1.45}
 .me{align-self:flex-end;background:var(--blue);color:#fff;border-bottom-right-radius:4px}
 .ai{align-self:flex-start;background:var(--card);border-bottom-left-radius:4px}
@@ -119,7 +121,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 <div class="wrap"><div class="chat" id="chat"><div class="empty">아래 입력창에 바로 말을 걸거나, 위에서 주제를 골라 보세요.</div></div></div>
 
 <style>
-.report{max-width:760px;margin:0 auto 140px;padding:0 max(5vw,16px)}
+.report{max-width:760px;margin:0 auto 230px;padding:0 max(5vw,16px)}
 .report details{border:2px solid var(--line);border-radius:16px;padding:12px 16px}
 .report summary{font-family:Jua,sans-serif;font-size:20px;cursor:pointer;min-height:32px}
 .nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
@@ -136,12 +138,24 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 </section>
 
 <style>
+.mini-t{position:fixed;left:max(2vw,6px);bottom:calc(78px + env(safe-area-inset-bottom));width:96px;height:auto;z-index:5;pointer-events:auto;cursor:pointer;filter:drop-shadow(0 6px 6px rgba(0,0,0,.25));transform-origin:50% 100%;transition:opacity .2s}
+.mini-t.hide{opacity:0;pointer-events:none}
+.lesson{border:2px solid var(--blue);border-radius:18px;padding:14px 16px;background:var(--card);align-self:stretch}
+.lesson .lt{display:flex;justify-content:space-between;align-items:center;gap:8px;font:15px Jua,sans-serif;color:var(--blue)}
+.lesson .lko{font-size:16px;margin:10px 0 6px}.lesson .len{font:800 22px/1.3 Nunito,sans-serif;margin:6px 0}
+.lesson .lres{font-size:14px;margin-top:6px}.lesson .ok{color:#14915a;font-weight:700}.lesson .no{color:var(--coral);font-weight:700}
+.lesson .lbtn{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.lesson button{border:0;border-radius:12px;min-height:44px;padding:0 14px;font:700 15px "Noto Sans KR",sans-serif;background:var(--bg);color:var(--ink);border:2px solid var(--line)}
+.lesson button.go{background:var(--coral);color:#fff;border-color:var(--coral)}.lesson button.rec{background:var(--blue);color:#fff;border-color:var(--blue)}.lesson button.rec.on{background:#e0245e;border-color:#e0245e}
+.lesson .bar2{height:6px;background:var(--line);border-radius:3px;margin-top:8px;overflow:hidden}.lesson .bar2 i{display:block;height:100%;background:var(--coral)}
+#lessonBtn{display:none;margin-top:10px}
 .bar{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px max(4vw,12px) calc(10px + env(safe-area-inset-bottom))}
 .bar form{display:flex;gap:8px;max-width:760px;margin:0 auto}
 .bar input{flex:1;font-size:16px;border:2px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--card);color:var(--ink);min-height:48px}
 .bar button{border:0;border-radius:14px;min-width:48px;min-height:48px;padding:0 14px;color:#fff;background:var(--coral);font-weight:700}
 #mic{background:var(--blue);display:none}#mic.on{background:#e0245e}
 </style>
+<img id="miniT" class="mini-t hide" src="img/tiger-idle.webp" alt="엘리">
 <div class="bar"><form id="f"><button type="button" id="mic" aria-label="말하기">🎤</button><input id="inp" class="en" placeholder="영어로 말하거나 써 보세요" autocomplete="off" enterkeyhint="send"><button id="send">보내기</button></form></div>
 
 <script src="config.js?v=3"></script>
@@ -171,7 +185,10 @@ ANI.forEach(([a])=>["cheer","thumb","idle","sad"].forEach(p=>{const i=new Image(
 let mood="idle",moodUntil=0,blinkUntil=0,mouth="talk-closed",mouthAt=0,mi=0;const MOUTHS=["talk-ah","talk-oh","talk-ee","talk-ah","talk-uh"];
 let me=null;try{me=localStorage.getItem("ttMe")}catch(e){}if(!ANI.some(x=>x[0]===me))me="fox";
 let lastAva=null;
-function pose(p){const u=img("tiger",p);if(!tutor.src.endsWith(u))tutor.src=u}
+const miniT=$("miniT");
+function pose(p){const u=img("tiger",p);if(!tutor.src.endsWith(u)){tutor.src=u;miniT.src=u}}
+try{new IntersectionObserver(es=>es.forEach(e=>miniT.classList.toggle("hide",e.isIntersecting))).observe(tutor)}catch(e){miniT.classList.remove("hide")}
+miniT.addEventListener("click",()=>speak(last.v));
 function frame(now,level){
   if(now<moodUntil&&mood!=="idle")return mood;
   if(src){if(level<.04)return"talk-closed";if(level<.12)return"talk-uh";
@@ -195,7 +212,7 @@ document.addEventListener("keydown",audioCtx,{capture:true});
 function anim(){
   if(an&&src){an.getByteTimeDomainData(buf);let s=0;for(const x of buf){const d=(x-128)/128;s+=d*d}level+=(Math.min(1,Math.sqrt(s/buf.length)*5)-level)*.5}else level*=.7;
   const now=performance.now();pose(frame(now,level));
-  tutor.style.transform=level<.03?"":`translateY(${(-level*4).toFixed(1)}px) rotate(${(Math.sin(now/260)*level*2).toFixed(2)}deg)`;requestAnimationFrame(anim)}
+  tutor.style.transform=miniT.style.transform=level<.03?"":`translateY(${(-level*4).toFixed(1)}px) rotate(${(Math.sin(now/260)*level*2).toFixed(2)}deg)`;requestAnimationFrame(anim)}
 requestAnimationFrame(anim);
 
 function headers(){return{"content-type":"application/json","X-Access-Code":$("code").value.trim()}}
@@ -242,7 +259,7 @@ $("topics").addEventListener("click",e=>{
 });
 
 /* ---------- 진도 ---------- */
-function chips(){const c=$("chips");c.textContent="";if(cur)cur.ex.forEach((x,i)=>{const s=document.createElement("span");s.className="chip en"+(usedSet.has(i)?" done":"");s.textContent=(usedSet.has(i)?"✓ ":"")+x;c.appendChild(s)});report()}
+function chips(){lessonVisible&&lessonVisible();const c=$("chips");c.textContent="";if(cur)cur.ex.forEach((x,i)=>{const s=document.createElement("span");s.className="chip en"+(usedSet.has(i)?" done":"");s.textContent=(usedSet.has(i)?"✓ ":"")+x;c.appendChild(s)});report()}
 let TU=[],TCUR="";
 function units(keep){const u=$("unit"),l=$("lvl").value;u.textContent="";
   const add=(v,t)=>{const o=document.createElement("option");o.value=v;o.textContent=t;u.appendChild(o)};
@@ -316,38 +333,91 @@ $("f").addEventListener("submit",async e=>{
 });
 
 /* ---------- 음성 입력 (아이폰 사파리·크롬) ---------- */
-/* 녹음 → 서버(ElevenLabs Scribe)로 받아쓰기. 말이 끝나고 1.8초 조용하면 자동 전송, 🎤 다시 누르면 바로 전송 */
-const mic=$("mic");
-if(navigator.mediaDevices&&window.MediaRecorder){mic.style.display="block";let R=null;
-  const stopRec=()=>{if(R&&R.mr.state==="recording")R.mr.stop()};
-  mic.addEventListener("click",async()=>{
-    if(R){stopRec();return}
-    stopVoice();const c=audioCtx();
-    let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
-    catch(e){stat("마이크를 허용해 주세요 (설정 → Safari → 마이크)");return}
-    const mime=["audio/mp4","audio/webm;codecs=opus","audio/webm"].find(m=>MediaRecorder.isTypeSupported(m))||"";
-    const mr=new MediaRecorder(stream,mime?{mimeType:mime}:{});const chunks=[];
-    R={mr,stream};mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
-    // 조용해지면 자동 종료
-    let srcN=null,an2=null,spoke=false,loudAt=performance.now();const t0=performance.now();
-    try{srcN=c.createMediaStreamSource(stream);an2=c.createAnalyser();an2.fftSize=1024;srcN.connect(an2)}catch(e){}
-    const buf2=new Uint8Array(1024);
-    const watch=()=>{if(!R||R.mr!==mr||mr.state!=="recording")return;const now=performance.now();
-      if(an2){an2.getByteTimeDomainData(buf2);let q=0;for(const x of buf2){const d=(x-128)/128;q+=d*d}const rms=Math.sqrt(q/buf2.length);
-        if(rms>.035){spoke=true;loudAt=now}level=Math.min(1,rms*6)}
-      if((spoke&&now-loudAt>1800)||now-t0>30000)stopRec();else requestAnimationFrame(watch)};
-    mr.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());try{srcN&&srcN.disconnect()}catch(e){}R=null;mic.classList.remove("on");
-      const blob=new Blob(chunks,{type:(mr.mimeType||mime||"audio/webm").split(";")[0]});
-      if(!spoke||blob.size<2000){stat("잘 안 들렸어요. 🎤를 누르고 다시 말해 보세요.");return}
-      stat("알아듣는 중…");
-      try{const r=await apiFetch("/stt",{method:"POST",headers:{"content-type":blob.type,"X-Access-Code":$("code").value.trim()},body:blob});
-        const d=await r.json().catch(()=>({}));
-        if(!r.ok)throw new Error(d.status===401||d.status===403?"ElevenLabs 키에 '음성 텍스트 변환' 권한이 필요해요":"받아쓰기 오류 ("+(d.status||r.status)+")");
-        if(!d.text){stat("잘 안 들렸어요. 다시 말해 보세요.");return}
-        stat("");inp.value=d.text;$("f").requestSubmit();
-      }catch(e){stat(e.message||"받아쓰기에 실패했어요")}};
-    mr.start(250);mic.classList.add("on");stat("듣고 있어요… 다 말하면 🎤를 한 번 더 누르세요");requestAnimationFrame(watch);
-  })}
+/* 녹음 → 서버(ElevenLabs Scribe)로 받아쓰기. 말이 끝나고 1.8초 조용하면 자동 종료, 버튼 다시 누르면 바로 종료 */
+const mic=$("mic");let R=null;
+const canRec=!!(navigator.mediaDevices&&window.MediaRecorder);
+function stopRec(){if(R&&R.mr.state==="recording")R.mr.stop()}
+function recordSpeech(btn,hint){return new Promise(async(resolve,reject)=>{
+  stopVoice();const c=audioCtx();
+  let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
+  catch(e){return reject(new Error("마이크를 허용해 주세요 (설정 → Safari → 마이크)"))}
+  const mime=["audio/mp4","audio/webm;codecs=opus","audio/webm"].find(m=>MediaRecorder.isTypeSupported(m))||"";
+  const mr=new MediaRecorder(stream,mime?{mimeType:mime}:{});const chunks=[];
+  R={mr,stream,btn};mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  let srcN=null,an2=null,spoke=false,loudAt=performance.now();const t0=performance.now();
+  try{srcN=c.createMediaStreamSource(stream);an2=c.createAnalyser();an2.fftSize=1024;srcN.connect(an2)}catch(e){}
+  const buf2=new Uint8Array(1024);
+  const watch=()=>{if(!R||R.mr!==mr||mr.state!=="recording")return;const now=performance.now();
+    if(an2){an2.getByteTimeDomainData(buf2);let q=0;for(const x of buf2){const d=(x-128)/128;q+=d*d}if(Math.sqrt(q/buf2.length)>.035){spoke=true;loudAt=now}}
+    if((spoke&&now-loudAt>1800)||now-t0>30000)stopRec();else requestAnimationFrame(watch)};
+  mr.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());try{srcN&&srcN.disconnect()}catch(e){}R=null;btn.classList.remove("on");
+    const blob=new Blob(chunks,{type:(mr.mimeType||mime||"audio/webm").split(";")[0]});
+    if(!spoke||blob.size<2000)return reject(new Error("잘 안 들렸어요. 다시 말해 보세요."));
+    stat("알아듣는 중…");
+    try{const r=await apiFetch("/stt",{method:"POST",headers:{"content-type":blob.type,"X-Access-Code":$("code").value.trim()},body:blob});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok)throw new Error(d.status===401||d.status===403?"ElevenLabs 키에 '음성 텍스트 변환' 권한이 필요해요":"받아쓰기 오류 ("+(d.status||r.status)+")");
+      stat("");if(!d.text)throw new Error("잘 안 들렸어요. 다시 말해 보세요.");resolve(d.text);
+    }catch(e){reject(e)}};
+  mr.start(250);btn.classList.add("on");stat(hint||"듣고 있어요… 다 말하면 🎤를 한 번 더 누르세요");requestAnimationFrame(watch);
+})}
+if(canRec){mic.style.display="block";
+  mic.addEventListener("click",()=>{if(R){stopRec();return}
+    recordSpeech(mic).then(t=>{inp.value=t;$("f").requestSubmit()}).catch(e=>stat(e.message))})}
+
+/* ---------- 강의 ---------- */
+const lessonBtn=$("lessonBtn");
+function lessonVisible(){$("lessonBtn").style.display=cur&&((cur.ex&&cur.ex.length)||cur.text)?"inline-flex":"none"}
+const norm=t=>String(t||"").toLowerCase().replace(/[’']/g,"'").replace(/[^a-z0-9' ]+/g," ").replace(/\s+/g," ").trim();
+function sim(a,b){a=norm(a).split(" ");b=norm(b).split(" ");if(!a[0]||!b[0])return 0;const m=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=1;j<=b.length;j++)m[0][j]=j;
+  for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return 1-m[a.length][b.length]/Math.max(a.length,b.length)}
+function missing(target,said){const s=new Set(norm(said).split(" "));return norm(target).split(" ").filter(w=>w&&!s.has(w))}
+lessonBtn.addEventListener("click",async()=>{
+  if(!cur)return;audioCtx();lessonBtn.disabled=true;const old=lessonBtn.textContent;lessonBtn.textContent="강의 준비 중… (처음 한 번만 10~20초)";
+  try{const r=await apiFetch("/lesson",{method:"POST",headers:headers(),body:JSON.stringify({lvl:$("lvl").value,unit:cur})});
+    if(!r.ok)throw new Error("강의를 만들지 못했어요 ("+r.status+")");runLesson(await r.json())}
+  catch(e){stat(e.message)}lessonBtn.disabled=false;lessonBtn.textContent=old});
+function runLesson(L){
+  chat.querySelector(".empty")?.remove();
+  const box=document.createElement("div");box.className="lesson";chat.appendChild(box);
+  let i=0,score=0;const quizN=L.steps.filter(x=>x.type!=="explain").length;
+  const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+  function render(){
+    const st=L.steps[i];box.textContent="";
+    const top=el("div","lt");top.append(el("span","",`📘 ${L.title}`),el("span","",`${i+1} / ${L.steps.length}`));box.append(top);
+    const pb=el("div","bar2");const fill=el("i");fill.style.width=((i+1)/L.steps.length*100)+"%";pb.append(fill);box.append(pb);
+    const tag={explain:"설명",repeat:"따라 말하기",quiz:"영어로 말해 보기"}[st.type];
+    box.append(el("p","lko",(st.type==="quiz"?"🗣️ ":st.type==="repeat"?"🔁 ":"💡 ")+tag+" · "+(st.ko||"")));
+    const target=st.type==="quiz"?"":st.en;if(target)box.append(el("p","len en",target));
+    const res=el("p","lres");box.append(res);
+    const bt=el("div","lbtn");box.append(bt);
+    const sayIt=()=>{const v=st.say||st.en||"";if(v){show(v.replace(/\[[^\]]*\]\s*/g,""),st.ko||"",v);speak(v)}};
+    const again=el("button","","🔊 다시 듣기");again.type="button";again.onclick=sayIt;bt.append(again);
+    const next=el("button","go",i<L.steps.length-1?"다음 ▶":"대화로 연습하기 ▶");next.type="button";
+    next.onclick=()=>{if(i<L.steps.length-1){i++;render()}else finish()};
+    if(st.type!=="explain"&&canRec){
+      const rb=el("button","rec",st.type==="repeat"?"🎤 따라 말하기":"🎤 대답하기");rb.type="button";
+      rb.onclick=async()=>{if(R){stopRec();return}
+        try{const said=await recordSpeech(rb,"듣고 있어요… 말하고 나서 버튼을 한 번 더 눌러도 돼요");res.textContent="들린 말: "+said+" ";
+          let ok,tip="";
+          if(st.type==="repeat"){ok=sim(said,st.en)>=.7;if(!ok){const m=missing(st.en,said);tip=m.length?"빠진 말: "+m.slice(0,5).join(", "):"조금 더 또박또박 말해 봐요"}}
+          else{const best=Math.max(sim(said,st.answer),...(st.accept||[]).map(a=>sim(said,a)));ok=best>=.75;
+            if(!ok){res.append(el("span","","채점 중…"));const r=await apiFetch("/check",{method:"POST",headers:headers(),body:JSON.stringify({said,answer:st.answer,ko:st.ko})});const d=r.ok?await r.json():{};ok=!!d.ok;tip=d.tip||"";res.lastChild.remove()}}
+          res.append(el("span",ok?"ok":"no",ok?"✓ 잘했어요!":"✗ 다시 해 봐요"));if(tip)res.append(el("br"),el("span","",tip));
+          if(st.type==="quiz"&&!ok)res.append(el("br"),el("span","en","모범 답: "+st.answer));
+          if(ok){score++;mood="cheer";moodUntil=performance.now()+1500;next.focus()}else{mood="sad";moodUntil=performance.now()+1200}
+        }catch(e){res.textContent=e.message}};
+      bt.append(rb);
+    }
+    if(st.type==="quiz"){const sh=el("button","","정답 보기");sh.type="button";sh.onclick=()=>{res.textContent="모범 답: "+st.answer;speak(st.answer)};bt.append(sh)}
+    bt.append(next);box.scrollIntoView({block:"start",behavior:"smooth"});sayIt();
+  }
+  function finish(){box.textContent="";box.append(el("div","lt",`📘 ${L.title} · 끝!`),el("p","lko",quizN?`말하기 ${score}/${quizN} 성공! 이제 엘리랑 오늘 표현으로 대화해 봐요.`:"이제 엘리랑 오늘 표현으로 대화해 봐요."));
+    topic=T[0];hist=[];const open="[excited] Great job today! Now let's chat. Try to use today's expressions!";
+    add("ai","Great job today! Now let's chat. Try to use today's expressions!",null,"오늘 정말 잘했어! 이제 대화해 보자. 오늘 배운 표현을 써 봐!",open);hist.push({r:"Ellie",t:"Great job today! Now let's chat."});show("Great job today! Now let's chat.","오늘 배운 표현을 써 봐요!",open);speak(open)}
+  render();
+}
+
 }
 </script>
 </body>

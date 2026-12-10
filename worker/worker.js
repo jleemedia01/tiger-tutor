@@ -4,6 +4,7 @@
 // - GET  /curriculum : 학원 교과과정 (학생·선생님 코드)
 // - POST /curriculum : 교과과정 저장 (선생님 코드)
 // - GET/POST /students : 학생 코드 발급·기록 (선생님)   GET /me : 코드 주인 확인
+// - POST /lesson · /check : 단원 강의 만들기(저장해 두고 재사용) · 퀴즈 채점
 // - POST /stt        : 학생 녹음 → ElevenLabs Scribe 받아쓰기
 // - POST /extract    : 교재 사진 → 단원 표현·단어·본문 자동 추출 (선생님 코드)
 // API 키는 Cloudflare Secret에만 있고 화면 코드에는 없습니다.
@@ -121,6 +122,57 @@ async function stt(req, env, cors) {
   if (!r.ok) return json({ error: "stt", status: r.status, detail: (await r.text()).slice(0, 200) }, 502, cors);
   const j = await r.json().catch(() => ({}));
   return json({ text: String(j.text || "").replace(/\s+/g, " ").trim() }, 200, cors);
+}
+
+// ---------- 강의 ----------
+async function sha(t) { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(d)].slice(0, 12).map(x => x.toString(16).padStart(2, "0")).join(""); }
+async function claudeJSON(env, prompt, max) {
+  const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
+    headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: env.LESSON_MODEL || env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: max, messages: [{ role: "user", content: prompt }] }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error("claude " + r.status);
+  const t = (j.content || []).map(c => c.text || "").join("").replace(/```(?:json)?/gi, "");
+  return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+}
+async function lesson(b, env, cors) {
+  const u = b.unit || {}; const lvl = [1, 2, 3].includes(+b.lvl) ? +b.lvl : 2;
+  const unit = { name: clean(u.name, 80), ex: (u.ex || []).slice(0, 12).map(x => clean(x, 120)), words: (u.words || []).slice(0, 30).map(x => clean(x, 60)), text: clean(u.text, 3000) };
+  if (!unit.ex.length && !unit.text) return json({ error: "empty" }, 400, cors);
+  const key = "lesson:" + await sha(JSON.stringify([lvl, unit, 1]));
+  if (env.DATA && !b.fresh) { const c = await env.DATA.get(key, "json"); if (c) return json(c, 200, cors); }
+  const prompt = `You are Ellie, a cheerful tiger English teacher. Make a short speaking lesson (about 5 minutes) for a Korean middle school student (grade ${lvl}, 중${lvl}) for this unit from their academy.
+Unit: ${unit.name}
+Target expressions: ${unit.ex.join(" | ") || "(take 3-5 key expressions from the material)"}
+Key words: ${unit.words.join(", ") || "-"}
+${unit.text ? `Lesson material (use its topic and situations; do not copy long parts):
+${unit.text}` : ""}
+
+Lesson flow: 1 short warm intro, then for EACH target expression: an "explain" step (meaning and when to use it, in Korean) followed by a "repeat" step with a natural example sentence using it; then 2-4 "quiz" steps where the student must say an English sentence from a Korean prompt; finish with one "explain" step that invites them to chat with you using today's expressions.
+Rules: English sentences short and natural for the level (max 12 words), filling ~ blanks with real words. Korean explanations friendly 존댓말, 1-2 short sentences. "say" is what Ellie says aloud in English (short, warm, may include one ElevenLabs tag like [excited] or [warmly]).
+Return ONLY JSON:
+{"title":"Korean lesson title","steps":[
+ {"type":"explain","ko":"Korean explanation","en":"optional key English sentence or empty","say":"English line Ellie says"},
+ {"type":"repeat","en":"sentence to repeat","ko":"Korean meaning","say":"Ellie line, ends by saying the sentence"},
+ {"type":"quiz","ko":"Korean: say this in English","answer":"model English answer","accept":["other correct answers"],"say":"English prompt line"}
+]}`;
+  let o;
+  try { o = await claudeJSON(env, prompt, 3000); } catch (e) { return json({ error: "lesson", detail: String(e.message || e) }, 502, cors); }
+  const steps = (Array.isArray(o.steps) ? o.steps : []).slice(0, 24).map(x => ({ type: ["explain", "repeat", "quiz"].includes(x.type) ? x.type : "explain",
+    ko: clean(x.ko, 300), en: clean(x.en, 160), answer: clean(x.answer, 160), accept: (x.accept || []).slice(0, 6).map(a => clean(a, 160)), say: clean(x.say, 300) }));
+  if (!steps.length) return json({ error: "lesson_empty" }, 502, cors);
+  const out = { title: clean(o.title, 80) || unit.name, steps };
+  if (env.DATA) await env.DATA.put(key, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 60 });
+  return json(out, 200, cors);
+}
+async function check(b, env, cors) {
+  const said = clean(b.said, 300), ans = clean(b.answer, 200), ko = clean(b.ko, 200);
+  if (!said) return json({ ok: false, tip: "" }, 200, cors);
+  try {
+    const o = await claudeJSON(env, `A Korean middle school student was asked (in Korean): "${ko}". Model answer: "${ans}". The student said (speech-to-text, ignore punctuation/case): "${said}".
+Is it an acceptable, natural answer with the same meaning? Be encouraging but accurate. Return ONLY JSON: {"ok":true/false,"tip":"한국어 한 문장 피드백 (틀렸으면 어디를 고치면 되는지)"}`, 200);
+    return json({ ok: !!o.ok, tip: clean(o.tip, 200) }, 200, cors);
+  } catch { return json({ ok: false, tip: "" }, 200, cors); }
 }
 
 async function translate(b, env, cors) {
@@ -243,6 +295,8 @@ export default {
     if (path === "/chat") return chat(b, env, cors, ctx, student);
     if (path === "/tts") return tts(b, env, cors);
     if (path === "/translate") return translate(b, env, cors);
+    if (path === "/lesson") return lesson(b, env, cors);
+    if (path === "/check") return check(b, env, cors);
     return json({ error: "not found" }, 404, cors);
   },
 };
