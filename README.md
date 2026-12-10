@@ -36,7 +36,7 @@ ElevenLabs 보이스 라이브러리에서 마음에 드는 목소리의 Voice I
 대화 한 번마다 Claude 요금과 ElevenLabs 글자 수 요금이 나갑니다. 학원 코드를 아는 사람만 쓸 수 있고, 화면 주소(jleemedia01.github.io)에서 온 요청만 받습니다.
 
 ## 선생님 페이지 (교과 과정·교재 넣기)
-`https://tiger.jleemedia.co.kr/teacher.html`
+`https://tiger.jleemedia.co.kr/teacher`
 - 선생님 코드로 열기: GitHub Secret `TEACHER_CODE` (없으면 `ACCESS_CODE`와 같음 — 학생과 다른 코드를 쓰려면 꼭 등록)
 - 단원마다 목표 표현·핵심 단어·교재 본문을 넣고 **이번 주 진도**를 지정 → 저장하면 모든 학생 화면에 바로 반영
 - 📷 교재 사진으로 채우기: 교재 페이지를 찍으면 표현·단어·본문을 자동으로 뽑아 줌 (저장 전 확인)
