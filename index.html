@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>타이거튜터</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Nunito:wght@600;800&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 밝고 다정한 교실, 중학생 눈높이
+   IDEA: 말하는 마스코트가 있는 영어 교실 무대
+   PICTURE: 코발트 무대 위 호랑이 엘리(입·눈이 움직임)
+   COLOUR/TYPE: 코발트+코랄+형광 노랑 / Jua 제목, Nunito 영어, Noto Sans KR 본문
+   LAYOUT: 무대 → 주제 → 대화 → 입력줄(하단 고정) → 리포트 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1330);--ink:light-dark(#141a33,#eef1ff);--mute:light-dark(#5b6280,#a8b0d6);--blue:#2b5cff;--deep:light-dark(#1d3fc4,#1a2a78);--coral:#ff6b4a;--hi:light-dark(#fff1a6,#5a4c0a);--card:light-dark(#f3f5ff,#161e45);--line:light-dark(#dfe3f5,#2a3466)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Jua,"Noto Sans KR",sans-serif;font-weight:400;line-height:1.1;margin:0;text-wrap:balance}
+button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.en{font-family:Nunito,system-ui,sans-serif;font-weight:600}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.stage{background:linear-gradient(180deg,var(--blue),var(--deep));color:#fff;padding:18px max(5vw,16px) 0;position:relative;overflow:hidden}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:760px;margin:0 auto}
+.top h1{font-size:30px}
+.top select{font-size:16px;border:0;border-radius:12px;padding:8px 10px;background:#fff;color:#141a33;min-height:44px}
+.char{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:14px;align-items:end;max-width:760px;margin:6px auto 0}
+.char svg{width:100%;height:auto;display:block}
+.say{background:#fff;color:#141a33;border-radius:20px 20px 20px 4px;padding:14px 16px;margin-bottom:28px;font-size:18px;line-height:1.4;box-shadow:0 8px 0 rgba(0,0,0,.15);min-height:64px}
+.say small{display:block;font:13px "Noto Sans KR";color:#5b6280;margin-top:6px}
+.badge{font-size:13px;opacity:.85;margin-bottom:6px}
+@media(max-width:520px){.char{grid-template-columns:130px minmax(0,1fr)}.say{font-size:16px}}
+</style>
+<section class="stage">
+  <div class="top">
+    <h1>타이거튜터</h1>
+    <select id="lvl" aria-label="학년"><option value="1">중1</option><option value="2" selected>중2</option><option value="3">중3</option></select>
+  </div>
+  <div class="char">
+    <svg viewBox="0 0 200 210" aria-label="튜터 캐릭터 엘리 (호랑이)">
+      <ellipse cx="100" cy="204" rx="64" ry="6" fill="rgba(0,0,0,.25)"/>
+      <path d="M40 205c0-40 26-60 60-60s60 20 60 60z" fill="#8e2b22" stroke="#3b2414" stroke-width="3"/>
+      <path d="M84 150l16 16 16-16" fill="#e8a33d" stroke="#3b2414" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="100" cy="180" r="3" fill="#f6e2b8"/><circle cx="100" cy="194" r="3" fill="#f6e2b8"/>
+      <text x="122" y="190" font-family="Nunito,sans-serif" font-weight="800" font-size="20" fill="#f6e2b8">E</text>
+      <circle cx="46" cy="42" r="21" fill="#6b3f1f" stroke="#3b2414" stroke-width="3"/><circle cx="46" cy="42" r="11" fill="#f3dcb0"/>
+      <circle cx="154" cy="42" r="21" fill="#6b3f1f" stroke="#3b2414" stroke-width="3"/><circle cx="154" cy="42" r="11" fill="#f3dcb0"/>
+      <ellipse cx="100" cy="92" rx="72" ry="62" fill="#e8a33d" stroke="#3b2414" stroke-width="3"/>
+      <g fill="#6b3f1f"><path d="M86 31q4 14 2 22l7-1q2-10-3-22z"/><path d="M100 30q2 15-1 24l7 0q3-11-1-24z"/><path d="M114 31q-6 12-4 22l7 1q1-11 4-22z"/>
+      <path d="M29 82q16-2 26 4l-2 7q-12-4-24-2z"/><path d="M30 104q14-3 23 1l-1 7q-11-2-22 0z"/>
+      <path d="M171 82q-16-2-26 4l2 7q12-4 24-2z"/><path d="M170 104q-14-3-23 1l1 7q11-2 22 0z"/></g>
+      <ellipse cx="100" cy="120" rx="32" ry="23" fill="#f6e2b8"/>
+      <ellipse cx="62" cy="112" rx="9" ry="5" fill="#ff8a7a" opacity=".5"/><ellipse cx="138" cy="112" rx="9" ry="5" fill="#ff8a7a" opacity=".5"/>
+      <g id="eyes" fill="none" stroke="#3b2414" stroke-width="5" stroke-linecap="round"><path d="M64 92q10-10 20 0"/><path d="M116 92q10-10 20 0"/></g>
+      <path d="M92 104h16q-2 7-8 9q-6-2-8-9z" fill="#3b2414"/>
+      <path d="M100 112v4M88 116q6 7 12 0q6 7 12 0" fill="none" stroke="#3b2414" stroke-width="3" stroke-linecap="round"/>
+      <ellipse id="mouth" cx="100" cy="124" rx="9" ry="0" fill="#7a1f2b" stroke="#3b2414" stroke-width="2"/>
+    </svg>
+    <div>
+      <div class="badge" id="who">Ellie · 영어 튜터</div>
+      <div class="say en" id="say">Hi! I'm Ellie. Say anything — let's just chat!<small>아무 말이나 영어로 걸어 보세요. 주제를 골라 시작해도 돼요.</small></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.wrap{max-width:760px;margin:0 auto;padding:16px max(5vw,16px)}
+.topics{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x mandatory}
+.topics button{flex:none;scroll-snap-align:start;border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:8px 14px;min-height:44px;font-size:15px}
+.topics button[aria-pressed=true]{background:var(--coral);border-color:var(--coral);color:#fff}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+</style>
+<div class="wrap">
+  <h2 style="font-size:22px;margin-bottom:10px">오늘의 주제</h2>
+  <div class="topics" id="topics"></div>
+  
+</div>
+
+<style>
+.cur{border:2px solid var(--line);border-radius:16px;padding:14px 16px;background:var(--card)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row label{font-weight:700;font-size:15px}
+.cur select,.cur textarea,.cur input{font:16px "Noto Sans KR",sans-serif;border:2px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--bg);color:var(--ink);min-height:44px}
+.cur select{flex:1;max-width:100%}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{border:2px dashed var(--line);border-radius:999px;padding:5px 12px;font-size:14px;background:var(--bg)}
+.chip.done{border:2px solid var(--coral);background:var(--coral);color:#fff}
+.custom{display:none;margin-top:10px;gap:8px;flex-direction:column}
+.custom.on{display:flex}
+.custom textarea{min-height:96px}
+.mini{border:0;border-radius:12px;background:var(--blue);color:#fff;min-height:44px;padding:0 16px;font-weight:700;align-self:flex-start}
+.voice{margin-top:12px}
+</style>
+<div class="wrap">
+  <h2 style="font-size:22px;margin-bottom:10px">진도 맞추기</h2>
+  <div class="cur">
+    <div class="row"><label for="unit">단원</label><select id="unit"></select></div>
+    <div class="custom" id="custom">
+      <input id="cName" placeholder="단원 이름 (예: 2과 My Plans)">
+      <textarea id="cEx" class="en" placeholder="이번 주 목표 표현을 한 줄에 하나씩&#10;I'm going to ~.&#10;What are you planning to do?"></textarea>
+      <button type="button" class="mini" id="cSave">이 진도로 대화하기</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <p class="note" id="curNote">학년별 단원은 예시입니다. 단원을 고르면 엘리가 대화 속에서 그 표현을 쓰도록 자연스럽게 이끌어요. 쓴 표현은 색이 채워집니다.</p>
+    <div class="row voice"><label for="code">학원 코드</label><input id="code" type="password" placeholder="선생님께 받은 코드" autocomplete="off" style="flex:1"><span id="stat" class="note" style="margin:0"></span></div>
+  </div>
+</div>
+
+<style>
+.chat{display:flex;flex-direction:column;gap:12px;padding-bottom:110px}
+.msg{max-width:86%;padding:10px 14px;border-radius:18px;font-size:16px;line-height:1.45}
+.me{align-self:flex-end;background:var(--blue);color:#fff;border-bottom-right-radius:4px}
+.ai{align-self:flex-start;background:var(--card);border-bottom-left-radius:4px}
+.fix{align-self:flex-end;max-width:86%;background:var(--hi);border-radius:12px;padding:10px 12px;font-size:14px}
+.fix b{display:block;font-family:Nunito,sans-serif;font-size:16px;margin-bottom:2px}
+.play{border:0;background:var(--blue);color:#fff;border-radius:999px;width:36px;height:36px;margin-left:8px;vertical-align:middle;font-size:15px}
+.char svg{cursor:pointer}
+.tr{border:0;background:var(--line);color:var(--ink);border-radius:999px;height:36px;padding:0 12px;margin-left:6px;vertical-align:middle;font:700 13px "Noto Sans KR",sans-serif}
+.ko{display:none;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font:15px/1.5 "Noto Sans KR",sans-serif;color:var(--mute)}
+.ko.on{display:block}
+.cheer{align-self:flex-end;font-size:13px;color:var(--coral);font-weight:700}
+.empty{color:var(--mute);text-align:center;padding:24px 0}
+.dots::after{content:"···";animation:b 1s infinite}@keyframes b{50%{opacity:.3}}
+</style>
+<div class="wrap"><div class="chat" id="chat"><div class="empty">아래 입력창에 바로 말을 걸거나, 위에서 주제를 골라 보세요.</div></div></div>
+
+<style>
+.report{max-width:760px;margin:0 auto 140px;padding:0 max(5vw,16px)}
+.report details{border:2px solid var(--line);border-radius:16px;padding:12px 16px}
+.report summary{font-family:Jua,sans-serif;font-size:20px;cursor:pointer;min-height:32px}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.nums div{background:var(--card);border-radius:12px;padding:10px;text-align:center}
+.nums strong{display:block;font-size:clamp(24px,6vw,32px);font-family:Nunito,sans-serif;color:var(--blue)}
+.report ul{padding-left:18px;margin:6px 0}.report li{margin:6px 0}
+</style>
+<section class="report">
+  <details id="rep"><summary>오늘의 리포트 (학부모·선생님용 미리보기)</summary>
+    <div class="nums"><div><strong id="nS">0</strong>말한 문장</div><div><strong id="nW">0</strong>영어 단어</div><div><strong id="nF">0</strong>고친 표현</div></div>
+    <p id="curRep" class="note"></p>
+    <div id="fixList" class="note">아직 고친 표현이 없어요.</div>
+  </details>
+</section>
+
+<style>
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px max(4vw,12px) calc(10px + env(safe-area-inset-bottom))}
+.bar form{display:flex;gap:8px;max-width:760px;margin:0 auto}
+.bar input{flex:1;font-size:16px;border:2px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--card);color:var(--ink);min-height:48px}
+.bar button{border:0;border-radius:14px;min-width:48px;min-height:48px;padding:0 14px;color:#fff;background:var(--coral);font-weight:700}
+#mic{background:var(--blue);display:none}#mic.on{background:#e0245e}
+</style>
+<div class="bar"><form id="f"><button type="button" id="mic" aria-label="말하기">🎤</button><input id="inp" class="en" placeholder="영어로 말하거나 써 보세요" autocomplete="off" enterkeyhint="send"><button id="send">보내기</button></form></div>
+
+<script src="config.js"></script>
+<script>
+{
+const API=(window.ELLIE_API||"").replace(/\/$/,"");
+const T=[
+ {k:"자유 대화",en:"free conversation: anything the student wants to talk about",open:"Hey! How's your day going? We can talk about anything you like!",ko:"안녕! 오늘 하루 어때? 하고 싶은 얘기 아무거나 해도 돼!",v:"[excited] Hey! How's your day going? We can talk about anything you like!"},
+ {k:"자기소개",en:"introducing yourself",open:"Nice to meet you! What's your name, and what do you like to do?",ko:"만나서 반가워! 이름이 뭐고, 뭐 하는 걸 좋아해?",v:"[warmly] Nice to meet you! [curious] What's your name, and what do you like to do?"},
+ {k:"취미",en:"hobbies and free time",open:"What do you usually do in your free time?",ko:"시간 날 때 보통 뭐 해?",v:"[curious] What do you usually do in your free time?"},
+ {k:"주말 계획",en:"weekend plans",open:"Do you have any plans for this weekend?",ko:"이번 주말에 무슨 계획 있어?",v:"[excited] Do you have any plans for this weekend?"},
+ {k:"길 묻기",en:"asking for and giving directions in a town",open:"Excuse me! Can you tell me how to get to the library?",ko:"실례합니다! 도서관에 어떻게 가는지 알려 줄래요?",v:"[politely] Excuse me! Can you tell me how to get to the library?"},
+ {k:"음식 주문",en:"ordering food at a restaurant",open:"Hi, welcome! What would you like to order today?",ko:"어서 오세요! 오늘 뭐 주문하시겠어요?",v:"[cheerfully] Hi, welcome! What would you like to order today?"},
+ {k:"나의 꿈",en:"my dream job (speaking test practice)",open:"What do you want to be in the future? Why?",ko:"나중에 뭐가 되고 싶어? 왜?",v:"[curious] What do you want to be in the future? Why?"},
+ {k:"학교 생활",en:"school life and favorite subjects",open:"What's your favorite subject at school?",ko:"학교에서 제일 좋아하는 과목이 뭐야?",v:"[playfully] What's your favorite subject at school?"}];
+const U={
+ 1:[["1단원 반가워, 친구들",["Nice to meet you.","This is my friend ~.","How are you doing?"]],["2단원 좋아하는 것",["What's your favorite ~?","I like ~ because ~.","How about you?"]],["3단원 나의 하루",["What time do you ~?","I usually ~.","On weekends, I ~."]],["4단원 같이 하자",["Let's ~.","How about ~ing?","Sounds good!"]]],
+ 2:[["1단원 계획 말하기",["I'm going to ~.","What are you planning to do?","That sounds fun!"]],["2단원 걱정과 조언",["What's wrong?","I'm worried about ~.","You should ~."]],["3단원 경험 말하기",["Have you ever ~?","I've never ~.","It was ~."]],["4단원 비교하기",["Which do you prefer, A or B?","I prefer ~.","~ is better than ~."]]],
+ 3:[["1단원 의견 말하기",["What do you think about ~?","In my opinion, ~.","I agree with you."]],["2단원 꿈과 희망",["I hope to ~.","I want to be ~ because ~.","I'm looking forward to ~."]],["3단원 바람과 가정",["I wish I could ~.","If I were ~, I would ~.","That would be great."]],["4단원 설명하기",["It's used for ~.","It's made of ~.","Can you explain how ~?"]]]};
+const $=id=>document.getElementById(id);
+const chat=$("chat"),say=$("say"),inp=$("inp"),mouth=$("mouth"),eyes=$("eyes");
+let topic=null,hist=[],busy=false,cur=null,usedSet=new Set(),last={text:"Hi! I'm Ellie. Say anything — let's just chat!",v:"[excited] Hi! I'm Ellie. Say anything, let's just chat!"};
+const st={s:0,w:0,fixes:[]};
+const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+$("code").value=store.get("ellieCode")||"";
+$("code").addEventListener("change",e=>store.set("ellieCode",e.target.value.trim()));
+function stat(t){$("stat").textContent=t}
+if(!API)stat("서버 주소(config.js)가 아직 비어 있어요");
+
+/* ---------- 소리: Web Audio로 재생하고 소리 크기로 입 움직이기 ---------- */
+let ctx=null,an=null,src=null,buf=new Uint8Array(256),level=0;
+function audioCtx(){if(!ctx){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;ctx=new C();an=ctx.createAnalyser();an.fftSize=512;an.connect(ctx.destination)}if(ctx.state==="suspended")ctx.resume();return ctx}
+document.addEventListener("pointerdown",audioCtx,{capture:true});
+document.addEventListener("keydown",audioCtx,{capture:true});
+function anim(){
+  if(an&&src){an.getByteTimeDomainData(buf);let s=0;for(const x of buf){const d=(x-128)/128;s+=d*d}level+=(Math.min(1,Math.sqrt(s/buf.length)*5)-level)*.5}else level*=.7;
+  mouth.setAttribute("ry",(level<.04?0:3+level*9).toFixed(1));requestAnimationFrame(anim)}
+requestAnimationFrame(anim);
+setInterval(()=>{eyes.style.transformOrigin="100px 88px";eyes.style.transform="scaleY(.2)";setTimeout(()=>eyes.style.transform="",130)},3800);
+
+function headers(){return{"content-type":"application/json","X-Access-Code":$("code").value.trim()}}
+async function speak(voiceText){
+  const c=audioCtx();if(!c||!API)return;
+  try{if(src){src.onended=null;src.stop()}}catch(e){}src=null;
+  stat("목소리 준비 중…");
+  try{
+    const r=await fetch(API+"/tts",{method:"POST",headers:headers(),body:JSON.stringify({text:voiceText})});
+    if(!r.ok)throw new Error(r.status===401?"학원 코드를 확인해 주세요":"음성 오류 ("+r.status+")");
+    const ab=await r.arrayBuffer();
+    const b=await new Promise((ok,no)=>c.decodeAudioData(ab,ok,no));
+    const s=c.createBufferSource();s.buffer=b;s.connect(an);s.onended=()=>{if(src===s)src=null};src=s;s.start();stat("");
+  }catch(e){stat(e.message||"음성을 불러오지 못했어요")}
+}
+
+/* ---------- 화면 ---------- */
+$("topics").innerHTML=T.map((t,i)=>`<button type="button" data-i="${i}" aria-pressed="false">${t.k}</button>`).join("");
+function add(cls,text,extra,ko,v){const d=document.createElement("div");d.className="msg "+cls+(cls==="ai"?" en":"");d.textContent=text;if(extra)d.classList.add(extra);
+  if(cls==="ai"&&text){const b=document.createElement("button");b.type="button";b.className="play";b.setAttribute("aria-label","다시 듣기");b.textContent="🔊";b.onclick=()=>speak(v||text);d.appendChild(b);
+    if(ko){const k=document.createElement("div");k.className="ko";k.textContent=ko;const t=document.createElement("button");t.type="button";t.className="tr";t.textContent="번역";
+      t.onclick=()=>{const on=k.classList.toggle("on");t.textContent=on?"번역 숨기기":"번역"};d.append(t,k)}}
+  chat.appendChild(d);d.scrollIntoView({block:"end",behavior:"smooth"});return d}
+function show(text,ko,v){last={text,v:v||text};say.textContent=text;if(ko){const s=document.createElement("small");s.textContent=ko;say.appendChild(s)}}
+document.querySelector(".char svg").addEventListener("click",()=>speak(last.v));
+
+$("topics").addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  document.querySelectorAll("#topics button").forEach(x=>x.setAttribute("aria-pressed",x===b));
+  topic=T[+b.dataset.i];hist=[{r:"Ellie",t:topic.open}];chat.innerHTML="";
+  add("ai",topic.open,null,topic.ko,topic.v);show(topic.open,"주제: "+topic.k,topic.v);speak(topic.v);
+});
+
+/* ---------- 진도 ---------- */
+function chips(){const c=$("chips");c.textContent="";if(cur)cur.ex.forEach((x,i)=>{const s=document.createElement("span");s.className="chip en"+(usedSet.has(i)?" done":"");s.textContent=(usedSet.has(i)?"✓ ":"")+x;c.appendChild(s)});report()}
+function units(){const u=$("unit"),l=$("lvl").value;u.textContent="";
+  [["","진도 없이 자유롭게"]].concat(U[l].map((x,i)=>[String(i),x[0]])).concat([["custom","직접 입력 (선생님용)"]]).forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;u.appendChild(o)});
+  cur=null;usedSet=new Set();chips();$("custom").classList.remove("on")}
+$("lvl").addEventListener("change",units);
+$("unit").addEventListener("change",e=>{const v=e.target.value;usedSet=new Set();$("custom").classList.toggle("on",v==="custom");
+  if(v==="custom"){try{const s=JSON.parse(store.get("ellieCur")||"null");if(s){$("cName").value=s.name;$("cEx").value=s.ex.join("\n")}}catch(_){}cur=null}
+  else cur=v===""?null:{name:U[$("lvl").value][+v][0],ex:U[$("lvl").value][+v][1]};chips()});
+$("cSave").addEventListener("click",()=>{const ex=$("cEx").value.split("\n").map(s=>s.trim()).filter(Boolean).slice(0,12);
+  if(!ex.length){$("curNote").textContent="목표 표현을 한 줄 이상 적어 주세요.";return}
+  cur={name:$("cName").value.trim()||"이번 주 진도",ex};usedSet=new Set();store.set("ellieCur",JSON.stringify(cur));
+  $("curNote").textContent="저장했어요. 이제 엘리가 이 표현들을 쓰도록 대화를 이끌어요.";chips()});
+units();
+
+function report(){$("nS").textContent=st.s;$("nW").textContent=st.w;$("nF").textContent=st.fixes.length;
+  $("curRep").textContent=cur?`진도 「${cur.name}」 목표 표현 ${usedSet.size}/${cur.ex.length}개 사용`:"";
+  const box=$("fixList");box.textContent="";if(!st.fixes.length){box.textContent="아직 고친 표현이 없어요.";return}
+  const ul=document.createElement("ul");st.fixes.forEach(f=>{const li=document.createElement("li");const b=document.createElement("b");b.className="en";b.textContent=f.better;li.append(b," — "+f.why);ul.appendChild(li)});box.appendChild(ul)}
+
+/* ---------- 대화 ---------- */
+$("f").addEventListener("submit",async e=>{
+  e.preventDefault();audioCtx();
+  const text=inp.value.trim();if(!text||busy)return;
+  if(!topic){topic=T[0];hist=[];chat.innerHTML="";document.querySelector('#topics button[data-i="0"]').setAttribute("aria-pressed","true")}
+  inp.value="";add("me",text);hist.push({r:"Student",t:text});
+  st.s++;st.w+=(text.match(/[A-Za-z']+/g)||[]).length;report();
+  busy=true;const wait=add("ai","","dots");
+  try{
+    if(!API)throw new Error("서버 주소가 아직 설정되지 않았어요");
+    const r=await fetch(API+"/chat",{method:"POST",headers:headers(),body:JSON.stringify({lvl:$("lvl").value,topic:topic.en,hist,cur,unused:cur?cur.ex.map((x,i)=>usedSet.has(i)?null:i).filter(x=>x!==null):[]})});
+    if(r.status===401)throw new Error("학원 코드를 확인해 주세요");
+    if(!r.ok)throw new Error("서버 오류 ("+r.status+")");
+    const a=await r.json();wait.remove();
+    if(a.fix&&a.fix.better){const f=document.createElement("div");f.className="fix";const b=document.createElement("b");b.textContent=String(a.fix.better);f.append("✏️ 이렇게 말하면 더 자연스러워요",b,String(a.fix.why||""));chat.appendChild(f);st.fixes.push({better:String(a.fix.better),why:String(a.fix.why||"")})}
+    else if(a.cheer){const c=document.createElement("div");c.className="cheer";c.textContent=String(a.cheer);chat.appendChild(c)}
+    if(cur&&Array.isArray(a.used))a.used.forEach(i=>{if(Number.isInteger(i)&&i>=0&&i<cur.ex.length)usedSet.add(i)});
+    chips();
+    const reply=String(a.reply||"Tell me more!"),v=String(a.voice||reply),ko=String(a.ko||"");
+    add("ai",reply,null,ko,v);hist.push({r:"Ellie",t:reply});show(reply,String(a.cheer||""),v);speak(v);
+  }catch(err){wait.remove();add("ai","Oops, I couldn't hear that. Try again!");show("Oops, I couldn't hear that. Try again!",err.message)}
+  busy=false;
+});
+
+/* ---------- 음성 입력 (아이폰 사파리·크롬) ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition,mic=$("mic");
+if(SR){mic.style.display="block";let rec=null,base="";
+  mic.addEventListener("click",()=>{audioCtx();
+    if(rec){rec.stop();return}
+    rec=new SR();rec.lang="en-US";rec.interimResults=true;rec.continuous=false;base="";inp.value="";
+    rec.onresult=ev=>{let fin="",tmp="";for(const r of ev.results)(r.isFinal?(fin+=r[0].transcript):(tmp+=r[0].transcript));base=fin;inp.value=(fin+" "+tmp).trim()};
+    rec.onerror=()=>{};rec.onend=()=>{rec=null;mic.classList.remove("on");if(inp.value.trim())$("f").requestSubmit()};
+    try{rec.start();mic.classList.add("on")}catch(e){rec=null}
+  })}
+}
+</script>
+</body>
+</html>
