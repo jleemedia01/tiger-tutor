@@ -316,24 +316,37 @@ $("f").addEventListener("submit",async e=>{
 });
 
 /* ---------- 음성 입력 (아이폰 사파리·크롬) ---------- */
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition,mic=$("mic");
-if(SR){mic.style.display="block";let rec=null,want=false,base="",silT=0;
-  const finish=()=>{want=false;clearTimeout(silT);try{rec&&rec.stop()}catch(e){}};
-  const startRec=()=>{
-    rec=new SR();rec.lang="en-US";rec.interimResults=true;rec.continuous=true;
-    let fin="";
-    rec.onresult=ev=>{let f="",t="";for(const r of ev.results)(r.isFinal?(f+=r[0].transcript+" "):(t+=r[0].transcript));fin=f;
-      inp.value=(base+" "+f+t).replace(/\s+/g," ").trim();clearTimeout(silT);silT=setTimeout(finish,2200)};
-    rec.onerror=e=>{if(e.error==="not-allowed"||e.error==="service-not-allowed"){want=false;stat("마이크를 허용해 주세요 (설정 → Safari → 마이크)")}};
-    rec.onend=()=>{base=(base+" "+fin).trim();rec=null;
-      if(want){try{startRec();return}catch(e){}}
-      want=false;mic.classList.remove("on");stat("");if(inp.value.trim())$("f").requestSubmit()};
-    rec.start()};
-  mic.addEventListener("click",()=>{
-    if(rec||want){finish();return}
-    stopVoice();try{ctx&&ctx.state==="running"&&ctx.suspend()}catch(e){}
-    base="";inp.value="";want=true;
-    try{startRec();mic.classList.add("on");stat("듣고 있어요… 다 말하면 🎤를 한 번 더 누르세요")}catch(e){want=false;rec=null;stat("마이크를 시작하지 못했어요. 다시 눌러 주세요.")}
+/* 녹음 → 서버(ElevenLabs Scribe)로 받아쓰기. 말이 끝나고 1.8초 조용하면 자동 전송, 🎤 다시 누르면 바로 전송 */
+const mic=$("mic");
+if(navigator.mediaDevices&&window.MediaRecorder){mic.style.display="block";let R=null;
+  const stopRec=()=>{if(R&&R.mr.state==="recording")R.mr.stop()};
+  mic.addEventListener("click",async()=>{
+    if(R){stopRec();return}
+    stopVoice();const c=audioCtx();
+    let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
+    catch(e){stat("마이크를 허용해 주세요 (설정 → Safari → 마이크)");return}
+    const mime=["audio/mp4","audio/webm;codecs=opus","audio/webm"].find(m=>MediaRecorder.isTypeSupported(m))||"";
+    const mr=new MediaRecorder(stream,mime?{mimeType:mime}:{});const chunks=[];
+    R={mr,stream};mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+    // 조용해지면 자동 종료
+    let srcN=null,an2=null,spoke=false,loudAt=performance.now();const t0=performance.now();
+    try{srcN=c.createMediaStreamSource(stream);an2=c.createAnalyser();an2.fftSize=1024;srcN.connect(an2)}catch(e){}
+    const buf2=new Uint8Array(1024);
+    const watch=()=>{if(!R||R.mr!==mr||mr.state!=="recording")return;const now=performance.now();
+      if(an2){an2.getByteTimeDomainData(buf2);let q=0;for(const x of buf2){const d=(x-128)/128;q+=d*d}const rms=Math.sqrt(q/buf2.length);
+        if(rms>.035){spoke=true;loudAt=now}level=Math.min(1,rms*6)}
+      if((spoke&&now-loudAt>1800)||now-t0>30000)stopRec();else requestAnimationFrame(watch)};
+    mr.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());try{srcN&&srcN.disconnect()}catch(e){}R=null;mic.classList.remove("on");
+      const blob=new Blob(chunks,{type:(mr.mimeType||mime||"audio/webm").split(";")[0]});
+      if(!spoke||blob.size<2000){stat("잘 안 들렸어요. 🎤를 누르고 다시 말해 보세요.");return}
+      stat("알아듣는 중…");
+      try{const r=await apiFetch("/stt",{method:"POST",headers:{"content-type":blob.type,"X-Access-Code":$("code").value.trim()},body:blob});
+        const d=await r.json().catch(()=>({}));
+        if(!r.ok)throw new Error(d.status===401||d.status===403?"ElevenLabs 키에 '음성 텍스트 변환' 권한이 필요해요":"받아쓰기 오류 ("+(d.status||r.status)+")");
+        if(!d.text){stat("잘 안 들렸어요. 다시 말해 보세요.");return}
+        stat("");inp.value=d.text;$("f").requestSubmit();
+      }catch(e){stat(e.message||"받아쓰기에 실패했어요")}};
+    mr.start(250);mic.classList.add("on");stat("듣고 있어요… 다 말하면 🎤를 한 번 더 누르세요");requestAnimationFrame(watch);
   })}
 }
 </script>

@@ -4,6 +4,7 @@
 // - GET  /curriculum : 학원 교과과정 (학생·선생님 코드)
 // - POST /curriculum : 교과과정 저장 (선생님 코드)
 // - GET/POST /students : 학생 코드 발급·기록 (선생님)   GET /me : 코드 주인 확인
+// - POST /stt        : 학생 녹음 → ElevenLabs Scribe 받아쓰기
 // - POST /extract    : 교재 사진 → 단원 표현·단어·본문 자동 추출 (선생님 코드)
 // API 키는 Cloudflare Secret에만 있고 화면 코드에는 없습니다.
 
@@ -106,6 +107,22 @@ function sanitizeCurriculum(c) {
   return { title: clean(c?.title, 60), units, current, updated: new Date().toISOString() };
 }
 
+async function stt(req, env, cors) {
+  const type = (req.headers.get("content-type") || "audio/webm").split(";")[0];
+  if (!/^audio\//.test(type)) return json({ error: "type" }, 400, cors);
+  const buf = await req.arrayBuffer();
+  if (!buf.byteLength) return json({ text: "" }, 200, cors);
+  if (buf.byteLength > 15_000_000) return json({ error: "too_big" }, 413, cors);
+  const ext = type.includes("mp4") || type.includes("m4a") || type.includes("aac") ? "m4a" : type.includes("ogg") ? "ogg" : type.includes("wav") ? "wav" : "webm";
+  const call = model => { const fd = new FormData(); fd.append("model_id", model); fd.append("tag_audio_events", "false"); fd.append("file", new Blob([buf], { type }), "speech." + ext);
+    return fetch("https://api.elevenlabs.io/v1/speech-to-text", { method: "POST", headers: { "xi-api-key": env.ELEVENLABS_API_KEY }, body: fd }); };
+  let r = await call(env.STT_MODEL || "scribe_v2");
+  if (!r.ok && r.status !== 401 && r.status !== 403) r = await call("scribe_v1");
+  if (!r.ok) return json({ error: "stt", status: r.status, detail: (await r.text()).slice(0, 200) }, 502, cors);
+  const j = await r.json().catch(() => ({}));
+  return json({ text: String(j.text || "").replace(/\s+/g, " ").trim() }, 200, cors);
+}
+
 async function translate(b, env, cors) {
   const text = stripTags(b.text).slice(0, 800);
   if (!text) return json({ ko: "" }, 200, cors);
@@ -199,6 +216,7 @@ export default {
       return json({ ...(c || { units: [] }), teacher: isTeacher }, 200, cors);
     }
     if (req.method !== "POST") return json({ error: "method" }, 405, cors);
+    if (path === "/stt") return stt(req, env, cors);
     const b = await req.json().catch(() => ({}));
     if (path === "/students") {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
