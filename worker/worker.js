@@ -153,7 +153,8 @@ async function claudeJSON(env, prompt, max, model, noTool) {
       tool_choice: { type: "tool", name: "answer" } }),
       messages: [{ role: "user", content: prompt + (noTool ? "\n\nOutput only the JSON object, no other text." : "\n\nReturn it by calling the answer tool with exactly that JSON object as input.") }] }) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error("claude " + r.status);
+  if (!r.ok) throw new Error("claude " + r.status + " " + String(j.error && j.error.message || "").slice(0, 160));
+  if (j.stop_reason === "max_tokens") throw new Error("too long (max_tokens)");
   const tool = (j.content || []).find(c => c.type === "tool_use");
   if (tool && tool.input && Object.keys(tool.input).length) return tool.input;
   const t = (j.content || []).map(c => c.text || "").join("").replace(/```(?:json)?/gi, "");
