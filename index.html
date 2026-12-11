@@ -574,11 +574,16 @@ function report(){$("nS").textContent=st.s;$("nW").textContent=st.w;$("nF").text
   const ul=document.createElement("ul");st.fixes.forEach(f=>{const li=document.createElement("li");const b=document.createElement("b");b.className="en";b.textContent=f.better;li.append(b," — "+f.why);ul.appendChild(li)});box.appendChild(ul)}
 
 /* ---------- 대화 ---------- */
+const RISKY=/죽고싶|죽고시퍼|살기싫|살기시러|자살|자해|죽어버리|죽을래|사라지고싶|없어지고싶|뛰어내리|손목긋|목매|약먹고죽|죽이고싶|죽여버리|때리고싶|맞았어|맞고있|학대|killmyself|wanttodie|suicide|selfharm|hurtmyself/i;
+let helpShown=0;
+function helpCard(){if(Date.now()-helpShown<60000)return;helpShown=Date.now();const h=document.createElement("div");h.className="fix help";
+  h.innerHTML='<b>💛 혼자 견디지 않아도 돼요</b>지금 많이 힘들다면 바로 이야기해 주세요. 청소년상담 <a href="tel:1388">1388</a> (문자 #1388, 24시간) · 자살예방상담 <a href="tel:109">109</a> · 긴급할 땐 <a href="tel:112">112</a><br>부모님이나 선생님께도 꼭 말해 주세요.';chat.appendChild(h);h.scrollIntoView({block:"end",behavior:"smooth"})}
 $("f").addEventListener("submit",async e=>{
   e.preventDefault();audioCtx();
   const text=inp.value.trim();if(!text||busy)return;
   if(!topic){topic=T[0];hist=[];chat.innerHTML="";document.querySelector('#topics button[data-i="0"]').setAttribute("aria-pressed","true")}
   inp.value="";add("me",text);hist.push({r:"Student",t:text});
+  const danger=RISKY.test(text.replace(/\s+/g,""));if(danger)helpCard();
   st.s++;st.w+=(text.match(/[A-Za-z']+/g)||[]).length;report();
   busy=true;const wait=add("ai","","dots");
   try{
@@ -589,7 +594,7 @@ $("f").addEventListener("submit",async e=>{
     if(!r.ok)throw new Error("서버 오류 ("+r.status+")");
     const a=await r.json();wait.remove();
     const askedKo=/[가-힣]/.test(text)&&!/[a-zA-Z]{3,}/.test(text);
-    if(a.flag==="safety"){const h=document.createElement("div");h.className="fix help";h.innerHTML='<b>💛 도움이 필요하면 지금 연락하세요</b>청소년상담 <a href="tel:1388">1388</a> (문자 #1388, 24시간) · 자살예방상담 <a href="tel:109">109</a> · 긴급할 땐 <a href="tel:112">112</a><br>부모님이나 선생님께도 꼭 이야기해 주세요.';chat.appendChild(h)}
+    if(a.flag==="safety")helpCard();
     if(a.fix&&a.fix.better&&a.flag!=="bad"){const f=document.createElement("div");f.className="fix";const b=document.createElement("b");b.textContent=String(a.fix.better);f.append(askedKo?"💡 영어로는 이렇게 말해요":"✏️ 이렇게 말하면 더 자연스러워요",b,String(a.fix.why||""));chat.appendChild(f);st.fixes.push({better:String(a.fix.better),why:String(a.fix.why||"")})}
     else if(a.cheer){const c=document.createElement("div");c.className="cheer";c.textContent=String(a.cheer);chat.appendChild(c)}
     const before=usedSet.size;
@@ -598,7 +603,9 @@ $("f").addEventListener("submit",async e=>{
     chips();
     const reply=String(a.reply||"Tell me more!"),v=String(a.voice||reply),ko=String(a.ko||"");
     add("ai",reply,null,ko,v);hist.push({r:"Ellie",t:reply});show(reply,String(a.cheer||""),v);autoSpeak(v);
-  }catch(err){wait.remove();add("ai","Oops, I couldn't hear that. Try again!");show("Oops, I couldn't hear that. Try again!",err.message)}
+  }catch(err){wait.remove();
+    if(danger){const m="네 이야기 정말 중요해. 지금 혼자 있지 말고 부모님이나 선생님께 바로 말해 줘. 위에 있는 1388에 전화나 문자를 해도 돼.";add("ai",m);show(m,"")}
+    else{add("ai","Oops, I couldn't hear that. Try again!");show("Oops, I couldn't hear that. Try again!",err.message)}stat(err.message)}
   busy=false;
 });
 
