@@ -403,7 +403,7 @@ function sim(a,b){a=norm(a).split(" ");b=norm(b).split(" ");if(!a[0]||!b[0])retu
   for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return 1-m[a.length][b.length]/Math.max(a.length,b.length)}
 function missing(target,said){const s=new Set(norm(said).split(" "));return norm(target).split(" ").filter(w=>w&&!s.has(w))}
 lessonBtn.addEventListener("click",async()=>{
-  if(!cur)return;audioCtx();lessonBtn.disabled=true;const old=lessonBtn.textContent;lessonBtn.textContent="강의 준비 중… (처음 한 번만 10~20초)";
+  if(!cur)return;audioCtx();lessonBtn.disabled=true;const old=lessonBtn.textContent;lessonBtn.textContent="강의 만드는 중… (이 단원 처음 한 번만 2~3분, 다음부터는 바로 열려요)";
   try{const r=await apiFetch("/lesson",{method:"POST",headers:headers(),body:JSON.stringify({lvl:$("lvl").value,unit:cur})});
     if(!r.ok)throw new Error("강의를 만들지 못했어요 ("+r.status+")");runLesson(await r.json())}
   catch(e){stat(e.message)}lessonBtn.disabled=false;lessonBtn.textContent=old});
