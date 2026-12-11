@@ -515,7 +515,8 @@ function runLesson(L){
   function render(){
     const st=L.steps[i];box.textContent="";
     const top=E("div","lt");top.append(E("span","",`📘 ${L.title}`),E("span","",`${TAG[st.type]||""} · ${i+1}/${N}`));box.append(top);
-    if(st.type==="summary"){const pb2=B("🖨️ 오늘 배운 내용 정리 노트 (인쇄·PDF)","go",()=>printNote(L,score,tries));pb2.style.cssText="width:100%;margin:8px 0";box.append(pb2)}
+    if(st.type==="summary"){const pb2=B("🖨️ 오늘 배운 내용 학습지 (인쇄·PDF)","go",()=>printNote(L,score,tries));pb2.style.cssText="width:100%;margin:8px 0";box.append(pb2)}
+    else{const pb3=B("🖨️ 학습지 인쇄","",()=>printNote(L,score,tries));pb3.style.cssText="margin:6px 0 0;min-height:36px;padding:0 12px;font-size:14px";box.append(pb3)}
     const pb=E("div","bar2");const fill=E("i");fill.style.width=((i+1)/N*100)+"%";pb.append(fill);box.append(pb);
     const body=E("div");box.append(body);
     ({
