@@ -174,7 +174,7 @@ async function lesson(b, env, cors) {
   const u = b.unit || {}; const lvl = [1, 2, 3].includes(+b.lvl) ? +b.lvl : 2;
   const unit = { name: clean(u.name, 80), ex: (u.ex || []).slice(0, 12).map(x => clean(x, 120)), words: (u.words || []).slice(0, 30).map(x => clean(x, 60)), text: clean(u.text, 3000), grammar: clean(u.grammar, 120), gex: clean(u.gex, 160), func: clean(u.func, 160), book: clean(u.book, 60) };
   if (!unit.ex.length && !unit.text && !unit.grammar) return json({ error: "empty" }, 400, cors);
-  const key = "lesson:" + await sha(JSON.stringify([lvl, unit, 3]));
+  const key = "lesson:" + await sha(JSON.stringify([lvl, unit, 4]));
   if (env.DATA && !b.fresh) { const c = await env.DATA.get(key, "json"); if (c) return json(c, 200, cors); }
   const prompt = `You are a top Korean middle school English teacher with 20 years at a hakwon (학원). Write a COMPLETE, RICH 15-20 minute lesson for grade ${lvl} (중${lvl}) students, taught in an app by "Ellie", a cheerful tiger teacher. Students should feel they really learned something: explanations as clear, detailed and exam-aware as a great 학원 강사, not childish, not thin.
 
@@ -185,6 +185,7 @@ Key words: ${unit.words.join(", ") || "(choose 8-10 useful words)"}
 ${unit.text ? `The academy's own lesson material (base situations and vocabulary on it; do not copy long passages):\n${unit.text}\n` : ""}
 Write ALL Korean in friendly 존댓말. Fill every "~" blank with real words. English must be natural and level-appropriate.
 "say" on every step = what Ellie says aloud in English to open the step (1-2 short sentences, warm; may start with one ElevenLabs tag like [excited] or [warmly]).
+"teach_ko" on every step = what Ellie says ALOUD in Korean, exactly like a warm, skilled 학원 선생님 talking to the class (존댓말, spoken style: "자, 여러분~", "여기서 중요한 건요,", "시험에 진짜 잘 나와요!"). It is read by a voice engine, so write natural speech, not a list: no bullets, no symbols like → / ~ / ( ), no tables. English words and example sentences may appear inside the Korean. Length: expression and grammar steps 5-8 sentences that really TEACH (what it means, how it is built, when to use it, a common mistake and why, an exam tip); intro, dialogue, words, summary 3-4 sentences; check, drill, roleplay, quiz 1-2 sentences telling the students what to do. Max 600 characters.
 
 Steps, in this exact order:
 1. {"type":"intro","say":..,"title_ko":"오늘의 수업 제목","goals_ko":["오늘 배울 것 1","2","3"],"situation_ko":"이 표현들이 실제로 쓰이는 상황 2-3문장"}
@@ -205,11 +206,11 @@ Return the whole lesson as ONE JSON object: {"title":"Korean lesson title","step
   const M = env.LESSON_MODEL || "claude-fable-5-2", M2 = "claude-sonnet-5-5";
   let o = null, steps = [], why = "", used = "";
   for (const [model, noTool] of [[M, "auto"], [M2, "auto"], [M2, true], [null, false]]) {
-    try { o = await claudeJSON(env, prompt, 20000, model, noTool); steps = getSteps(o); used = model || "haiku"; if (steps.length >= 5) break; why = "few steps: " + steps.length + " keys: " + Object.keys(o || {}).join(","); }
+    try { o = await claudeJSON(env, prompt, 24000, model, noTool); steps = getSteps(o); used = model || "haiku"; if (steps.length >= 5) break; why = "few steps: " + steps.length + " keys: " + Object.keys(o || {}).join(","); }
     catch (e) { why += " | " + (model || "haiku") + ": " + String(e.message || e).slice(0, 120); }
   }
   if (steps.length < 5) return json({ error: "lesson_empty", detail: why.slice(0, 600) }, 502, cors);
-  const out = { v: 3, title: clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name, steps, m: used };
+  const out = { v: 4, title: clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name, steps, m: used };
   if (env.DATA) await env.DATA.put(key, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 120 });
   return json(out, 200, cors);
 }

@@ -172,6 +172,9 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .lesson button.go{background:var(--coral);color:#fff;border-color:var(--coral)}.lesson button.rec{background:var(--blue);color:#fff;border-color:var(--blue)}.lesson button.rec.on{background:#e0245e;border-color:#e0245e}
 .lesson .bar2{height:6px;background:var(--line);border-radius:3px;margin-top:8px;overflow:hidden}.lesson .bar2 i{display:block;height:100%;background:var(--coral)}
 #lessonBtn{display:none;margin-top:10px}
+.lesson .teach{background:var(--hi);border-radius:14px;padding:10px 12px;margin:8px 0 12px}
+.lesson .teach b{font-size:15px}.lesson .teach button{float:right;min-height:34px;padding:0 10px;font-size:14px}
+.lesson .teach p{margin:6px 0 0;font-size:16px;line-height:1.6;clear:both}
 .lload{margin-top:10px;border:2px solid var(--blue);border-radius:14px;padding:12px 14px;background:var(--bg)}
 .lload[hidden]{display:none}
 .lrow{display:flex;align-items:center;gap:10px;font-size:16px}
@@ -250,7 +253,8 @@ requestAnimationFrame(anim);
 function headers(){return{"content-type":"application/json","X-Access-Code":$("code").value.trim()}}
 let speakSeq=0;
 function stopVoice(){speakSeq++;try{if(src){src.onended=null;src.stop()}}catch(e){}src=null}
-function splitVoice(v){const m=v.match(/^(.{12,}?[.!?])\s+(\S[\s\S]{8,})$/);return m?[m[1],m[2]]:[v]}
+function splitVoice(v){if(v.length>220){const ss=v.match(/[^.!?。]+[.!?。]*\s*/g)||[v];const out=[];let cur="";for(const x of ss){if((cur+x).length>(out.length?400:120)&&cur){out.push(cur.trim());cur=""}cur+=x}if(cur.trim())out.push(cur.trim());return out}
+  const m=v.match(/^(.{12,}?[.!?])\s+(\S[\s\S]{8,})$/);return m?[m[1],m[2]]:[v]}
 async function ttsBuf(t,voice){const r=await apiFetch("/tts",{method:"POST",headers:headers(),body:JSON.stringify(voice?{text:t,voice}:{text:t})});
   if(!r.ok)throw new Error(r.status===401?"내 코드를 확인해 주세요":"음성 오류 ("+r.status+")");return r.arrayBuffer()}
 async function speak(voiceText,voice){
@@ -488,11 +492,13 @@ function runLesson(L){
         if(st.mission_ko){const t=E("div","tip");t.append(E("b","","🎯 오늘의 미션"),E("br"),st.mission_ko);body.append(t)}
         if(tries)body.append(E("p","",`오늘 연습 ${tries}번 중 ${score}번 성공!`))}
     })[st.type]?.();
+    if(st.teach_ko){const t=E("div","teach");t.append(E("b","","👩‍🏫 엘리 선생님 설명"),B("🔊 다시 듣기","",()=>speak(st.teach_ko)),E("p","",st.teach_ko));body.prepend(t)}
     const nav=E("div","lbtn");
     if(i>0)nav.append(B("◀ 이전","",()=>{i--;render()}));
     nav.append(i<N-1?B("다음 ▶","go",()=>{i++;render()}):B("엘리와 대화로 연습하기 ▶","go",finish));
     box.append(nav);box.scrollIntoView({block:"start",behavior:"smooth"});
-    if(st.say&&st.type!=="dialogue"){show(plain(st.say),"",st.say);speak(st.say)}else if(st.say){show(plain(st.say),"",st.say);speak(st.say)}
+    if(st.say)show(plain(st.say),st.teach_ko?"":"",st.say);
+    if(st.teach_ko)speak(st.teach_ko);else if(st.say)speak(st.say);
   }
   function finish(){box.querySelector(".lbtn:last-child")?.remove();
     topic=T[0];hist=[];const open="[excited] Great job today! Now let's chat. Try to use today's expressions!";
