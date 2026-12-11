@@ -443,7 +443,7 @@ let speakSeq=0;
 let paused=false,pauseAt=0,pauseAcc=0;
 function setPause(on){if(!ctx||paused===on)return;paused=on;
   if(on){pauseAt=performance.now();ctx.suspend()}else{pauseAcc+=performance.now()-pauseAt;ctx.resume()}}
-function stopVoice(){if(paused)setPause(false);speakSeq++;try{if(src){src.onended=null;src.stop()}}catch(e){}src=null}
+function stopVoice(){if(paused)setPause(false);try{myPlay&&myPlay.stop()}catch(e){}myPlay=null;speakSeq++;try{if(src){src.onended=null;src.stop()}}catch(e){}src=null}
 function splitVoice(v){if(v.length>220){const ss=v.match(/[^.!?。]+[.!?。]*\s*/g)||[v];const out=[];let cur="";for(const x of ss){if((cur+x).length>(out.length?400:120)&&cur){out.push(cur.trim());cur=""}cur+=x}if(cur.trim())out.push(cur.trim());return out}
   const m=v.match(/^(.{12,}?[.!?])\s+(\S[\s\S]{8,})$/);return m?[m[1],m[2]]:[v]}
 async function ttsBuf(t,voice){const r=await apiFetch("/tts",{method:"POST",headers:headers(),body:JSON.stringify(voice?{text:t,voice}:{text:t})});
@@ -596,6 +596,11 @@ $("f").addEventListener("submit",async e=>{
 const mic=$("mic");let R=null;
 const canRec=!!(navigator.mediaDevices&&window.MediaRecorder);
 function stopRec(){if(R&&R.mr.state==="recording")R.mr.stop()}
+/* 방금 녹음한 내 목소리 (메모리에만, 새로 녹음하면 바뀜) */
+let lastRec=null,myPlay=null;
+async function playMine(blob){const c=audioCtx();if(!c||!blob)return;stopVoice();try{myPlay&&myPlay.stop()}catch(e){}
+  const b=await new Promise((ok,no)=>blob.arrayBuffer().then(ab=>c.decodeAudioData(ab,ok,no)).catch(no));
+  const s=c.createBufferSource();s.buffer=b;s.connect(c.destination);myPlay=s;s.onended=()=>{if(myPlay===s)myPlay=null};s.start()}
 function recordSpeech(btn,hint){return new Promise(async(resolve,reject)=>{
   stopVoice();const c=audioCtx();
   let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
@@ -612,6 +617,7 @@ function recordSpeech(btn,hint){return new Promise(async(resolve,reject)=>{
   mr.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());try{srcN&&srcN.disconnect()}catch(e){}R=null;btn.classList.remove("on");
     const blob=new Blob(chunks,{type:(mr.mimeType||mime||"audio/webm").split(";")[0]});
     if(!spoke||blob.size<2000)return reject(new Error("잘 안 들렸어요. 다시 말해 보세요."));
+    lastRec=blob;
     stat("알아듣는 중…");
     try{const r=await apiFetch("/stt",{method:"POST",headers:{"content-type":blob.type,"X-Access-Code":$("code").value.trim()},body:blob});
       const d=await r.json().catch(()=>({}));
@@ -716,7 +722,9 @@ function runLesson(L){
       try{const said=await recordSpeech(rb,"듣고 있어요… 말하고 버튼을 한 번 더 눌러도 돼요");resultEl.textContent="들린 말: "+said+" ";resultEl.append(E("span","","채점 중…"));
         const j=await judge(said,target,accept,ko);resultEl.lastChild.remove();
         resultEl.append(E("span",j.ok?"ok":"no",j.ok?"✓ 잘했어요!":"✗ 다시 해 봐요"));if(j.tip)resultEl.append(E("br"),E("span","",j.tip));
-        if(!j.ok)resultEl.append(E("br"),E("span","en","모범 답: "+target));mark(j.ok)}catch(e){resultEl.textContent=e.message}});
+        if(!j.ok)resultEl.append(E("br"),E("span","en","모범 답: "+target));mark(j.ok);
+        const mine=lastRec;if(mine){const mb=E("div","lbtn");mb.append(B("▶ 내 목소리 듣기","",()=>playMine(mine).catch(()=>stat("녹음을 재생하지 못했어요"))),B("🔁 모범 답과 비교","",async()=>{try{await playMine(mine);const d=myPlay&&myPlay.buffer?myPlay.buffer.duration:2;setTimeout(()=>speak(target),d*1000+400)}catch(e){}}));resultEl.append(mb)}
+      }catch(e){resultEl.textContent=e.message}});
     wrap.append(rb,B("모범 답","",()=>{resultEl.textContent="모범 답: "+target;speak(target)}));
     return canRec?wrap:B("모범 답 듣기","",()=>{resultEl.textContent="모범 답: "+target;speak(target)});
   }
