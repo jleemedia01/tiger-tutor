@@ -483,7 +483,7 @@ export default {
       if (!me) return json({ error: "student", detail: "이 학원에 없는 이름이나 학생 코드예요" }, 401, cors);
       if (me.lockUntil && Date.now() < me.lockUntil) return json({ error: "locked", detail: "비밀번호를 여러 번 틀렸어요. 10분 뒤에 다시 해 주세요" }, 429, cors);
       const hp = async pw => sha("pin:" + sc + ":" + pw);
-      if (lid === "main" && me.name === "테스트" && !me.pin) me.pin = await hp("0000"); // 테스트 계정: 비밀번호 0000
+      if (lid === "main" && me.name === "테스트") { me.pin = await hp("0000"); me.fails = 0; me.lockUntil = 0; } // 테스트 계정: 비밀번호는 늘 0000
       if (!me.pin) {
         const np = String(b.newPin || "");
         // 처음 비밀번호를 정할 때는 학원 코드를 한 번 확인해요 (이름만 아는 다른 사람이 먼저 정하지 못하게)
