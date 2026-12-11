@@ -71,7 +71,7 @@ try{$("code").value=sessionStorage.getItem("ttAdmin")||""}catch(e){}
 async function call(body){$("msg").textContent="불러오는 중…";
   try{const r=await apiFetch("/admin",body?{method:"POST",headers:H(),body:JSON.stringify(body)}:{headers:H()});
     if(r.status===401||r.status===403){$("msg").textContent="운영자 코드가 아니에요.";return}
-    const d=await r.json();try{sessionStorage.setItem("ttAdmin",$("code").value.trim())}catch(e){}
+    const d=await r.json();if(!r.ok){alert(d.detail||"저장하지 못했어요");return}try{sessionStorage.setItem("ttAdmin",$("code").value.trim())}catch(e){}
     $("login").classList.add("hidden");$("app").classList.remove("hidden");draw(d)}
   catch(e){$("msg").textContent="서버에 연결하지 못했어요."}}
 const K={chat:"대화",check:"채점",tts:"새 음성",lesson:"새 강의",stt:"받아쓰기",translate:"번역"};
@@ -110,7 +110,7 @@ function draw(d){LAST=d;const box=$("list");box.textContent="";let tot={};
     c.append(metrics(a));
     if(a.id!=="main"){const det=el("details");det.append(el("summary",{textContent:"설정 바꾸기"}));
       const f=(lab,key,type)=>{const i=el("input",{type:type||"text",value:a[key]??""});i.dataset.k=key;return el("div",{},el("label",{textContent:lab}),i)};
-      const g=el("div");g.append(el("div",{className:"row"},f("이름","name"),f("끝나는 날","until","date")),el("div",{className:"row"},f("학생 수","maxStudents","number"),f("학원 하루","daily","number"),f("학생 하루","perStudent","number")),f("메모","memo"));
+      const g=el("div");g.append(el("div",{className:"row"},f("이름","name"),f("끝나는 날","until","date")),el("div",{className:"row"},f("학생 수","maxStudents","number"),f("학원 하루","daily","number"),f("학생 하루","perStudent","number")),f("메모","memo"),el("div",{className:"row"},f("학생 공용 코드 (학원 코드)","access"),f("선생님 코드","teacher")),el("p",{className:"note",textContent:"코드는 영문·숫자 3~20자로 바꿀 수 있어요. 예: JLEE, JLEETEACH. 바꾸면 예전 코드는 못 써요."}));
       const save=el("button",{className:"b",textContent:"저장"});save.onclick=()=>{const u={id:a.id};g.querySelectorAll("input").forEach(i=>u[i.dataset.k]=i.type==="number"?+i.value:i.value);call({update:u})};
       const tog=el("button",{className:a.active===false?"b":"c",textContent:a.active===false?"다시 켜기":"이용 중지"});tog.onclick=()=>call({update:{id:a.id,active:a.active===false}});
       let armed=false;const nc=el("button",{textContent:"코드 새로 만들기"});nc.onclick=()=>{if(!armed){armed=true;nc.textContent="한 번 더 누르면 기존 코드는 못 써요";setTimeout(()=>{armed=false;nc.textContent="코드 새로 만들기"},4000);return}call({update:{id:a.id,newCodes:true}})};

@@ -457,7 +457,7 @@ export default {
     if (path === "/login" && req.method === "POST") {
       if (!env.DATA) return json({ error: "storage" }, 500, cors);
       const b = await req.json().catch(() => ({}));
-      const ac = String(b.academy || "").trim().toUpperCase(), sc = String(b.student || "").trim().toUpperCase();
+      const ac = String(b.academy || "").replace(/\s+/g, "").toUpperCase(); let sc = String(b.student || "").trim().toUpperCase();
       const ACC = String(env.ACCESS_CODE || "").trim().toUpperCase(), TCH = String(env.TEACHER_CODE || env.ACCESS_CODE || "").trim().toUpperCase(), ADM = String(env.ADMIN_CODE || "").trim().toUpperCase();
       const all = await getAcademies(env);
       let lid = null, isT = false;
@@ -467,8 +467,14 @@ export default {
       const A = lid === "main" ? null : all[lid];
       if (A && (A.active === false || (A.until && kday() > A.until))) return json({ error: "expired", detail: "학원 이용 기간이 끝났어요" }, 403, cors);
       if (!sc) { if (isT) return json({ token: ac, name: "선생님", role: "teacher" }, 200, cors); return json({ error: "student", detail: "학생 코드를 넣어 주세요" }, 400, cors); }
-      const st = await getStudents(env, lid), me = st[sc];
-      if (!me) return json({ error: "student", detail: "이 학원에 없는 학생 코드예요" }, 401, cors);
+      const st = await getStudents(env, lid);
+      if (!st[sc]) { // 학생 코드 대신 이름으로도 들어올 수 있어요
+        const nm = x => String(x || "").replace(/\s+/g, "").toLowerCase(), want = nm(b.student);
+        const hit = Object.keys(st).filter(k => nm(st[k].name) === want);
+        if (hit.length > 1) return json({ error: "student", detail: "같은 이름이 여러 명이에요. 선생님께 받은 학생 코드로 넣어 주세요" }, 401, cors);
+        if (hit.length === 1) sc = hit[0]; }
+      const me = st[sc];
+      if (!me) return json({ error: "student", detail: "이 학원에 없는 이름이나 학생 코드예요" }, 401, cors);
       if (me.lockUntil && Date.now() < me.lockUntil) return json({ error: "locked", detail: "비밀번호를 여러 번 틀렸어요. 10분 뒤에 다시 해 주세요" }, 429, cors);
       const hp = async pw => sha("pin:" + sc + ":" + pw);
       if (!me.pin) {
@@ -539,6 +545,12 @@ export default {
           if ("maxStudents" in u) a.maxStudents = lim(u.maxStudents, a.maxStudents, 500); if ("daily" in u) a.daily = lim(u.daily, a.daily, 100000);
           if ("perStudent" in u) a.perStudent = lim(u.perStudent, a.perStudent, 5000); if ("memo" in u) a.memo = clean(u.memo, 200);
           if (u.sat) { a.sats = Array.isArray(a.sats) ? a.sats : []; a.sats.push({ d: kday(), v: Math.max(1, Math.min(5, +u.sat.v || 3)), note: clean(u.sat.note, 300) }); a.sats = a.sats.slice(-24); }
+          const own = new Set([...taken]); own.delete(a.access); own.delete(a.teacher);
+          for (const k of ["access", "teacher"]) if (u[k] != null) { const v = String(u[k]).replace(/\s+/g, "").toUpperCase();
+            if (!/^[A-Z0-9]{3,20}$/.test(v)) return json({ error: "code", detail: "코드는 영문·숫자 3~20자로 정해 주세요" }, 400, cors);
+            if (own.has(v) || (k === "access" ? (u.teacher != null ? String(u.teacher).replace(/\s+/g, "").toUpperCase() : a.teacher) : (u.access != null ? String(u.access).replace(/\s+/g, "").toUpperCase() : a.access)) === v)
+              return json({ error: "code", detail: `이미 쓰고 있는 코드예요: ${v}` }, 400, cors);
+            a[k] = v; }
           if (u.newCodes) { const t = "T" + newCode(taken); taken.add(t); a.teacher = t; a.access = newCode(taken); } }
         await env.DATA.put("academies", JSON.stringify(all));
       }

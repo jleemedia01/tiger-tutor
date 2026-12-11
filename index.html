@@ -24,7 +24,7 @@
 .lbox label{font-weight:700;font-size:14px;margin:10px 0 4px;color:#141a33}
 .lbox input{font:18px "Noto Sans KR",sans-serif;border:2px solid #dfe3f0;border-radius:14px;padding:10px 12px;min-height:50px;background:#f6f7fc;color:#141a33;letter-spacing:1px}
 .lbox input:focus{outline:none;border-color:#2f5bff}
-#lAc,#lSt{text-transform:uppercase}
+#lAc{text-transform:uppercase}
 .lmsg{color:#e5484d;font-weight:700;min-height:20px;margin:10px 0 0;font-size:14px}
 .lgo{margin-top:8px;min-height:54px;border:0;border-radius:16px;background:#ff6b4a;color:#fff;font:800 18px "Noto Sans KR",sans-serif;cursor:pointer}
 .lgo:disabled{opacity:.6}
@@ -363,9 +363,9 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
   <form class="lbox" id="lform" autocomplete="off">
     <img src="img/tiger-cheer.webp?v=6" alt="" class="limg">
     <h1 class="brand">타이거튜터</h1>
-    <p class="lsub" id="lsub">학원에서 받은 코드로 들어와요</p>
+    <p class="lsub" id="lsub">학원 코드와 내 이름으로 들어와요</p>
     <label for="lAc">학원 코드</label><input id="lAc" autocapitalize="characters" spellcheck="false" required>
-    <label for="lSt">학생 코드</label><input id="lSt" autocapitalize="characters" spellcheck="false" placeholder="선생님께 받은 내 코드">
+    <label for="lSt">이름</label><input id="lSt" spellcheck="false" autocomplete="username" placeholder="예: 홍길동 (학생 코드도 돼요)">
     <label for="lPw" id="lPwL">비밀번호</label><input id="lPw" type="password" inputmode="text" autocomplete="current-password">
     <div id="lNew" hidden><label for="lPw2">비밀번호 한 번 더</label><input id="lPw2" type="password" autocomplete="new-password"></div>
     <p class="lmsg" id="lmsg2" role="alert"></p>
@@ -579,7 +579,8 @@ async function loadCur(){if(!API||!$("code").value.trim())return;
     if(d.title)$("who").textContent="Ellie · "+d.title;units($("unit").value)}catch(e){}}
 /* ---------- 로그인: 학원 코드 + 학생 코드 + 비밀번호 ---------- */
 let pinSet=false;
-function showLogin(msg){$("login").hidden=false;$("lmsg2").textContent=msg||"";$("lAc").value=store.get("ellieAcad")||$("lAc").value;if(!$("lAc").value)$("lAc").focus();else $("lSt").focus()}
+const urlAc=(new URLSearchParams(location.search).get("ac")||"").trim().toUpperCase();
+function showLogin(msg){$("login").hidden=false;$("lmsg2").textContent=msg||"";$("lAc").value=urlAc||store.get("ellieAcad")||$("lAc").value;if(!$("lAc").value)$("lAc").focus();else $("lSt").focus()}
 $("lform").addEventListener("submit",async e=>{e.preventDefault();const b=$("lgo");const m=$("lmsg2");
   const body={academy:$("lAc").value.trim(),student:$("lSt").value.trim()};
   if(pinSet){const a=$("lPw").value,c=$("lPw2").value;if(a.length<4){m.textContent="비밀번호는 4자 이상으로 정해 주세요";return}if(a!==c){m.textContent="두 비밀번호가 달라요";return}body.newPin=a}else body.pin=$("lPw").value;

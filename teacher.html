@@ -102,7 +102,7 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
   <div id="alerts" class="hidden"><div class="row" style="margin:6px 0 10px"><p class="note" style="flex:1;margin:0">엘리가 학생의 위험한 말이나 해서는 안 되는 말을 감지하면 여기로 알려 드려요. 위험도가 높으면 바로 학생과 이야기하고, 필요하면 보호자에게 연락해 주세요.</p><button type="button" id="aReadAll">모두 확인함</button></div><div id="aList"></div></div>
 
   <div id="students" class="hidden">
-    <p class="note">학생 이름을 넣고 코드를 만들어 나눠 주세요. 학생은 타이거튜터 첫 화면에서 <b>학원 코드 + 학생 코드</b>를 넣고, 처음 한 번 비밀번호를 정해요. 이름 말고 다른 개인정보는 받지 않아요.</p>
+    <p class="note">학생 이름을 넣고 코드를 만들어 나눠 주세요. 학생은 타이거튜터 첫 화면에서 <b>학원 코드 + 자기 이름</b>을 넣고, 처음 한 번 비밀번호를 정해요. 같은 반에 이름이 같은 학생이 있으면 이름을 다르게(예: 김민준A) 저장해 두세요. 이름 말고 다른 개인정보는 받지 않아요.</p>
     <div class="row" style="margin-top:10px"><input id="sName" placeholder="학생 이름 (예: 김민지)" style="flex:2"><input id="sCode" placeholder="코드 (비우면 자동)" style="flex:1;text-transform:uppercase" maxlength="12"><select id="sLvl" style="flex:1"><option value="0">학년</option><option value="1">중1</option><option value="2">중2</option><option value="3">중3</option></select><button class="main" id="sAdd">코드 만들기</button></div>
     <p class="note" id="sMsg"></p>
     <div id="sList"></div>
@@ -242,6 +242,9 @@ let STU=[],stuOpen=null;
 async function loadStu(){$("sMsg").textContent="불러오는 중…";
   try{const r=await apiFetch("/students",{headers:H()});if(!r.ok)throw 0;const d=await r.json();STU=d.students||[];
     $("sMsg").textContent=(d.academy?`${d.academy.name} · 학생 공용 코드 ${d.academy.access}${d.academy.maxStudents?` · 학생 ${d.academy.maxStudents}명까지`:""} · `:"")+(STU.length?`학생 ${STU.length}명`:"아직 학생이 없어요. 위에서 첫 학생 코드를 만들어 보세요.");
+    if(d.academy){const link="https://tiger.jleemedia.co.kr/?ac="+encodeURIComponent(d.academy.access);let g=$("loginGuide");if(!g){g=el("div",{id:"loginGuide",className:"note",style:"margin:8px 0;padding:10px 12px;background:#f1f4ff;border-radius:12px;line-height:1.6"});$("sMsg").after(g)}
+      g.innerHTML="";const cp=el("button",{type:"button",textContent:"링크 복사"});cp.onclick=async()=>{try{await navigator.clipboard.writeText(link);cp.textContent="복사됨 ✓"}catch(e){prompt("이 링크를 복사하세요",link)}};
+      g.append(el("b",{textContent:"학생 로그인: "}),document.createTextNode(`학원 코드 ${d.academy.access} + 자기 이름 + 비밀번호(처음 한 번 직접 정함). 아래 링크로 들어오면 학원 코드는 미리 채워져요. `),el("br"),el("code",{textContent:link})," ",cp)}
     renderStu()}catch(e){$("sMsg").textContent="학생 목록을 불러오지 못했어요."}}
 function stuDetail(x){const st=x.stats||{n:0,w:0,fixes:[],used:{},days:[]};
   const c=el("div",{className:"sdet"});
