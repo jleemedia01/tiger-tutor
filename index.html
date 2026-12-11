@@ -16,6 +16,20 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Jua&family=IBM+Plex+Sans+KR:wght@700&family=Nunito:wght@600;800&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
 <style>
+.login{position:fixed;inset:0;z-index:1000;background:radial-gradient(circle at 50% 20%,#5b8cff,#2f5bff 45%,#1a2a8f);display:grid;place-items:center;padding:20px;overflow:auto}
+.login[hidden]{display:none}
+.lbox{width:min(400px,100%);background:#fff;color:#141a33;border-radius:26px;padding:26px 24px 20px;box-shadow:0 20px 50px rgba(0,0,0,.3);display:flex;flex-direction:column}
+.limg{width:120px;align-self:center;margin:-80px 0 4px;filter:drop-shadow(0 8px 10px rgba(0,0,0,.25))}
+.lbox h1{text-align:center;font-size:30px;margin:0;color:#2f5bff}.lsub{text-align:center;color:#5b6280;margin:4px 0 12px;font-size:15px}
+.lbox label{font-weight:700;font-size:14px;margin:10px 0 4px;color:#141a33}
+.lbox input{font:18px "Noto Sans KR",sans-serif;border:2px solid #dfe3f0;border-radius:14px;padding:10px 12px;min-height:50px;background:#f6f7fc;color:#141a33;letter-spacing:1px}
+.lbox input:focus{outline:none;border-color:#2f5bff}
+#lAc,#lSt{text-transform:uppercase}
+.lmsg{color:#e5484d;font-weight:700;min-height:20px;margin:10px 0 0;font-size:14px}
+.lgo{margin-top:8px;min-height:54px;border:0;border-radius:16px;background:#ff6b4a;color:#fff;font:800 18px "Noto Sans KR",sans-serif;cursor:pointer}
+.lgo:disabled{opacity:.6}
+#lNew:not([hidden]){display:flex;flex-direction:column}
+
 .fix.help{align-self:stretch;max-width:none;background:#fff4d6;color:#3a2a00;border:2px solid #ffc94a}.fix.help a{color:#b45309;font-weight:800}
 
 .brand{font-family:'IBM Plex Sans KR','Noto Sans KR',sans-serif!important;font-weight:700!important;letter-spacing:-.02em}
@@ -139,7 +153,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
     </div>
     <p class="note" id="curNote">학년별 단원은 예시입니다. 단원을 고르면 엘리가 대화 속에서 그 표현을 쓰도록 자연스럽게 이끌어요. 쓴 표현은 색이 채워집니다.</p>
     </div><div class="row voice"><label>내 캐릭터</label></div><div class="pick" id="pick"></div>
-    <div class="row voice"><label for="code">내 코드</label><input id="code" placeholder="선생님께 받은 내 코드" autocomplete="off" autocapitalize="characters" spellcheck="false" style="flex:1;text-transform:uppercase;letter-spacing:2px"><button type="button" id="codeOk" class="mini" style="min-width:64px">확인</button><span id="stat" class="note" style="margin:0"></span></div>
+    <div class="row voice"><label>로그인</label><span id="who2" style="flex:1;font-weight:700">-</span><button type="button" id="logout" class="mini" style="min-width:80px;background:var(--line);color:var(--ink)">로그아웃</button><input id="code" type="hidden"><button type="button" id="codeOk" hidden></button><span id="stat" class="note" style="margin:0"></span></div>
   </div>
 </div>
 
@@ -345,6 +359,20 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 
 </style>
 <img id="miniT" class="mini-t hide" src="img/tiger-idle.webp?v=6" alt="엘리"><div id="miniP" class="mini-p" hidden><img alt=""><span></span></div>
+<div id="login" class="login" hidden>
+  <form class="lbox" id="lform" autocomplete="off">
+    <img src="img/tiger-cheer.webp?v=6" alt="" class="limg">
+    <h1 class="brand">타이거튜터</h1>
+    <p class="lsub" id="lsub">학원에서 받은 코드로 들어와요</p>
+    <label for="lAc">학원 코드</label><input id="lAc" autocapitalize="characters" spellcheck="false" required>
+    <label for="lSt">학생 코드</label><input id="lSt" autocapitalize="characters" spellcheck="false" placeholder="선생님께 받은 내 코드">
+    <label for="lPw" id="lPwL">비밀번호</label><input id="lPw" type="password" inputmode="text" autocomplete="current-password">
+    <div id="lNew" hidden><label for="lPw2">비밀번호 한 번 더</label><input id="lPw2" type="password" autocomplete="new-password"></div>
+    <p class="lmsg" id="lmsg2" role="alert"></p>
+    <button type="submit" class="lgo" id="lgo">시작하기</button>
+    <p class="note" style="text-align:center">비밀번호를 잊었으면 선생님께 초기화를 부탁하세요.</p>
+  </form>
+</div>
 <div class="bar"><form id="f"><button type="button" id="mic" aria-label="말하기">🎤</button><input id="inp" class="en" placeholder="영어로 말하거나 써 보세요" autocomplete="off" enterkeyhint="send"><button id="send">보내기</button></form></div>
 
 <script src="config.js?v=3"></script>
@@ -549,10 +577,25 @@ async function loadCur(){if(!API||!$("code").value.trim())return;
   try{const r=await apiFetch("/curriculum",{headers:{"X-Access-Code":$("code").value.trim()}});if(!r.ok)return;const d=await r.json();
     TU=Array.isArray(d.units)?d.units.filter(x=>x&&(x.ex&&x.ex.length||x.text||x.grammar||x.func)):[];TCUR=d.current||"";if(d.book&&BOOKS[d.book]&&!store.get("ellieBook"+$("lvl").value)){TBOOK=d.book;books()}
     if(d.title)$("who").textContent="Ellie · "+d.title;units($("unit").value)}catch(e){}}
+/* ---------- 로그인: 학원 코드 + 학생 코드 + 비밀번호 ---------- */
+let pinSet=false;
+function showLogin(msg){$("login").hidden=false;$("lmsg2").textContent=msg||"";$("lAc").value=store.get("ellieAcad")||$("lAc").value;if(!$("lAc").value)$("lAc").focus();else $("lSt").focus()}
+$("lform").addEventListener("submit",async e=>{e.preventDefault();const b=$("lgo");const m=$("lmsg2");
+  const body={academy:$("lAc").value.trim(),student:$("lSt").value.trim()};
+  if(pinSet){const a=$("lPw").value,c=$("lPw2").value;if(a.length<4){m.textContent="비밀번호는 4자 이상으로 정해 주세요";return}if(a!==c){m.textContent="두 비밀번호가 달라요";return}body.newPin=a}else body.pin=$("lPw").value;
+  b.disabled=true;m.textContent="";
+  try{const r=await apiFetch("/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));
+    if(d.need==="set"){pinSet=true;$("lNew").hidden=false;$("lPwL").textContent="새 비밀번호 (4자 이상)";$("lPw").value="";$("lsub").textContent=`${d.name||""} 학생, 처음 왔네요! 앞으로 쓸 비밀번호를 정해 주세요`;$("lgo").textContent="비밀번호 정하고 시작하기";$("lPw").focus();b.disabled=false;return}
+    if(!r.ok||!d.token){m.textContent=d.detail||"로그인하지 못했어요. 다시 해 주세요";b.disabled=false;return}
+    store.set("ellieAcad",body.academy.toUpperCase());store.set("ellieCode",d.token);$("code").value=d.token;lastCode=d.token;
+    $("login").hidden=true;pinSet=false;$("lNew").hidden=true;$("lPw").value=$("lPw2").value="";b.disabled=false;$("lgo").textContent="시작하기";$("lPwL").textContent="비밀번호";
+    whoAmI();loadCur()}catch(err){m.textContent="서버에 연결하지 못했어요";b.disabled=false}});
+$("logout").addEventListener("click",()=>{store.set("ellieCode","");$("code").value="";lastCode="";$("who2").textContent="-";showLogin()});
 async function whoAmI(){const c=$("code").value.trim();if(!API||!c)return;
   try{const r=await apiFetch("/me",{headers:{"X-Access-Code":c}});
-    if(r.status===401){stat("코드를 다시 확인해 주세요");return}
-    const d=await r.json();stat(d.role==="student"?"✓ "+d.name:d.role==="teacher"?"✓ 선생님":"✓");if(d.role==="student"){show(`Hi ${d.name}! I'm Ellie. Let's chat!`,`${d.name} 학생, 반가워요! 아무 말이나 영어로 걸어 보세요.`,`[excited] Hi! I'm Ellie. Let's chat!`);
+    if(r.status===401){showLogin("다시 로그인해 주세요");return}
+    if(r.status===403){const e=await r.json().catch(()=>({}));showLogin(e.detail||"지금은 들어올 수 없어요");return}
+    const d=await r.json();$("who2").textContent=d.role==="student"?`${d.name}${d.academy?` · ${d.academy}`:""}`:d.role==="teacher"||d.role==="admin"?"선생님 (체험)":"학원 공용";if(d.role==="student"){show(`Hi ${d.name}! I'm Ellie. Let's chat!`,`${d.name} 학생, 반가워요! 아무 말이나 영어로 걸어 보세요.`,`[excited] Hi! I'm Ellie. Let's chat!`);
       if(d.lvl&&$("lvl").value!==String(d.lvl)){$("lvl").value=String(d.lvl);books();units()}}}catch(e){}}
 let codeT=0,lastCode="";function applyCode(){const v=$("code").value.trim().toUpperCase();if(!v||v===lastCode)return;lastCode=v;store.set("ellieCode",v);whoAmI();loadCur()}
 $("code").addEventListener("change",()=>{$("code").value=$("code").value.trim().toUpperCase();applyCode()});
@@ -563,7 +606,8 @@ $("cSave").addEventListener("click",()=>{const ex=$("cEx").value.split("\n").map
   if(!ex.length){$("curNote").textContent="목표 표현을 한 줄 이상 적어 주세요.";return}
   cur={name:$("cName").value.trim()||"이번 주 진도",ex};usedSet=new Set();store.set("ellieCur",JSON.stringify(cur));
   $("curNote").textContent="저장했어요. 이제 엘리가 이 표현들을 쓰도록 대화를 이끌어요.";chips()});
-books();units();lastCode=($("code").value||"").trim().toUpperCase();loadCur();whoAmI();
+books();units();lastCode=($("code").value||"").trim().toUpperCase();
+if(!$("code").value.trim())showLogin();else{loadCur();whoAmI()}
 
 function picker(){const p=$("pick");p.textContent="";ANI.filter(x=>x[0]!=="tiger").forEach(([a,k,nk])=>{const b=document.createElement("button");b.type="button";b.setAttribute("aria-label",nk+" ("+k+")");b.setAttribute("aria-pressed",a===me);const i=document.createElement("img");i.src=img(a,"thumb");i.alt="";const nm=document.createElement("span");nm.className="nm";nm.textContent=nk;b.append(i,nm);b.onclick=()=>{me=a;try{localStorage.setItem("ttMe",a)}catch(e){}picker();document.querySelectorAll(".ava").forEach(x=>x.src=img(a,x.dataset.p||"idle"))};p.appendChild(b)})}
 picker();
@@ -589,7 +633,7 @@ $("f").addEventListener("submit",async e=>{
   try{
     if(!API)throw new Error("서버 주소가 아직 설정되지 않았어요");
     const r=await apiFetch("/chat",{method:"POST",headers:headers(),body:JSON.stringify({lvl:$("lvl").value,topic:topic.en,hist,cur:talkMode()?null:cur,unused:cur&&!talkMode()?cur.ex.map((x,i)=>usedSet.has(i)?null:i).filter(x=>x!==null):[]})});
-    if(r.status===401)throw new Error("내 코드를 확인해 주세요");
+    if(r.status===401){showLogin("다시 로그인해 주세요");throw new Error("다시 로그인해 주세요")}
     if(r.status===429||r.status===403){const e=await r.json().catch(()=>({}));throw new Error(e.detail||"지금은 사용할 수 없어요")}
     if(!r.ok)throw new Error("서버 오류 ("+r.status+")");
     const a=await r.json();wait.remove();

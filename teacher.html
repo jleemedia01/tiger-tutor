@@ -102,7 +102,7 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
   <div id="alerts" class="hidden"><div class="row" style="margin:6px 0 10px"><p class="note" style="flex:1;margin:0">엘리가 학생의 위험한 말이나 해서는 안 되는 말을 감지하면 여기로 알려 드려요. 위험도가 높으면 바로 학생과 이야기하고, 필요하면 보호자에게 연락해 주세요.</p><button type="button" id="aReadAll">모두 확인함</button></div><div id="aList"></div></div>
 
   <div id="students" class="hidden">
-    <p class="note">학생 이름을 넣고 코드를 만들어 나눠 주세요. 학생은 타이거튜터 첫 화면 <b>내 코드</b> 칸에 이 코드를 넣으면 돼요. 이름 말고 다른 개인정보는 받지 않아요.</p>
+    <p class="note">학생 이름을 넣고 코드를 만들어 나눠 주세요. 학생은 타이거튜터 첫 화면에서 <b>학원 코드 + 학생 코드</b>를 넣고, 처음 한 번 비밀번호를 정해요. 이름 말고 다른 개인정보는 받지 않아요.</p>
     <div class="row" style="margin-top:10px"><input id="sName" placeholder="학생 이름 (예: 김민지)" style="flex:2"><input id="sCode" placeholder="코드 (비우면 자동)" style="flex:1;text-transform:uppercase" maxlength="12"><select id="sLvl" style="flex:1"><option value="0">학년</option><option value="1">중1</option><option value="2">중2</option><option value="3">중3</option></select><button class="main" id="sAdd">코드 만들기</button></div>
     <p class="note" id="sMsg"></p>
     <div id="sList"></div>
@@ -267,6 +267,9 @@ function stuDetail(x){const st=x.stats||{n:0,w:0,fixes:[],used:{},days:[]};
     ad.onclick=async()=>{if(v.value==="")return;ad.disabled=true;await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({score:{code:x.code,v:+v.value,label:lb.value,d:d.value}})});loadStu()};
     box.append(el("div",{className:"row",style:"margin-top:8px"},lb,v,d,ad),el("p",{className:"note",textContent:"학교 영어 시험 점수를 넣어 두면 타이거튜터를 쓰기 전과 후의 변화를 볼 수 있어요."}));
     sec("📝 학교 시험 점수",box)}
+  {const box=el("div");box.append(el("p",{className:"note",textContent:x.hasPin?"학생이 비밀번호를 정해 두었어요. 잊어버렸으면 초기화하면, 다음 로그인 때 새로 정해요.":"아직 첫 로그인을 하지 않았어요. 학원 코드 + 학생 코드로 들어오면 비밀번호를 직접 정해요."}));
+    if(x.hasPin){const rp=el("button",{type:"button",textContent:"비밀번호 초기화"});rp.onclick=async()=>{rp.disabled=true;await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({resetPin:x.code})});loadStu()};box.append(rp)}
+    sec("🔑 로그인",box)}
   const del=el("button",{type:"button",textContent:"학생 삭제",className:"danger",style:"margin-top:18px"});let armed=false;
   del.onclick=async()=>{if(!armed){armed=true;del.textContent="한 번 더 누르면 기록까지 삭제";setTimeout(()=>{armed=false;del.textContent="학생 삭제"},4000);return}
     await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({remove:x.code})});stuOpen=null;loadStu()};

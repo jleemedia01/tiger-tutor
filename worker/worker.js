@@ -453,6 +453,43 @@ export default {
     if (req.method === "GET" && path === "/health") { let kv = "none"; try { if (env.DATA) { await env.DATA.get("students"); kv = "ok"; } } catch (e) { kv = "err " + String(e.message || e).slice(0, 80); } return json({ kv, bindings: Object.keys(env).filter(k => !/KEY|CODE|TOKEN/.test(k)) }, 200, cors); }
     if (!ok) return json({ error: "origin" }, 403, cors);
 
+    // ---- 학생 로그인: 학원 코드 + 학생 코드 + 비밀번호 → 접속 토큰 ----
+    if (path === "/login" && req.method === "POST") {
+      if (!env.DATA) return json({ error: "storage" }, 500, cors);
+      const b = await req.json().catch(() => ({}));
+      const ac = String(b.academy || "").trim().toUpperCase(), sc = String(b.student || "").trim().toUpperCase();
+      const ACC = String(env.ACCESS_CODE || "").trim().toUpperCase(), TCH = String(env.TEACHER_CODE || env.ACCESS_CODE || "").trim().toUpperCase(), ADM = String(env.ADMIN_CODE || "").trim().toUpperCase();
+      const all = await getAcademies(env);
+      let lid = null, isT = false;
+      if (ac && (ac === ACC || ac === TCH || ac === ADM)) { lid = "main"; isT = ac === TCH || ac === ADM; }
+      else for (const [id, a] of Object.entries(all)) { if (a.access === ac || a.teacher === ac) { lid = id; isT = a.teacher === ac; break; } }
+      if (!lid) return json({ error: "academy", detail: "학원 코드가 맞지 않아요" }, 401, cors);
+      const A = lid === "main" ? null : all[lid];
+      if (A && (A.active === false || (A.until && kday() > A.until))) return json({ error: "expired", detail: "학원 이용 기간이 끝났어요" }, 403, cors);
+      if (!sc) { if (isT) return json({ token: ac, name: "선생님", role: "teacher" }, 200, cors); return json({ error: "student", detail: "학생 코드를 넣어 주세요" }, 400, cors); }
+      const st = await getStudents(env, lid), me = st[sc];
+      if (!me) return json({ error: "student", detail: "이 학원에 없는 학생 코드예요" }, 401, cors);
+      if (me.lockUntil && Date.now() < me.lockUntil) return json({ error: "locked", detail: "비밀번호를 여러 번 틀렸어요. 10분 뒤에 다시 해 주세요" }, 429, cors);
+      const hp = async pw => sha("pin:" + sc + ":" + pw);
+      if (!me.pin) {
+        const np = String(b.newPin || "");
+        if (!np) return json({ need: "set", name: me.name }, 200, cors);
+        if (np.length < 4 || np.length > 20) return json({ error: "pin", detail: "비밀번호는 4~20자로 정해 주세요" }, 400, cors);
+        me.pin = await hp(np);
+      } else {
+        if (await hp(String(b.pin || "")) !== me.pin) {
+          me.fails = (me.fails || 0) + 1; if (me.fails >= 5) { me.lockUntil = Date.now() + 10 * 60e3; me.fails = 0; }
+          await env.DATA.put(sKey(lid), JSON.stringify(st));
+          return json({ error: "pin", detail: "비밀번호가 맞지 않아요" }, 401, cors);
+        }
+        me.fails = 0; me.lockUntil = 0;
+      }
+      await env.DATA.put(sKey(lid), JSON.stringify(st));
+      let tk = "S"; const rnd = crypto.getRandomValues(new Uint8Array(24)); for (const x of rnd) tk += ALPH[x % ALPH.length];
+      await env.DATA.put("sess:" + tk, JSON.stringify({ code: sc, aid: lid }), { expirationTtl: 60 * 60 * 24 * 180 });
+      return json({ token: tk, name: me.name, lvl: me.lvl || 0, role: "student" }, 200, cors);
+    }
+
     // ---- 코드 → 누구인지 (운영자 / 학원 선생님 / 학원 공용 / 학생) ----
     const code = (req.headers.get("X-Access-Code") || "").trim().toUpperCase();
     const ACCESS = String(env.ACCESS_CODE || "").trim().toUpperCase();
@@ -470,11 +507,11 @@ export default {
         if (a.teacher === code) { aid = id; role = "teacher"; acad = a; break; }
         if (a.access === code) { aid = id; role = "guest"; acad = a; break; }
       }
-      if (!role) {
-        const main = await getStudents(env, "main");
-        if (main[code]) { role = "student"; student = code; sInfo = main[code]; }
-        else { const idx = (env.DATA && await env.DATA.get("scodes", "json")) || {};
-          if (idx[code] && academies[idx[code]]) { const st = await getStudents(env, idx[code]); if (st[code]) { aid = idx[code]; acad = academies[aid]; role = "student"; student = code; sInfo = st[code]; } } }
+      // 학생은 로그인으로 받은 접속 토큰(S…)으로만 들어옴 (학생 코드만으로는 안 됨)
+      if (!role && /^S[A-Z0-9]{24}$/.test(code) && env.DATA) {
+        const ss = await env.DATA.get("sess:" + code, "json");
+        if (ss && (ss.aid === "main" || academies[ss.aid])) { const st = await getStudents(env, ss.aid);
+          if (st[ss.code]) { aid = ss.aid; acad = ss.aid === "main" ? null : academies[ss.aid]; role = "student"; student = ss.code; sInfo = st[ss.code]; } }
       }
     }
     if (!role) return json({ error: "code" }, 401, cors);
@@ -522,7 +559,7 @@ export default {
     if (path === "/students" && req.method === "GET") {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
       const all = await getStudents(env, aid);
-      const list = await Promise.all(Object.entries(all).map(async ([c, v]) => ({ code: c, ...v, stats: (await env.DATA.get("stats:" + c, "json")) || null })));
+      const list = await Promise.all(Object.entries(all).map(async ([c, v]) => { const { pin, fails, lockUntil, ...rest } = v; return { code: c, ...rest, hasPin: !!pin, stats: (await env.DATA.get("stats:" + c, "json")) || null }; }));
       return json({ students: list.sort((a, b) => (a.created || 0) - (b.created || 0)), academy: acad ? { name: acad.name, access: acad.access, maxStudents: acad.maxStudents } : null }, 200, cors);
     }
     if (path === "/alerts" && req.method === "GET") {
@@ -569,6 +606,7 @@ export default {
         if (b.score.del != null) s0.scores.splice(+b.score.del, 1);
         else { const v = Math.max(0, Math.min(100, +b.score.v)); if (Number.isFinite(v)) s0.scores.push({ d: /^\d{4}-\d{2}-\d{2}$/.test(b.score.d || "") ? b.score.d : kday(), v, label: clean(b.score.label, 40) || "시험" }); }
         s0.scores = s0.scores.slice(-30); }
+      if (b.resetPin && all[b.resetPin]) { delete all[b.resetPin].pin; all[b.resetPin].fails = 0; all[b.resetPin].lockUntil = 0; }
       if (b.rename && all[b.rename.code]) all[b.rename.code].name = clean(b.rename.name, 30) || all[b.rename.code].name;
       if (Object.keys(all).length > 500) return json({ error: "too_many" }, 400, cors);
       await env.DATA.put(sKey(aid), JSON.stringify(all));
