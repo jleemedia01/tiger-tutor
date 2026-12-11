@@ -517,7 +517,7 @@ function runLesson(L){
     const pb=E("div","bar2");const fill=E("i");fill.style.width=((i+1)/N*100)+"%";pb.append(fill);box.append(pb);
     const body=E("div");box.append(body);
     ({
-      intro(){body.append(E("h3","",st.title_ko||L.title),E("h4","","오늘 배울 것"));const ul=E("ul");(st.goals_ko||[]).forEach(g=>ul.append(E("li","",g)));body.append(ul);if(st.situation_ko)body.append(E("h4","","이럴 때 써요"),E("p","",st.situation_ko))},
+      intro(){body.append(E("h4","","오늘 배울 것"));const ul=E("ul");(st.goals_ko||[]).forEach(g=>ul.append(E("li","",g)));body.append(ul);if(st.situation_ko)body.append(E("h4","","이럴 때 써요"),E("p","",st.situation_ko))},
       dialogue(){const lines=st.lines||[];const showKo={v:true};
         const list=E("div");const draw=()=>{list.textContent="";lines.forEach(l=>list.append(line(l.en,showKo.v?l.ko:"",l.who,l.who==="Ellie"?null:PARTNER_VOICE)))};draw();
         const bt=E("div","lbtn");bt.append(B("▶ 대화 전체 듣기","rec",async()=>{for(const l of lines){await speak(l.en,l.who==="Ellie"?null:PARTNER_VOICE)}}),B("해석 숨기기/보기","",()=>{showKo.v=!showKo.v;draw()}));
