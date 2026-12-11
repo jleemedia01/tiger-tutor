@@ -62,7 +62,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
     <select id="lvl" aria-label="학년"><option value="1">중1</option><option value="2" selected>중2</option><option value="3">중3</option></select></div>
   </div>
   <div class="char">
-    <img id="tutor" src="img/tiger-idle.webp?v=2" alt="호랑이 선생님 엘리">
+    <img id="tutor" src="img/tiger-idle.webp?v=3" alt="호랑이 선생님 엘리">
     <div id="pwrap" class="partner" hidden><img id="partner" alt=""><div class="pname" id="pname"></div></div>
     <div>
       <div class="badge" id="who">Ellie · 영어 튜터</div>
@@ -267,7 +267,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 @media (min-width:1500px){body{max-width:1760px}}
 
 </style>
-<img id="miniT" class="mini-t hide" src="img/tiger-idle.webp?v=2" alt="엘리">
+<img id="miniT" class="mini-t hide" src="img/tiger-idle.webp?v=3" alt="엘리">
 <div class="bar"><form id="f"><button type="button" id="mic" aria-label="말하기">🎤</button><input id="inp" class="en" placeholder="영어로 말하거나 써 보세요" autocomplete="off" enterkeyhint="send"><button id="send">보내기</button></form></div>
 
 <script src="config.js?v=3"></script>
@@ -291,7 +291,7 @@ const BOOKS=window.TT_TEXTBOOKS||{};
 const $=id=>document.getElementById(id);
 const chat=$("chat"),say=$("say"),inp=$("inp"),tutor=$("tutor");
 const ANI=[["tiger","호랑이"],["fox","여우"],["bear","곰"],["cat","고양이"],["frog","개구리"],["panda","판다"],["penguin","펭귄"],["rabbit","토끼"]];
-const img=(a,p)=>`img/${a}-${p}.webp${a==="tiger"?"?v=2":""}`;
+const img=(a,p)=>`img/${a}-${p}.webp?v=3`;
 ANI.forEach(([a])=>["cheer","thumb","idle","sad"].forEach(p=>{const i=new Image();i.src=img(a,p)}));
 ["talk-closed","talk-uh","talk-ah","talk-oh","talk-ee","blink"].forEach(p=>{const i=new Image();i.src=img("tiger",p)});
 let mood="idle",moodUntil=0,blinkUntil=0,mouth="talk-closed",mouthAt=0,mi=0;const MOUTHS=["talk-ah","talk-oh","talk-ee","talk-ah","talk-uh"];
