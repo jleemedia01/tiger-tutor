@@ -90,6 +90,11 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
     </div>
     <div class="chips" id="chips"></div>
     <button type="button" class="mini" id="lessonBtn">📘 이 단원 강의 듣기</button>
+    <div class="lload" id="lload" hidden role="status" aria-live="polite">
+      <div class="lrow"><span class="spin" aria-hidden="true"></span><b>강의 로딩 중…</b><span id="lpct" class="lpct">0%</span></div>
+      <div class="lbar"><i id="lfill"></i></div>
+      <p class="note" id="lmsg">처음 여는 단원은 엘리가 강의를 준비하느라 2~3분 걸려요. 다음부터는 바로 열려요.</p>
+    </div>
     <p class="note" id="curNote">학년별 단원은 예시입니다. 단원을 고르면 엘리가 대화 속에서 그 표현을 쓰도록 자연스럽게 이끌어요. 쓴 표현은 색이 채워집니다.</p>
     <div class="row voice"><label>내 캐릭터</label></div><div class="pick" id="pick"></div>
     <div class="row voice"><label for="code">내 코드</label><input id="code" placeholder="선생님께 받은 내 코드" autocomplete="off" autocapitalize="characters" spellcheck="false" style="flex:1;text-transform:uppercase;letter-spacing:2px"><button type="button" id="codeOk" class="mini" style="min-width:64px">확인</button><span id="stat" class="note" style="margin:0"></span></div>
@@ -167,6 +172,15 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .lesson button.go{background:var(--coral);color:#fff;border-color:var(--coral)}.lesson button.rec{background:var(--blue);color:#fff;border-color:var(--blue)}.lesson button.rec.on{background:#e0245e;border-color:#e0245e}
 .lesson .bar2{height:6px;background:var(--line);border-radius:3px;margin-top:8px;overflow:hidden}.lesson .bar2 i{display:block;height:100%;background:var(--coral)}
 #lessonBtn{display:none;margin-top:10px}
+.lload{margin-top:10px;border:2px solid var(--blue);border-radius:14px;padding:12px 14px;background:var(--bg)}
+.lload[hidden]{display:none}
+.lrow{display:flex;align-items:center;gap:10px;font-size:16px}
+.lpct{margin-left:auto;font:800 16px Nunito,sans-serif;color:var(--blue)}
+.spin{width:22px;height:22px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--blue);animation:sp .8s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+.lbar{height:12px;border-radius:999px;background:var(--line);overflow:hidden;margin:10px 0 4px}
+.lbar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,var(--blue),var(--coral));transition:width .5s ease}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
 .bar{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px max(4vw,12px) calc(10px + env(safe-area-inset-bottom))}
 .bar form{display:flex;gap:8px;max-width:760px;margin:0 auto}
 .bar input{flex:1;font-size:16px;border:2px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--card);color:var(--ink);min-height:48px}
@@ -178,7 +192,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 
 <script src="config.js?v=3"></script>
 <script src="curriculum.js?v=1"></script>
-<script src="textbooks.js?v=1"></script>
+<script src="textbooks.js?v=2"></script>
 <script>
 {
 const APIS=(window.ELLIE_APIS||[window.ELLIE_API]).filter(Boolean).map(x=>x.replace(/\/$/,""));let API=APIS[0]||"";
@@ -281,7 +295,7 @@ function chips(){lessonVisible&&lessonVisible();const c=$("chips");c.textContent
 let TU=[],TCUR="",TBOOK="";
 function books(){const b=$("book"),l=$("lvl").value;const prev=b.value;b.textContent="";
   const add=(v,t)=>{const o=document.createElement("option");o.value=v;o.textContent=t;b.appendChild(o)};
-  add("",l==="3"?"중3은 기본 교육과정 (새 교과서는 2027년부터)":"선택 안 함 (기본 교육과정)");
+  add("","선택 안 함 (기본 교육과정)");
   Object.entries(BOOKS).filter(([,x])=>String(x.grade)===l).forEach(([id,x])=>add(id,x.name));
   const want=[prev,store.get("ellieBook"+l),TBOOK].find(v=>v&&BOOKS[v]&&String(BOOKS[v].grade)===l)||"";b.value=want}
 function units(keep){const u=$("unit"),l=$("lvl").value;u.textContent="";
@@ -403,10 +417,16 @@ function sim(a,b){a=norm(a).split(" ");b=norm(b).split(" ");if(!a[0]||!b[0])retu
   for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return 1-m[a.length][b.length]/Math.max(a.length,b.length)}
 function missing(target,said){const s=new Set(norm(said).split(" "));return norm(target).split(" ").filter(w=>w&&!s.has(w))}
 lessonBtn.addEventListener("click",async()=>{
-  if(!cur)return;audioCtx();lessonBtn.disabled=true;const old=lessonBtn.textContent;lessonBtn.textContent="강의 만드는 중… (이 단원 처음 한 번만 2~3분, 다음부터는 바로 열려요)";
+  if(!cur)return;audioCtx();lessonBtn.disabled=true;lessonBtn.style.display="none";
+  const box=$("lload"),fill=$("lfill"),pct=$("lpct"),msg=$("lmsg");box.hidden=false;const t0=Date.now();
+  const set=p=>{fill.style.width=p+"%";pct.textContent=Math.floor(p)+"%"};set(0);
+  const tick=setInterval(()=>{const s=(Date.now()-t0)/1000;set(Math.min(97,100*(1-Math.exp(-s/60))));
+    if(s>200)msg.textContent="거의 다 됐어요. 조금만 더 기다려 주세요…"},400);
   try{const r=await apiFetch("/lesson",{method:"POST",headers:headers(),body:JSON.stringify({lvl:$("lvl").value,unit:cur})});
-    if(!r.ok)throw new Error("강의를 만들지 못했어요 ("+r.status+")");runLesson(await r.json())}
-  catch(e){stat(e.message)}lessonBtn.disabled=false;lessonBtn.textContent=old});
+    if(!r.ok)throw new Error("강의를 불러오지 못했어요 ("+r.status+"). 다시 눌러 주세요.");const d=await r.json();
+    clearInterval(tick);set(100);await new Promise(z=>setTimeout(z,350));box.hidden=true;runLesson(d)}
+  catch(e){clearInterval(tick);box.hidden=true;stat(e.message)}
+  lessonBtn.disabled=false;lessonVisible();msg.textContent="처음 여는 단원은 엘리가 강의를 준비하느라 2~3분 걸려요. 다음부터는 바로 열려요."});
 const PARTNER_VOICE="pNInz6obpgDQGcFmaJgB";
 async function judge(said,answer,accept,ko){
   const best=Math.max(sim(said,answer),...(accept||[]).map(a=>sim(said,a)));if(best>=.75)return{ok:true,tip:""};

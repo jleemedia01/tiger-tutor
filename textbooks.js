@@ -1,12 +1,14 @@
 // 타이거튜터 교과서별 단원 목록 (2022 개정 중학교 영어 1·2, 2026년 사용 교과서)
 // 단원명·의사소통 기능·언어 형식 '이름'만 공개 목차/학습자료에서 정리했고, 교과서 본문·대화문은 옮기지 않았다.
 // est:true = 그 단원의 문법(또는 기능)을 공개자료로 확인하지 못해 학년 일반 진도로 채운 것 → 선생님 페이지에서 고칠 수 있다.
-// 중3은 2022 개정 교과서가 2027년부터 쓰이므로 아직 없다 (기본 교육과정 사용).
+// 중3은 지금(2026년) 쓰는 2015 개정 교과서를 넣었다. 2022 개정 중3 교과서는 2027년 3월부터 쓰이며 단원 정보가 공개되면 추가한다.
 (function () {
   const U = (name, func, grammar, est) => ({ name, func, grammar, est: !!est });
   // 학년 일반 진도 (확인 못 한 단원에 씀)
   const G1 = ["be동사 / 일반동사 현재", "현재진행형 / 조동사 can·will", "과거시제 / 명령문", "to부정사 (명사적 용법) / 접속사 when",
     "동명사 / 감각동사 + 형용사", "비교급 / 최상급", "접속사 that / 감탄문", "수여동사 / to부정사 (부사적 용법)"];
+  const G3 = ["관계대명사 what / 현재완료진행형", "명사를 꾸미는 분사 / 관계대명사의 계속적 용법", "과거완료 / 간접의문문", "분사구문 / It ~ that 강조구문",
+    "가정법 과거 / so that ~ can", "the + 비교급, the + 비교급 / not only A but also B", "관계부사 / 접속사 although", "조동사 + have p.p. / 간접화법"];
   window.TT_TEXTBOOKS = {
     // ───────── 중1 ─────────
     "m1-ybm-park": { name: "YBM (박준언)", grade: 1, units: [
@@ -154,6 +156,100 @@
       U("5. Be a Detective!", "묘사하기 / 유감 표현하기", "주격 관계대명사 / 지각동사"),
       U("6. Discovering Heroes", "관심 말하기 / 기원하기", "수동태 / so ~ that"),
       U("7. Be a Smart Shopper", "가격 묻기 / 추천 요청하기", "목적격 관계대명사 / 수량 형용사"),
-      U("8. Explore the Night Sky", "알고 있는지 묻기 / 기대 표현하기", "접속사 if / 가주어 it")] }
+      U("8. Explore the Night Sky", "알고 있는지 묻기 / 기대 표현하기", "접속사 if / 가주어 it")] },
+    // ───────── 중3 (2015 개정, 지금 중3이 쓰는 교과서 · 2027년 3월부터 2022 개정 새 교과서로 바뀜) ─────────
+    "m3-kumsung-choi": { name: "금성 (최인철)", grade: 3, units: [
+      U("1. Don't Judge a Book by Its Cover", "동의나 이의 여부 묻기 / 만족이나 불만족 묻기", "사역동사 / 동명사의 관용적 표현"),
+      U("2. Waste Not, Want Not", "충고하기 / 방법 묻기", "the + 비교급, the + 비교급 / It ~ for[of] + 목적격 + to부정사"),
+      U("3. All You Need Is Love", "도움 제안하기 / 바람·소원 표현하기", "not only A but also B / I wish + 가정법 과거"),
+      U("4. What a Wonderful World!", "의도 표현하기 / 경험 말하기", "과거완료 / 동등 비교 (as ~ as)"),
+      U("5. Don't Worry, Be Happy!", "안심시키기 / 의견 표현하기", "결과를 나타내는 접속사 (so ~ that) / 지각동사의 목적격 보어"),
+      U("6. Interesting Facts About Nature", "궁금증 표현하기 / 설명 요청하기", "It is ~ that 강조구문 / 분사구문"),
+      U("7. Careers Day", "선호 표현하기 / 의견 묻기", "난이 형용사 + to부정사 / So + 동사 + 주어"),
+      U("8. What People Live By", "비난 수용 및 거부하기 / 의무 표현하기", "접속사 whether / It's time + 가정법 과거")] },
+    "m3-ne-kimsg": { name: "능률 (김성곤)", grade: 3, units: [
+      U("1. A Life Full of Experiences", "바람에 대해 묻고 답하기 / 만족이나 불만족 묻기", "현재완료진행형 / 관계대명사 what"),
+      U("2. Take Care of Yourself", "알고 있는지 묻기 / 놀람 표현하기", "관계대명사의 계속적 용법 / 명사를 뒤에서 꾸미는 분사"),
+      U("3. Always Aware, Always Prepared", "궁금증 표현하기", "과거완료 / 이유의 접속사 since"),
+      U("4. My Roles in Society", "", "접속사 if (~인지) / 조동사가 있는 수동태"),
+      U("5. Environmental Innovations", "", "It ~ for + 목적격 + to부정사 / 관계부사 where"),
+      U("6. Take Part in the Economy", "", "the + 비교급, the + 비교급 / 분사구문"),
+      U("7. Future Changes through Technology", "", "가정법 과거 / 조동사 have p.p.", true),
+      U("8. Which Is the Best Way?", "", "간접의문문 / so that ~ can", true)] },
+    "m3-ne-yang": { name: "능률 (양현권)", grade: 3, units: [
+      "How Are You Getting Along?", "Foods from Around the World", "What Makes Us Shop?", "We Are Global Villagers",
+      "Science in Sports", "Make Your Ideas Blossom", "Enjoy Arts and Crafts"
+    ].map((t, i) => i === 1 ? U(`2. ${t}`, "", "It ~ that 강조구문 / 주어 + 동사 + 목적어 + 목적격 보어") : U(`${i + 1}. ${t}`, "", G3[i], true)) },
+    "m3-donga-yoon": { name: "동아 (윤정미)", grade: 3, units: [
+      "Follow Your Dream", "Food for the Heart", "Stories of English Words and Expressions", "Be a Smart Spender",
+      "The Team Behind the Team", "Stories for All Time", "Technology in Our Lives", "The Joseon Dynasty Through Paintings"
+    ].map((t, i) => U(`${i + 1}. ${t}`, "", G3[i], true)) },
+    "m3-donga-lee": { name: "동아 (이병민)", grade: 3, units: [
+      "I Can't, but We Can", "Go Green", "Heal the World", "Open a Book, Open Your Mind",
+      "Believe in Yourself", "Make the World Beautiful", "Feel the Wonder", "Up to You"
+    ].map((t, i) => U(`${i + 1}. ${t}`, "", G3[i], true)) },
+    "m3-mirae-choi": { name: "미래엔 (최연희)", grade: 3, units: [
+      U("1. Young Enough to Change the World", "의향 말하기 / 도움 제안하기", "관계대명사 what / 접속사 although"),
+      U("2. Timeless Tales of Gods and Heroes", "이유 묻기 / 허락 요청하기", "It ~ that[who] 강조구문 / 관계대명사의 계속적 용법"),
+      U("3. Plants That Feed Us", "안부 묻고 답하기 / 조언 구하기", "'관계대명사 + be동사' 생략 / 강조의 do"),
+      U("4. This Is Korea", "궁금한 것 묻고 답하기 / 설명 요청하기", "과거완료 / 간접의문문"),
+      U("5. A Journey into Your Mind", "걱정하기 / 의무 부인하기", "분사구문 / not only A but also B"),
+      U("6. Find Your Passion", "불만족 표현하기 / 다짐 말하기", "관계부사 / 접속부사 however·thus"),
+      U("7. Wit and Wisdom", "이해 확인하기 / 바람·소원 표현하기", "소유격 관계대명사 whose / 가정법 과거")] },
+    "m3-visang-kim": { name: "비상 (김진완)", grade: 3, units: [
+      U("1. The Art of Communication", "화가 난 감정 표현하기 / 오해 지적하기", "관계대명사 what / 관계부사"),
+      U("2. Wonderful Nature!", "", G3[1], true),
+      U("3. For the Love of Our Country", "알고 있는 내용 진술하기 / 허락 요청하기", "명사절 접속사 if / 과거완료"),
+      U("4. Music to My Ears!", "상대방의 의견 묻기 / 앞으로의 계획 묻기", "분사구 (후치수식) / it (가목적어) ~ to부정사"),
+      U("5. Critical Minds", "자세한 설명 요청하기 / 의견에 대한 이유 묻기", "분사구문 / so that ~ can"),
+      U("6. Words of Wisdom", "상대방을 안심시키기 / 상상한 내용 묻기", "It ~ that 강조구문 / have + 목적어 + 과거분사"),
+      U("7. Spend Wisely", "만족이나 불만 묻기 / 후회하는 일 말하기", "접속사 as / 수의 일치"),
+      U("8. Wonders of Space Travel", "가능한지 묻기 / 바라는 일 표현하기", "가정법 과거 / with + 명사 + 분사")] },
+    "m3-ybm-park": { name: "YBM 시사 (박준언)", grade: 3, units: [
+      U("1. All About Me", "궁금증 표현하기 / 가장 좋아하는 것 말하기", "강조의 do / 관계대명사 what"),
+      U("2. Experience Different Cultures!", "조언 구하기 / 경고하기", "현재완료진행형 / 명사를 뒤에서 꾸미는 현재분사"),
+      U("3. Future Dreams, Future Jobs", "확실성 정도 표현하기 / 의견 표현하기", "It ~ that 강조구문 / have + 목적어 + 과거분사"),
+      U("4. Are You a Digital Citizen?", "충고하기 / 불허하기", "to부정사의 의미상 주어 (for + 목적격) / 가정법 과거"),
+      U("5. Love for My Country", "알고 있는지 묻기 / 희망·기대 표현하기", "과거완료 / so that + 주어 + 동사"),
+      U("6. Meet the World", "주제 소개하기 / 제안·권유하기", "관계대명사의 계속적 용법 / 형용사 + to부정사"),
+      U("7. How to Get Along with People", "요청하기 / 감사하기", "관계부사 how / the + 비교급, the + 비교급"),
+      U("8. Have Fun with Art!", "관심 표현하기 / 만족이나 불만족 묻기", "분사구문 / be worth -ing"),
+      U("9. You Can Do It, Too", "가능성 정도 묻기 / 바람·소원 말하기", "I wish 가정법 과거 / 의문사 없는 간접의문문 (if·whether)")] },
+    "m3-ybm-song": { name: "YBM (송미정)", grade: 3, units: [
+      U("1. Passion for Life", "정보 묻고 답하기 / 알고 있는지 묻기", "too ~ to부정사 / to부정사의 부정"),
+      U("2. Teens' Worries", "동의나 이의 여부 표현하기 / 안심시키기", "분사구문 / 접속사 if"),
+      U("3. Healthy Living, a Happy Life", "강조하기 / 안타까움·후회 표현하기", "the + 비교급, the + 비교급 / It ~ that 강조구문"),
+      U("4. Safety First", "의무 표현하기 / 가능성 정도 표현하기", "접속사 although / seem to + 동사원형"),
+      U("5. Look Inside You", "설명 요청하기 / 대안 묻기", "관계대명사 what / 현재완료진행형"),
+      U("6. Buy and Sell Wisely", "허가 여부 묻기 / 제안·권유·요청에 답하기", "as + 원급 + as / 과거완료"),
+      U("7. Small Ideas, Big Differences", "궁금증 표현하기 / 생각할 시간 요청하기", "가정법 과거 / so that ~ can"),
+      U("8. Healthy Food Around the World", "반복 요청하기 / 추천하기", "not only A but also B / 접속사 while")] },
+    "m3-jihak-min": { name: "지학 (민찬규)", grade: 3, units: [
+      U("1. We Can Make a Difference", "걱정·염려 묻기 / 기원하기", "관계대명사 what / 지각동사 + 목적어 + 목적격보어"),
+      U("2. Chopsticks or a Fork?", "", G3[1], true),
+      U("3. Learning from Nature's Genius", "알고 있는지 묻기 / 관심 표현하기", "not only A but also B / 간접의문문"),
+      U("4. I Don't See It That Way", "만족이나 불만족 묻기 / 이유 묻기", "과거완료 / 감정의 이유를 나타내는 to부정사"),
+      U("5. Which Way to Go?", "가능성 정도 묻기 / 길 묻기", "부정대명사 one / 분사구문"),
+      U("6. To Each His Own", "의견 묻기 / 동의하거나 이의 제기하기", "It is ~ that 강조구문 / 접속부사 however"),
+      U("7. Homes Everywhere", "바람·소원 표현하기 / 상상하여 말하기", "가정법 과거 / keep·make + 목적어 + 형용사"),
+      U("8. Behind the Numbers", "상술하기 / 이해 점검하기", "too ~ to / No one ~")] },
+    "m3-chunjae-lee": { name: "천재 (이재영)", grade: 3, units: [
+      U("1. What Matters to You?", "감정 표현하기 / 동의·반대하기", "관계대명사 what / 지각동사 + 목적어 + 동사원형"),
+      U("2. Animals, Big and Small", "선호 묻고 답하기 / 설명 요청하기", "명사를 뒤에서 꾸미는 분사 / 접속사 since·though"),
+      U("3. Be Positive, Be Happy", "주제 소개하기 / 이유 묻고 답하기", "현재완료진행형 / so ~ that"),
+      U("4. Opening a Window to the World", "궁금한 점 표현하기 / 도움 제안하기", "관계부사 / 접속사 if·whether"),
+      U("5. Are You into Books?", "추천 요청하기 / 기대 표현하기", "과거완료 / It ~ that 강조구문"),
+      U("6. Together in Our Community", "충고하기 / 허락 구하기", "It ~ for + 목적격 + to부정사 / 가정법 과거"),
+      U("7. Watch Out", "당부하기 / 부탁하기", "분사구문 / 조동사가 있는 수동태"),
+      U("8. All Your Dreams Are Worth Chasing", "후회 표현하기 / 수정하기", "조동사 + have p.p. / 관계대명사의 계속적 용법")] },
+    "m3-chunjae-jung": { name: "천재 (정사열)", grade: 3, units: [
+      U("1. Express Your Feelings", "기쁨이나 슬픔에 대해 묻기 / 기쁨 표현하기", "간접의문문 / 관계대명사의 계속적 용법"),
+      U("2. Let's Make Our Town Better", "주제 소개하기 / 감사하기", "과거완료 / 비교급 강조 부사"),
+      U("3. Laugh First and Then Think", "기대 표현하기 / 기원하기", "enough + to부정사 / not only A but also B"),
+      U("4. Dreaming of My Future", "실망의 원인 묻기 / 충고 구하기", "분사구문 / 관계대명사 what"),
+      U("5. Pictures Speak a Thousand Words", "궁금증 표현하기 / 정의하기", "가정법 과거 / 관계대명사 whose"),
+      U("6. We Are All Makers", "선호에 대해 묻기 / 싫어하는 것 표현하기", "the + 비교급, the + 비교급 / It ~ that 강조구문"),
+      U("7. Fact, Opinion, or Fake", "의견 묻기 / 이의 제기하기", "간접화법 / 접속사 if (~인지)"),
+      U("8. Make Peace with Others", "화냄 표현하기 / 화냄에 응대하기", "부정대명사 / 동사 + 목적어 + to부정사")] }
   };
 })();
