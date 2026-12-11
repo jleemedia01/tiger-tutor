@@ -24,11 +24,11 @@
 .lbox label{font-weight:700;font-size:14px;margin:10px 0 4px;color:#141a33}
 .lbox input{font:18px "Noto Sans KR",sans-serif;border:2px solid #dfe3f0;border-radius:14px;padding:10px 12px;min-height:50px;background:#f6f7fc;color:#141a33;letter-spacing:1px}
 .lbox input:focus{outline:none;border-color:#2f5bff}
-#lAc{text-transform:uppercase}
+
 .lmsg{color:#e5484d;font-weight:700;min-height:20px;margin:10px 0 0;font-size:14px}
 .lgo{margin-top:8px;min-height:54px;border:0;border-radius:16px;background:#ff6b4a;color:#fff;font:800 18px "Noto Sans KR",sans-serif;cursor:pointer}
 .lgo:disabled{opacity:.6}
-#lNew:not([hidden]){display:flex;flex-direction:column}
+#lNew:not([hidden]),#lCodeW:not([hidden]){display:flex;flex-direction:column}
 
 .fix.help{align-self:stretch;max-width:none;background:#fff4d6;color:#3a2a00;border:2px solid #ffc94a}.fix.help a{color:#b45309;font-weight:800}
 
@@ -363,11 +363,12 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
   <form class="lbox" id="lform" autocomplete="off">
     <img src="img/tiger-cheer.webp?v=6" alt="" class="limg">
     <h1 class="brand">타이거튜터</h1>
-    <p class="lsub" id="lsub">학원 코드와 내 이름으로 들어와요</p>
-    <label for="lAc">학원 코드</label><input id="lAc" autocapitalize="characters" spellcheck="false" required>
-    <label for="lSt">이름</label><input id="lSt" spellcheck="false" autocomplete="username" placeholder="예: 홍길동 (학생 코드도 돼요)">
+    <p class="lsub" id="lsub">학원 이름과 내 이름으로 들어와요</p>
+    <label for="lAc">학원 이름</label><input id="lAc" spellcheck="false" placeholder="예: 제이리학원" required>
+    <label for="lSt">이름</label><input id="lSt" spellcheck="false" autocomplete="username" placeholder="예: 홍길동">
     <label for="lPw" id="lPwL">비밀번호</label><input id="lPw" type="password" inputmode="text" autocomplete="current-password">
     <div id="lNew" hidden><label for="lPw2">비밀번호 한 번 더</label><input id="lPw2" type="password" autocomplete="new-password"></div>
+    <div id="lCodeW" hidden><label for="lCode">학원 코드 <small>(처음 한 번만)</small></label><input id="lCode" spellcheck="false" autocapitalize="characters" placeholder="선생님께 받은 학원 코드" style="text-transform:uppercase"></div>
     <p class="lmsg" id="lmsg2" role="alert"></p>
     <button type="submit" class="lgo" id="lgo">시작하기</button>
     <p class="note" style="text-align:center">비밀번호를 잊었으면 선생님께 초기화를 부탁하세요.</p>
@@ -579,17 +580,18 @@ async function loadCur(){if(!API||!$("code").value.trim())return;
     if(d.title)$("who").textContent="Ellie · "+d.title;units($("unit").value)}catch(e){}}
 /* ---------- 로그인: 학원 코드 + 학생 코드 + 비밀번호 ---------- */
 let pinSet=false;
-const urlAc=(new URLSearchParams(location.search).get("ac")||"").trim().toUpperCase();
+const urlAc=(new URLSearchParams(location.search).get("ac")||"").trim();
 function showLogin(msg){$("login").hidden=false;$("lmsg2").textContent=msg||"";$("lAc").value=urlAc||store.get("ellieAcad")||$("lAc").value;if(!$("lAc").value)$("lAc").focus();else $("lSt").focus()}
 $("lform").addEventListener("submit",async e=>{e.preventDefault();const b=$("lgo");const m=$("lmsg2");
   const body={academy:$("lAc").value.trim(),student:$("lSt").value.trim()};
-  if(pinSet){const a=$("lPw").value,c=$("lPw2").value;if(a.length<4){m.textContent="비밀번호는 4자 이상으로 정해 주세요";return}if(a!==c){m.textContent="두 비밀번호가 달라요";return}body.newPin=a}else body.pin=$("lPw").value;
+  if(pinSet){const a=$("lPw").value,c=$("lPw2").value;if(a.length<4){m.textContent="비밀번호는 4자 이상으로 정해 주세요";return}if(a!==c){m.textContent="두 비밀번호가 달라요";return}body.newPin=a;if(!$("lCodeW").hidden){body.firstCode=$("lCode").value.trim();if(!body.firstCode){m.textContent="학원 코드를 넣어 주세요";return}}}else body.pin=$("lPw").value;
   b.disabled=true;m.textContent="";
   try{const r=await apiFetch("/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));
-    if(d.need==="set"){pinSet=true;$("lNew").hidden=false;$("lPwL").textContent="새 비밀번호 (4자 이상)";$("lPw").value="";$("lsub").textContent=`${d.name||""} 학생, 처음 왔네요! 앞으로 쓸 비밀번호를 정해 주세요`;$("lgo").textContent="비밀번호 정하고 시작하기";$("lPw").focus();b.disabled=false;return}
+    if(d.need==="set"&&pinSet){$("lCodeW").hidden=!d.code;m.textContent=d.detail||"";b.disabled=false;return}
+    if(d.need==="set"){pinSet=true;$("lCodeW").hidden=!d.code;$("lNew").hidden=false;$("lPwL").textContent="새 비밀번호 (4자 이상)";$("lPw").value="";$("lsub").textContent=`${d.name||""} 학생, 처음 왔네요! 앞으로 쓸 비밀번호를 정해 주세요`;$("lgo").textContent="비밀번호 정하고 시작하기";$("lPw").focus();b.disabled=false;return}
     if(!r.ok||!d.token){m.textContent=d.detail||"로그인하지 못했어요. 다시 해 주세요";b.disabled=false;return}
-    store.set("ellieAcad",body.academy.toUpperCase());store.set("ellieCode",d.token);$("code").value=d.token;lastCode=d.token;
-    $("login").hidden=true;pinSet=false;$("lNew").hidden=true;$("lPw").value=$("lPw2").value="";b.disabled=false;$("lgo").textContent="시작하기";$("lPwL").textContent="비밀번호";
+    store.set("ellieAcad",body.academy);store.set("ellieCode",d.token);$("code").value=d.token;lastCode=d.token;
+    $("login").hidden=true;pinSet=false;$("lNew").hidden=true;$("lCodeW").hidden=true;$("lCode").value="";$("lPw").value=$("lPw2").value="";b.disabled=false;$("lgo").textContent="시작하기";$("lPwL").textContent="비밀번호";
     whoAmI();loadCur()}catch(err){m.textContent="서버에 연결하지 못했어요";b.disabled=false}});
 $("logout").addEventListener("click",()=>{store.set("ellieCode","");$("code").value="";lastCode="";$("who2").textContent="-";showLogin()});
 async function whoAmI(){const c=$("code").value.trim();if(!API||!c)return;

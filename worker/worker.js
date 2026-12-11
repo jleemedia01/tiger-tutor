@@ -460,10 +460,15 @@ export default {
       const ac = String(b.academy || "").replace(/\s+/g, "").toUpperCase(); let sc = String(b.student || "").trim().toUpperCase();
       const ACC = String(env.ACCESS_CODE || "").trim().toUpperCase(), TCH = String(env.TEACHER_CODE || env.ACCESS_CODE || "").trim().toUpperCase(), ADM = String(env.ADMIN_CODE || "").trim().toUpperCase();
       const all = await getAcademies(env);
-      let lid = null, isT = false;
+      let lid = null, isT = false, byCode = true;
       if (ac && (ac === ACC || ac === TCH || ac === ADM)) { lid = "main"; isT = ac === TCH || ac === ADM; }
       else for (const [id, a] of Object.entries(all)) { if (a.access === ac || a.teacher === ac) { lid = id; isT = a.teacher === ac; break; } }
-      if (!lid) return json({ error: "academy", detail: "학원 코드가 맞지 않아요" }, 401, cors);
+      if (!lid && ac) { // 학원 코드 대신 학원 이름으로
+        const nm = x => String(x || "").replace(/\s+/g, "").toLowerCase(), want = nm(b.academy);
+        const hit = Object.keys(all).filter(id => nm(all[id].name) === want);
+        if (hit.length > 1) return json({ error: "academy", detail: "같은 이름의 학원이 있어요. 선생님께 받은 학원 코드로 넣어 주세요" }, 401, cors);
+        if (hit.length === 1) { lid = hit[0]; byCode = false; } }
+      if (!lid) return json({ error: "academy", detail: "학원 이름이 맞지 않아요" }, 401, cors);
       const A = lid === "main" ? null : all[lid];
       if (A && (A.active === false || (A.until && kday() > A.until))) return json({ error: "expired", detail: "학원 이용 기간이 끝났어요" }, 403, cors);
       if (!sc) { if (isT) return json({ token: ac, name: "선생님", role: "teacher" }, 200, cors); return json({ error: "student", detail: "학생 코드를 넣어 주세요" }, 400, cors); }
@@ -479,7 +484,10 @@ export default {
       const hp = async pw => sha("pin:" + sc + ":" + pw);
       if (!me.pin) {
         const np = String(b.newPin || "");
-        if (!np) return json({ need: "set", name: me.name }, 200, cors);
+        // 처음 비밀번호를 정할 때는 학원 코드를 한 번 확인해요 (이름만 아는 다른 사람이 먼저 정하지 못하게)
+        const okCode = byCode || String(b.firstCode || "").replace(/\s+/g, "").toUpperCase() === (A ? A.access : ACC);
+        if (!np) return json({ need: "set", name: me.name, code: !byCode }, 200, cors);
+        if (!okCode) return json({ error: "code", detail: "학원 코드가 맞지 않아요. 선생님께 받은 학원 코드를 넣어 주세요", need: "set", code: true }, 401, cors);
         if (np.length < 4 || np.length > 20) return json({ error: "pin", detail: "비밀번호는 4~20자로 정해 주세요" }, 400, cors);
         me.pin = await hp(np);
       } else {
