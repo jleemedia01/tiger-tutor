@@ -141,13 +141,13 @@ async function stt(req, env, cors) {
 
 // ---------- 강의 ----------
 async function sha(t) { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(d)].slice(0, 12).map(x => x.toString(16).padStart(2, "0")).join(""); }
-async function claudeJSON(env, prompt, max, model) {
+async function claudeJSON(env, prompt, max, model, noTool) {
   const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({ model: model || env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: max,
-      tools: [{ name: "answer", description: "Return the requested JSON object.", input_schema: { type: "object", additionalProperties: true } }],
-      tool_choice: { type: "tool", name: "answer" },
-      messages: [{ role: "user", content: prompt + "\n\nReturn it by calling the answer tool with exactly that JSON object as input." }] }) });
+      ...(noTool ? {} : { tools: [{ name: "answer", description: "Return the requested JSON object.", input_schema: { type: "object", additionalProperties: true } }],
+      tool_choice: { type: "tool", name: "answer" } }),
+      messages: [{ role: "user", content: prompt + (noTool ? "\n\nOutput only the JSON object, no other text." : "\n\nReturn it by calling the answer tool with exactly that JSON object as input.") }] }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error("claude " + r.status);
   const tool = (j.content || []).find(c => c.type === "tool_use");
@@ -194,14 +194,17 @@ Steps, in this exact order:
 10. {"type":"summary","say":..,"points_ko":["핵심 정리 4-5개"],"key_en":["오늘의 핵심 문장 3-5개"],"mission_ko":"오늘의 미션 (예: 오늘 표현으로 일기 3문장 쓰기)"}
 
 Return the whole lesson as ONE JSON object: {"title":"Korean lesson title","steps":[...]}`;
-  let o;
-  try { o = await claudeJSON(env, prompt, 16000, env.LESSON_MODEL || "claude-sonnet-5-5"); }
-  catch (e) {
-    try { o = await claudeJSON(env, prompt, 16000); } catch (e2) { return json({ error: "lesson", detail: String(e2.message || e2) }, 502, cors); }
+  const getSteps = o => { let st = o && (o.steps ?? (o.lesson && o.lesson.steps) ?? (Array.isArray(o) ? o : null));
+    if (typeof st === "string") { try { st = JSON.parse(st); } catch { st = null; } }
+    return (Array.isArray(st) ? st : []).filter(x => x && LESSON_TYPES.includes(x.type)).slice(0, 40).map(x => deepClean(x)); };
+  const M = env.LESSON_MODEL || "claude-sonnet-5-5";
+  let o = null, steps = [], why = "";
+  for (const [model, noTool] of [[M, false], [M, true], [null, true]]) {
+    try { o = await claudeJSON(env, prompt, 16000, model, noTool); steps = getSteps(o); if (steps.length >= 5) break; why = "few steps: " + steps.length + " keys: " + Object.keys(o || {}).join(","); }
+    catch (e) { why = String(e.message || e); }
   }
-  const steps = (Array.isArray(o.steps) ? o.steps : []).filter(x => x && LESSON_TYPES.includes(x.type)).slice(0, 40).map(x => deepClean(x));
-  if (steps.length < 5) return json({ error: "lesson_empty" }, 502, cors);
-  const out = { v: 3, title: clean(o.title, 80) || unit.name, steps };
+  if (steps.length < 5) return json({ error: "lesson_empty", detail: why.slice(0, 200) }, 502, cors);
+  const out = { v: 3, title: clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name, steps };
   if (env.DATA) await env.DATA.put(key, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 120 });
   return json(out, 200, cors);
 }
