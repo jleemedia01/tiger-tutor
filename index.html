@@ -63,7 +63,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
     <select id="lvl" aria-label="학년"><option value="1">중1</option><option value="2" selected>중2</option><option value="3">중3</option></select></div>
   </div>
   <div class="char">
-    <img id="tutor" src="img/tiger-idle.webp?v=4" alt="호랑이 선생님 엘리">
+    <img id="tutor" src="img/tiger-idle.webp?v=5" alt="호랑이 선생님 엘리">
     <div id="pwrap" class="partner" hidden><img id="partner" alt=""><div class="pname" id="pname"></div></div>
     <div>
       <div class="badge" id="who">Ellie · 영어 튜터</div>
@@ -274,7 +274,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 @media (min-width:1500px){body{max-width:1760px}}
 
 </style>
-<img id="miniT" class="mini-t hide" src="img/tiger-idle.webp?v=4" alt="엘리"><div id="miniP" class="mini-p" hidden><img alt=""><span></span></div>
+<img id="miniT" class="mini-t hide" src="img/tiger-idle.webp?v=5" alt="엘리"><div id="miniP" class="mini-p" hidden><img alt=""><span></span></div>
 <div class="bar"><form id="f"><button type="button" id="mic" aria-label="말하기">🎤</button><input id="inp" class="en" placeholder="영어로 말하거나 써 보세요" autocomplete="off" enterkeyhint="send"><button id="send">보내기</button></form></div>
 
 <script src="config.js?v=3"></script>
@@ -300,7 +300,7 @@ const chat=$("chat"),say=$("say"),inp=$("inp"),tutor=$("tutor");
 /* 캐릭터: [키, 동물, 한글 이름, 영어 이름, 성별] */
 const ANI=[["tiger","호랑이","엘리","Ellie","f"],["fox","여우","핀","Finn","m"],["bear","곰","베니","Benny","m"],["cat","고양이","코코","Coco","f"],["frog","개구리","프레디","Freddy","m"],["panda","판다","포포","Popo","m"],["penguin","펭귄","페니","Penny","f"],["rabbit","토끼","루비","Ruby","f"],["lion","사자","레오","Leo","m"],["elephant","코끼리","올리","Ollie","m"],["boy","친구","준","Jun","m"]];
 const FULL=["talk-closed","talk-uh","talk-ah","talk-oh","talk-ee","blink"];
-const img=(a,p)=>`img/${a}-${p}.webp?v=4`;
+const img=(a,p)=>`img/${a}-${p}.webp?v=5`;
 ANI.forEach(([a])=>["cheer","thumb","idle","sad"].forEach(p=>{const i=new Image();i.src=img(a,p)}));
 FULL.forEach(p=>{const i=new Image();i.src=img("tiger",p)});
 let mood="idle",moodUntil=0,blinkUntil=0,mouth="talk-closed",mouthAt=0,mi=0;const MOUTHS=["talk-ah","talk-oh","talk-ee","talk-ah","talk-uh"];
