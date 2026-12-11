@@ -78,10 +78,21 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .topics button{flex:none;scroll-snap-align:start;border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:8px 14px;min-height:44px;font-size:15px}
 .topics button[aria-pressed=true]{background:var(--coral);border-color:var(--coral);color:#fff}
 .note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.mode{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--card);border:2px solid var(--line);border-radius:16px;padding:5px}
+.mode button{min-height:48px;border:0;border-radius:12px;background:transparent;color:var(--ink);font:700 16px "Noto Sans KR",sans-serif;cursor:pointer}
+.mode button[aria-selected=true]{background:var(--blue);color:#fff}
+body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!important}
+.topics{flex-direction:column;gap:10px;overflow:visible;margin-top:10px}
+.tgl{font-size:13px;font-weight:700;color:var(--mute);margin-bottom:6px}
+.tgb{display:flex;flex-wrap:wrap;gap:6px}
+.tgb button{flex:none;border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;min-height:40px;font-size:15px}
+.tgb button[aria-pressed=true]{background:var(--coral);border-color:var(--coral);color:#fff}
 </style>
 <div class="wrap side s1">
-  <h2 style="font-size:22px;margin-bottom:10px">오늘의 주제</h2>
-  <div class="topics" id="topics"></div>
+  <div class="mode" role="tablist"><button type="button" role="tab" data-m="book">📘 교과서 수업</button><button type="button" role="tab" data-m="talk">💬 자유 회화</button></div>
+  <p class="note talk-only">주제를 고르면 엘리가 먼저 말을 걸어요. 아무 말이나 영어로 해도 돼요.</p>
+  <p class="note book-only">교과서와 단원을 고르고 강의를 들은 뒤, 그 단원 표현으로 엘리와 대화해요.</p>
+  <div class="topics talk-only" id="topics"></div>
   
 </div>
 
@@ -101,8 +112,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .voice{margin-top:12px;flex-wrap:wrap}#code{min-width:130px}.voice .note,.voice small,.voice span:last-child{flex-basis:100%}
 </style>
 <div class="wrap side s2">
-  <h2 style="font-size:22px;margin-bottom:10px">진도 맞추기</h2>
-  <div class="cur">
+    <div class="cur"><div class="book-only">
     <div class="row" style="margin-bottom:8px"><label for="book">교과서</label><select id="book"></select></div>
     <div class="row"><label for="unit">단원</label><select id="unit"></select></div>
     <div class="custom" id="custom">
@@ -118,7 +128,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
       <p class="note" id="lmsg">처음 여는 단원은 엘리가 강의를 준비하느라 2~3분 걸려요. 화면을 켜 둔 채로 기다려 주세요. 다음부터는 바로 열려요.</p>
     </div>
     <p class="note" id="curNote">학년별 단원은 예시입니다. 단원을 고르면 엘리가 대화 속에서 그 표현을 쓰도록 자연스럽게 이끌어요. 쓴 표현은 색이 채워집니다.</p>
-    <div class="row voice"><label>내 캐릭터</label></div><div class="pick" id="pick"></div>
+    </div><div class="row voice"><label>내 캐릭터</label></div><div class="pick" id="pick"></div>
     <div class="row voice"><label for="code">내 코드</label><input id="code" placeholder="선생님께 받은 내 코드" autocomplete="off" autocapitalize="characters" spellcheck="false" style="flex:1;text-transform:uppercase;letter-spacing:2px"><button type="button" id="codeOk" class="mini" style="min-width:64px">확인</button><span id="stat" class="note" style="margin:0"></span></div>
   </div>
 </div>
@@ -146,7 +156,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .empty{color:var(--mute);text-align:center;padding:24px 0}
 .dots::after{content:"···";animation:b 1s infinite}@keyframes b{50%{opacity:.3}}
 </style>
-<div class="wrap mainc"><div class="chat" id="chat"><div class="empty">아래 입력창에 바로 말을 걸거나, 위에서 주제를 골라 보세요.</div></div></div>
+<div class="wrap mainc"><div class="chat" id="chat"><div class="empty"><span class="book-only">교과서와 단원을 고르고 📘 강의 듣기를 눌러 보세요. 바로 영어로 말을 걸어도 돼요.</span><span class="talk-only">주제를 고르거나, 아래 입력창에 바로 영어로 말을 걸어 보세요.</span></div></div></div>
 
 <style>
 .report{max-width:760px;margin:0 auto 230px;padding:0 max(5vw,16px)}
@@ -285,14 +295,39 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 const APIS=(window.ELLIE_APIS||[window.ELLIE_API]).filter(Boolean).map(x=>x.replace(/\/$/,""));let API=APIS[0]||"";
 async function apiFetch(p,o){let last;for(const base of [API,...APIS.filter(x=>x!==API)]){try{const r=await fetch(base+p,o);API=base;return r}catch(e){last=e}}throw last||new Error("no server")}
 const T=[
- {k:"자유 대화",en:"free conversation: anything the student wants to talk about",open:"Hey! How's your day going? We can talk about anything you like!",ko:"안녕! 오늘 하루 어때? 하고 싶은 얘기 아무거나 해도 돼!",v:"[excited] Hey! How's your day going? We can talk about anything you like!"},
- {k:"자기소개",en:"introducing yourself",open:"Nice to meet you! What's your name, and what do you like to do?",ko:"만나서 반가워! 이름이 뭐고, 뭐 하는 걸 좋아해?",v:"[warmly] Nice to meet you! [curious] What's your name, and what do you like to do?"},
- {k:"취미",en:"hobbies and free time",open:"What do you usually do in your free time?",ko:"시간 날 때 보통 뭐 해?",v:"[curious] What do you usually do in your free time?"},
- {k:"주말 계획",en:"weekend plans",open:"Do you have any plans for this weekend?",ko:"이번 주말에 무슨 계획 있어?",v:"[excited] Do you have any plans for this weekend?"},
- {k:"길 묻기",en:"asking for and giving directions in a town",open:"Excuse me! Can you tell me how to get to the library?",ko:"실례합니다! 도서관에 어떻게 가는지 알려 줄래요?",v:"[politely] Excuse me! Can you tell me how to get to the library?"},
- {k:"음식 주문",en:"ordering food at a restaurant",open:"Hi, welcome! What would you like to order today?",ko:"어서 오세요! 오늘 뭐 주문하시겠어요?",v:"[cheerfully] Hi, welcome! What would you like to order today?"},
- {k:"나의 꿈",en:"my dream job (speaking test practice)",open:"What do you want to be in the future? Why?",ko:"나중에 뭐가 되고 싶어? 왜?",v:"[curious] What do you want to be in the future? Why?"},
- {k:"학교 생활",en:"school life and favorite subjects",open:"What's your favorite subject at school?",ko:"학교에서 제일 좋아하는 과목이 뭐야?",v:"[playfully] What's your favorite subject at school?"}];
+ {"g": "일상", "k": "자유 대화", "en": "free conversation: anything the student wants to talk about", "open": "Hey! How's your day going? We can talk about anything you like!", "ko": "안녕! 오늘 하루 어때? 하고 싶은 얘기 아무거나 해도 돼!", "v": "[excited] Hey! How's your day going? We can talk about anything you like!"},
+ {"g": "일상", "k": "자기소개", "en": "introducing yourself", "open": "Nice to meet you! What's your name, and what do you like to do?", "ko": "만나서 반가워! 이름이 뭐고, 뭐 하는 걸 좋아해?", "v": "[warmly] Nice to meet you! What's your name, and what do you like to do?"},
+ {"g": "일상", "k": "가족", "en": "my family members and what they are like", "open": "Tell me about your family! Who do you live with?", "ko": "가족 얘기 해 줘! 누구랑 같이 살아?", "v": "[warmly] Tell me about your family! Who do you live with?"},
+ {"g": "일상", "k": "친구", "en": "my best friend and what we do together", "open": "Who is your best friend? What do you two like to do together?", "ko": "제일 친한 친구가 누구야? 둘이 뭐 하는 거 좋아해?", "v": "[curious] Who is your best friend? What do you two like to do together?"},
+ {"g": "일상", "k": "하루 일과", "en": "my daily routine", "open": "What time do you usually get up? Tell me about your day!", "ko": "보통 몇 시에 일어나? 하루가 어떻게 지나가는지 말해 줘!", "v": "[curious] What time do you usually get up? Tell me about your day!"},
+ {"g": "일상", "k": "어제 한 일", "en": "what I did yesterday (past tense practice)", "open": "What did you do yesterday after school?", "ko": "어제 학교 끝나고 뭐 했어?", "v": "[curious] What did you do yesterday after school?"},
+ {"g": "일상", "k": "주말 계획", "en": "weekend plans", "open": "Do you have any plans for this weekend?", "ko": "이번 주말에 무슨 계획 있어?", "v": "[excited] Do you have any plans for this weekend?"},
+ {"g": "일상", "k": "날씨와 계절", "en": "weather and my favorite season", "open": "What's the weather like today? Which season do you like best?", "ko": "오늘 날씨 어때? 어느 계절을 제일 좋아해?", "v": "[cheerfully] What's the weather like today? Which season do you like best?"},
+ {"g": "일상", "k": "반려동물", "en": "pets and animals", "open": "Do you have a pet? Or what animal would you like to have?", "ko": "반려동물 키워? 아니면 키우고 싶은 동물 있어?", "v": "[excited] Do you have a pet? Or what animal would you like to have?"},
+ {"g": "취미·관심", "k": "취미", "en": "hobbies and free time", "open": "What do you usually do in your free time?", "ko": "시간 날 때 보통 뭐 해?", "v": "[curious] What do you usually do in your free time?"},
+ {"g": "취미·관심", "k": "운동", "en": "sports and exercise", "open": "Do you like sports? What sport do you play or watch?", "ko": "운동 좋아해? 어떤 운동을 하거나 봐?", "v": "[excited] Do you like sports? What sport do you play or watch?"},
+ {"g": "취미·관심", "k": "음악·K-pop", "en": "music, singers and K-pop", "open": "What kind of music do you listen to? Who's your favorite singer?", "ko": "어떤 음악 들어? 제일 좋아하는 가수는 누구야?", "v": "[excited] What kind of music do you listen to? Who's your favorite singer?"},
+ {"g": "취미·관심", "k": "영화·드라마", "en": "movies, dramas and shows", "open": "What's the best movie or show you watched recently?", "ko": "최근에 본 영화나 드라마 중에 뭐가 제일 좋았어?", "v": "[curious] What's the best movie or show you watched recently?"},
+ {"g": "취미·관심", "k": "게임", "en": "video games and mobile games", "open": "Do you play games? What's your favorite game, and why?", "ko": "게임 해? 제일 좋아하는 게임이 뭐고 왜 좋아?", "v": "[playfully] Do you play games? What's your favorite game, and why?"},
+ {"g": "취미·관심", "k": "유튜브·SNS", "en": "YouTube, social media and using smartphones wisely", "open": "What do you usually watch on YouTube?", "ko": "유튜브에서 주로 뭐 봐?", "v": "[curious] What do you usually watch on YouTube?"},
+ {"g": "취미·관심", "k": "음식", "en": "favorite food and cooking", "open": "What's your favorite food? Can you cook anything?", "ko": "제일 좋아하는 음식이 뭐야? 요리할 줄 아는 거 있어?", "v": "[excited] What's your favorite food? Can you cook anything?"},
+ {"g": "취미·관심", "k": "여행", "en": "travel and places I want to visit", "open": "If you could travel anywhere, where would you go?", "ko": "어디든 여행할 수 있다면 어디 가고 싶어?", "v": "[excited] If you could travel anywhere, where would you go?"},
+ {"g": "학교", "k": "학교 생활", "en": "school life and favorite subjects", "open": "What's your favorite subject at school?", "ko": "학교에서 제일 좋아하는 과목이 뭐야?", "v": "[playfully] What's your favorite subject at school?"},
+ {"g": "학교", "k": "동아리·방과후", "en": "school clubs and after-school activities", "open": "Are you in any school club? What do you do there?", "ko": "동아리 활동 해? 거기서 뭐 해?", "v": "[curious] Are you in any school club? What do you do there?"},
+ {"g": "학교", "k": "시험·공부", "en": "studying, exams and study tips", "open": "How do you usually study for exams?", "ko": "시험 공부는 보통 어떻게 해?", "v": "[warmly] How do you usually study for exams?"},
+ {"g": "학교", "k": "수학여행·행사", "en": "school trips, festivals and sports day", "open": "Tell me about a fun school event, like a field trip or sports day!", "ko": "수학여행이나 체육대회 같은 재밌었던 학교 행사 얘기 해 줘!", "v": "[excited] Tell me about a fun school event, like a field trip or sports day!"},
+ {"g": "상황극", "k": "길 묻기", "en": "asking for and giving directions in a town", "open": "Excuse me! Can you tell me how to get to the library?", "ko": "실례합니다! 도서관에 어떻게 가는지 알려 줄래요?", "v": "[politely] Excuse me! Can you tell me how to get to the library?"},
+ {"g": "상황극", "k": "음식 주문", "en": "ordering food at a restaurant", "open": "Hi, welcome! What would you like to order today?", "ko": "어서 오세요! 오늘 뭐 주문하시겠어요?", "v": "[cheerfully] Hi, welcome! What would you like to order today?"},
+ {"g": "상황극", "k": "쇼핑", "en": "shopping for clothes: sizes, colors and prices (Ellie is the clerk)", "open": "Hello! Are you looking for anything special today?", "ko": "안녕하세요! 오늘 특별히 찾는 거 있으세요?", "v": "[cheerfully] Hello! Are you looking for anything special today?"},
+ {"g": "상황극", "k": "병원·약국", "en": "at the doctor or pharmacy: saying where it hurts (Ellie is the doctor)", "open": "Hello. What's wrong? Where does it hurt?", "ko": "안녕하세요. 어디가 안 좋아요? 어디가 아파요?", "v": "[warmly] Hello. What's wrong? Where does it hurt?"},
+ {"g": "상황극", "k": "공항·호텔", "en": "at the airport and hotel check-in (Ellie is the staff)", "open": "Good evening! Welcome to the hotel. Do you have a reservation?", "ko": "안녕하세요! 저희 호텔에 오신 걸 환영해요. 예약하셨나요?", "v": "[politely] Good evening! Welcome to the hotel. Do you have a reservation?"},
+ {"g": "상황극", "k": "전화하기", "en": "making a phone call to invite a friend (Ellie is the friend)", "open": "Hello? Oh, hi! What's up?", "ko": "여보세요? 아, 안녕! 무슨 일이야?", "v": "[cheerfully] Hello? Oh, hi! What's up?"},
+ {"g": "상황극", "k": "도움 요청·사과", "en": "asking for help, apologizing and saying thanks", "open": "Oh no, you look worried. Is everything okay? Can I help you?", "ko": "어머, 걱정 있어 보이네. 괜찮아? 도와줄까?", "v": "[sympathetic] Oh no, you look worried. Is everything okay? Can I help you?"},
+ {"g": "말하기 시험", "k": "나의 꿈", "en": "my dream job (speaking test practice)", "open": "What do you want to be in the future? Why?", "ko": "나중에 뭐가 되고 싶어? 왜?", "v": "[curious] What do you want to be in the future? Why?"},
+ {"g": "말하기 시험", "k": "내가 존경하는 사람", "en": "a person I respect and why (speaking test practice)", "open": "Who do you look up to the most? Why?", "ko": "가장 존경하는 사람이 누구야? 왜?", "v": "[warmly] Who do you look up to the most? Why?"},
+ {"g": "말하기 시험", "k": "찬반 토론", "en": "giving opinions with reasons: e.g. should students use phones at school?", "open": "Here's a question: should students be allowed to use phones at school? What do you think?", "ko": "질문 하나! 학생들이 학교에서 휴대폰을 써도 될까? 네 생각은?", "v": "[curious] Here's a question: should students be allowed to use phones at school? What do you think?"},
+ {"g": "말하기 시험", "k": "환경 보호", "en": "the environment and what we can do", "open": "What can we do to protect the environment in our daily life?", "ko": "일상에서 환경을 지키려면 뭘 할 수 있을까?", "v": "[curious] What can we do to protect the environment in our daily life?"},
+ {"g": "말하기 시험", "k": "기억에 남는 경험", "en": "the most memorable experience (past tense storytelling)", "open": "What's the most unforgettable day of your life so far?", "ko": "지금까지 제일 잊지 못할 하루는 언제야?", "v": "[excited] What's the most unforgettable day of your life so far?"}];
 const STD=window.TT_CURRICULUM||{1:[],2:[],3:[]};
 const BOOKS=window.TT_TEXTBOOKS||{};
 const $=id=>document.getElementById(id);
@@ -381,7 +416,7 @@ async function speak(voiceText,voice){
 }
 
 /* ---------- 화면 ---------- */
-$("topics").innerHTML=T.map((t,i)=>`<button type="button" data-i="${i}" aria-pressed="false">${t.k}</button>`).join("");
+$("topics").innerHTML=[...new Set(T.map(t=>t.g))].map(g=>`<div class="tg"><div class="tgl">${g}</div><div class="tgb">`+T.map((t,i)=>t.g===g?`<button type="button" data-i="${i}" aria-pressed="false">${t.k}</button>`:"").join("")+`</div></div>`).join("");
 function add(cls,text,extra,ko,v){const d=document.createElement("div");d.className="msg "+cls+(cls==="ai"?" en":"");d.textContent=text;if(extra)d.classList.add(extra);
   if(cls==="ai"&&text){const b=document.createElement("button");b.type="button";b.className="play";b.setAttribute("aria-label","다시 듣기");b.textContent="🔊";b.onclick=()=>speak(v||text);d.appendChild(b);
     {const k=document.createElement("div");k.className="ko";if(ko)k.textContent=ko;const t=document.createElement("button");t.type="button";t.className="tr";t.textContent="번역";
@@ -404,6 +439,11 @@ $("autoV").checked=store.get("ellieAuto")==="1";$("autoV").addEventListener("cha
 function show(text,ko,v){last={text,v:v||text};say.textContent=text;if(ko){const s=document.createElement("small");s.textContent=ko;say.appendChild(s)}}
 tutor.addEventListener("click",()=>speak(last.v));
 
+const talkMode=()=>document.body.dataset.mode==="talk";
+/* 교과서 수업 ↔ 자유 회화 */
+function setMode(m){document.body.dataset.mode=m;store.set("ellieMode",m);document.querySelectorAll(".mode button").forEach(x=>x.setAttribute("aria-selected",x.dataset.m===m))}
+document.querySelector(".mode").addEventListener("click",e=>{const b=e.target.closest("button");if(b)setMode(b.dataset.m)});
+setMode(store.get("ellieMode")==="talk"?"talk":"book");
 $("topics").addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b)return;
   document.querySelectorAll("#topics button").forEach(x=>x.setAttribute("aria-pressed",x===b));
@@ -483,7 +523,7 @@ $("f").addEventListener("submit",async e=>{
   busy=true;const wait=add("ai","","dots");
   try{
     if(!API)throw new Error("서버 주소가 아직 설정되지 않았어요");
-    const r=await apiFetch("/chat",{method:"POST",headers:headers(),body:JSON.stringify({lvl:$("lvl").value,topic:topic.en,hist,cur,unused:cur?cur.ex.map((x,i)=>usedSet.has(i)?null:i).filter(x=>x!==null):[]})});
+    const r=await apiFetch("/chat",{method:"POST",headers:headers(),body:JSON.stringify({lvl:$("lvl").value,topic:topic.en,hist,cur:talkMode()?null:cur,unused:cur&&!talkMode()?cur.ex.map((x,i)=>usedSet.has(i)?null:i).filter(x=>x!==null):[]})});
     if(r.status===401)throw new Error("내 코드를 확인해 주세요");
     if(!r.ok)throw new Error("서버 오류 ("+r.status+")");
     const a=await r.json();wait.remove();
