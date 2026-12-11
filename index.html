@@ -140,6 +140,23 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 <style>
 .mini-t{position:fixed;left:max(2vw,6px);bottom:calc(78px + env(safe-area-inset-bottom));width:96px;height:auto;z-index:5;pointer-events:auto;cursor:pointer;filter:drop-shadow(0 6px 6px rgba(0,0,0,.25));transform-origin:50% 100%;transition:opacity .2s}
 .mini-t.hide{opacity:0;pointer-events:none}
+.lesson h3{font:400 22px/1.25 Jua,sans-serif;margin:10px 0 6px}
+.lesson h4{font:700 15px "Noto Sans KR",sans-serif;margin:14px 0 4px;color:var(--blue)}
+.lesson p{margin:4px 0}.lesson ul{margin:4px 0;padding-left:20px}.lesson li{margin:3px 0}
+.lesson .big{font:800 26px/1.25 Nunito,sans-serif;margin:8px 0}
+.lesson .ln{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px dashed var(--line)}
+.lesson .ln .sp{flex:none;width:36px;height:36px;min-height:36px;padding:0;border-radius:999px;background:var(--blue);color:#fff;border:0}
+.lesson .ln .t{flex:1}.lesson .ln .e{font:700 17px/1.35 Nunito,sans-serif}.lesson .ln .k{font-size:14px;color:var(--mute)}
+.lesson .who{font:800 13px Nunito,sans-serif;color:var(--coral)}
+.lesson .warn{background:var(--hi);border-radius:12px;padding:10px 12px;margin:8px 0;font-size:15px}
+.lesson .tip{background:var(--bg);border:2px solid var(--coral);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:15px}
+.lesson table{border-collapse:collapse;width:100%;font-size:14px;margin:6px 0}.lesson td,.lesson th{border:1px solid var(--line);padding:6px;text-align:left}.lesson th{background:var(--bg)}
+.lesson .opts{display:grid;gap:6px;margin:8px 0}.lesson .opts button{text-align:left;font:600 16px Nunito,"Noto Sans KR",sans-serif}
+.lesson .opts button.right{background:#d8f5e5;border-color:#14915a;color:#0b5a37}.lesson .opts button.wrongc{background:#ffe1da;border-color:var(--coral);color:#8a2a14}
+.lesson .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.lesson .wd{background:var(--bg);border-radius:12px;padding:8px 10px}.lesson .wd b{font:800 17px Nunito,sans-serif}
+.lesson .task{background:var(--bg);border-radius:12px;padding:10px 12px;margin:8px 0}
+.lesson .pre{white-space:pre-line}
 .lesson{border:2px solid var(--blue);border-radius:18px;padding:14px 16px;background:var(--card);align-self:stretch}
 .lesson .lt{display:flex;justify-content:space-between;align-items:center;gap:8px;font:15px Jua,sans-serif;color:var(--blue)}
 .lesson .lko{font-size:16px;margin:10px 0 6px}.lesson .len{font:800 22px/1.3 Nunito,sans-serif;margin:6px 0}
@@ -217,13 +234,13 @@ function headers(){return{"content-type":"application/json","X-Access-Code":$("c
 let speakSeq=0;
 function stopVoice(){speakSeq++;try{if(src){src.onended=null;src.stop()}}catch(e){}src=null}
 function splitVoice(v){const m=v.match(/^(.{12,}?[.!?])\s+(\S[\s\S]{8,})$/);return m?[m[1],m[2]]:[v]}
-async function ttsBuf(t){const r=await apiFetch("/tts",{method:"POST",headers:headers(),body:JSON.stringify({text:t})});
+async function ttsBuf(t,voice){const r=await apiFetch("/tts",{method:"POST",headers:headers(),body:JSON.stringify(voice?{text:t,voice}:{text:t})});
   if(!r.ok)throw new Error(r.status===401?"내 코드를 확인해 주세요":"음성 오류 ("+r.status+")");return r.arrayBuffer()}
-async function speak(voiceText){
+async function speak(voiceText,voice){
   const c=audioCtx();if(!c||!API)return;
   stopVoice();const id=speakSeq;
   stat("목소리 준비 중…");
-  const parts=splitVoice(String(voiceText||""));const jobs=parts.map(ttsBuf);jobs.forEach(j=>j.catch(()=>{}));
+  const parts=splitVoice(String(voiceText||""));const jobs=parts.map(t=>ttsBuf(t,voice));jobs.forEach(j=>j.catch(()=>{}));
   mood=moodOf(voiceText);let first=true;
   try{
     for(const j of jobs){
@@ -377,42 +394,74 @@ lessonBtn.addEventListener("click",async()=>{
   try{const r=await apiFetch("/lesson",{method:"POST",headers:headers(),body:JSON.stringify({lvl:$("lvl").value,unit:cur})});
     if(!r.ok)throw new Error("강의를 만들지 못했어요 ("+r.status+")");runLesson(await r.json())}
   catch(e){stat(e.message)}lessonBtn.disabled=false;lessonBtn.textContent=old});
+const PARTNER_VOICE="pNInz6obpgDQGcFmaJgB";
+async function judge(said,answer,accept,ko){
+  const best=Math.max(sim(said,answer),...(accept||[]).map(a=>sim(said,a)));if(best>=.75)return{ok:true,tip:""};
+  try{const r=await apiFetch("/check",{method:"POST",headers:headers(),body:JSON.stringify({said,answer,ko})});const d=r.ok?await r.json():{};return{ok:!!d.ok,tip:d.tip||""}}catch(e){return{ok:false,tip:""}}}
 function runLesson(L){
   chat.querySelector(".empty")?.remove();
   const box=document.createElement("div");box.className="lesson";chat.appendChild(box);
-  let i=0,score=0;const quizN=L.steps.filter(x=>x.type!=="explain").length;
-  const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+  const N=L.steps.length;let i=0,score=0,tries=0;
+  const E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+  const B=(label,cls,fn)=>{const b=E("button",cls||"",label);b.type="button";b.onclick=fn;return b};
+  const plain=v=>String(v||"").replace(/\[[^\]]*\]\s*/g,"");
+  const line=(en,ko,who,voice)=>{const d=E("div","ln");d.append(B("🔊","sp",()=>speak(en,voice)));const t=E("div","t");if(who)t.append(E("div","who",who));t.append(E("div","e en",en));if(ko)t.append(E("div","k",ko));d.append(t);return d};
+  const mark=(ok)=>{tries++;if(ok){score++;mood="cheer";moodUntil=performance.now()+1500}else{mood="sad";moodUntil=performance.now()+1200}};
+  function speakTask(target,ko,accept,resultEl,label){
+    const wrap=E("div","lbtn");
+    const rb=B(label||"🎤 말하기","rec",async()=>{if(R){stopRec();return}
+      try{const said=await recordSpeech(rb,"듣고 있어요… 말하고 버튼을 한 번 더 눌러도 돼요");resultEl.textContent="들린 말: "+said+" ";resultEl.append(E("span","","채점 중…"));
+        const j=await judge(said,target,accept,ko);resultEl.lastChild.remove();
+        resultEl.append(E("span",j.ok?"ok":"no",j.ok?"✓ 잘했어요!":"✗ 다시 해 봐요"));if(j.tip)resultEl.append(E("br"),E("span","",j.tip));
+        if(!j.ok)resultEl.append(E("br"),E("span","en","모범 답: "+target));mark(j.ok)}catch(e){resultEl.textContent=e.message}});
+    wrap.append(rb,B("모범 답","",()=>{resultEl.textContent="모범 답: "+target;speak(target)}));
+    return canRec?wrap:B("모범 답 듣기","",()=>{resultEl.textContent="모범 답: "+target;speak(target)});
+  }
+  const TAG={intro:"도입",dialogue:"모델 대화",expression:"표현",words:"단어",grammar:"문법",check:"확인 문제",drill:"바꿔 말하기",roleplay:"역할극",quiz:"말하기 퀴즈",summary:"정리"};
   function render(){
     const st=L.steps[i];box.textContent="";
-    const top=el("div","lt");top.append(el("span","",`📘 ${L.title}`),el("span","",`${i+1} / ${L.steps.length}`));box.append(top);
-    const pb=el("div","bar2");const fill=el("i");fill.style.width=((i+1)/L.steps.length*100)+"%";pb.append(fill);box.append(pb);
-    const tag={explain:"설명",repeat:"따라 말하기",quiz:"영어로 말해 보기"}[st.type];
-    box.append(el("p","lko",(st.type==="quiz"?"🗣️ ":st.type==="repeat"?"🔁 ":"💡 ")+tag+" · "+(st.ko||"")));
-    const target=st.type==="quiz"?"":st.en;if(target)box.append(el("p","len en",target));
-    const res=el("p","lres");box.append(res);
-    const bt=el("div","lbtn");box.append(bt);
-    const sayIt=()=>{const v=st.say||st.en||"";if(v){show(v.replace(/\[[^\]]*\]\s*/g,""),st.ko||"",v);speak(v)}};
-    const again=el("button","","🔊 다시 듣기");again.type="button";again.onclick=sayIt;bt.append(again);
-    const next=el("button","go",i<L.steps.length-1?"다음 ▶":"대화로 연습하기 ▶");next.type="button";
-    next.onclick=()=>{if(i<L.steps.length-1){i++;render()}else finish()};
-    if(st.type!=="explain"&&canRec){
-      const rb=el("button","rec",st.type==="repeat"?"🎤 따라 말하기":"🎤 대답하기");rb.type="button";
-      rb.onclick=async()=>{if(R){stopRec();return}
-        try{const said=await recordSpeech(rb,"듣고 있어요… 말하고 나서 버튼을 한 번 더 눌러도 돼요");res.textContent="들린 말: "+said+" ";
-          let ok,tip="";
-          if(st.type==="repeat"){ok=sim(said,st.en)>=.7;if(!ok){const m=missing(st.en,said);tip=m.length?"빠진 말: "+m.slice(0,5).join(", "):"조금 더 또박또박 말해 봐요"}}
-          else{const best=Math.max(sim(said,st.answer),...(st.accept||[]).map(a=>sim(said,a)));ok=best>=.75;
-            if(!ok){res.append(el("span","","채점 중…"));const r=await apiFetch("/check",{method:"POST",headers:headers(),body:JSON.stringify({said,answer:st.answer,ko:st.ko})});const d=r.ok?await r.json():{};ok=!!d.ok;tip=d.tip||"";res.lastChild.remove()}}
-          res.append(el("span",ok?"ok":"no",ok?"✓ 잘했어요!":"✗ 다시 해 봐요"));if(tip)res.append(el("br"),el("span","",tip));
-          if(st.type==="quiz"&&!ok)res.append(el("br"),el("span","en","모범 답: "+st.answer));
-          if(ok){score++;mood="cheer";moodUntil=performance.now()+1500;next.focus()}else{mood="sad";moodUntil=performance.now()+1200}
-        }catch(e){res.textContent=e.message}};
-      bt.append(rb);
-    }
-    if(st.type==="quiz"){const sh=el("button","","정답 보기");sh.type="button";sh.onclick=()=>{res.textContent="모범 답: "+st.answer;speak(st.answer)};bt.append(sh)}
-    bt.append(next);box.scrollIntoView({block:"start",behavior:"smooth"});sayIt();
+    const top=E("div","lt");top.append(E("span","",`📘 ${L.title}`),E("span","",`${TAG[st.type]||""} · ${i+1}/${N}`));box.append(top);
+    const pb=E("div","bar2");const fill=E("i");fill.style.width=((i+1)/N*100)+"%";pb.append(fill);box.append(pb);
+    const body=E("div");box.append(body);
+    ({
+      intro(){body.append(E("h3","",st.title_ko||L.title),E("h4","","오늘 배울 것"));const ul=E("ul");(st.goals_ko||[]).forEach(g=>ul.append(E("li","",g)));body.append(ul);if(st.situation_ko)body.append(E("h4","","이럴 때 써요"),E("p","",st.situation_ko))},
+      dialogue(){const lines=st.lines||[];const showKo={v:true};
+        const list=E("div");const draw=()=>{list.textContent="";lines.forEach(l=>list.append(line(l.en,showKo.v?l.ko:"",l.who,l.who==="Ellie"?null:PARTNER_VOICE)))};draw();
+        const bt=E("div","lbtn");bt.append(B("▶ 대화 전체 듣기","rec",async()=>{for(const l of lines){await speak(l.en,l.who==="Ellie"?null:PARTNER_VOICE)}}),B("해석 숨기기/보기","",()=>{showKo.v=!showKo.v;draw()}));
+        body.append(E("h4","","엘리와 "+(st.partner||"친구")+"의 대화"),bt,list)},
+      expression(){body.append(E("div","big en",st.en||""),E("p","",st.meaning_ko||""));
+        if(st.when_ko)body.append(E("h4","","언제 쓰나요?"),E("p","",st.when_ko));
+        if(st.nuance_ko)body.append(E("h4","","뉘앙스·주의"),E("p","",st.nuance_ko));
+        if((st.alternatives||[]).length){body.append(E("h4","","비슷한 표현"));st.alternatives.forEach(a=>body.append(line(a.en,a.ko)))}
+        if((st.responses||[]).length){body.append(E("h4","","이렇게 대답해요"));st.responses.forEach(a=>body.append(line(a.en,a.ko)))}
+        if(st.mistake&&st.mistake.wrong){const w=E("div","warn");w.append(E("b","","⚠️ 자주 하는 실수"),E("br"),E("s","en",st.mistake.wrong)," → ",E("b","en",st.mistake.right||""),E("br"),st.mistake.why_ko||"");body.append(w)}
+        if((st.examples||[]).length){body.append(E("h4","","예문"));st.examples.forEach(a=>body.append(line(a.en,a.ko)));
+          const ex=st.examples[0];const res=E("p","lres");body.append(E("h4","","따라 말해 보세요"),E("p","en",ex.en),speakTask(ex.en,ex.ko,[],res,"🎤 따라 말하기"),res)}},
+      words(){const g=E("div","grid");(st.items||[]).forEach(w=>{const d=E("div","wd");d.append(B("🔊 "+w.en,"",()=>speak(w.ex||w.en)));d.firstChild.style.cssText="border:0;background:none;padding:0;min-height:0;font:800 17px Nunito,sans-serif;color:var(--ink)";d.append(E("div","",w.ko||""));if(w.ex)d.append(E("div","k en",w.ex));g.append(d)});body.append(E("h4","","단어를 눌러 들어 보세요"),g)},
+      grammar(){body.append(E("h3","",st.title_ko||"문법"));if(st.form_ko)body.append(E("h4","","형태"),E("p","pre",st.form_ko));if(st.meaning_ko)body.append(E("h4","","의미와 쓰임"),E("p","pre",st.meaning_ko));
+        if(Array.isArray(st.table)&&st.table.length){const t=E("table");st.table.forEach((r,ri)=>{const tr=E("tr");(r||[]).forEach(c=>tr.append(E(ri?"td":"th","",String(c))));t.append(tr)});const sc=E("div","scroll");sc.append(t);body.append(sc)}
+        if((st.examples||[]).length){body.append(E("h4","","예문"));st.examples.forEach(a=>body.append(line(a.en,a.ko)))}
+        if((st.mistakes||[]).length){const w=E("div","warn");w.append(E("b","","⚠️ 이렇게 틀리기 쉬워요"));st.mistakes.forEach(m=>w.append(E("br"),"✗ ",E("s","en",m.wrong)," → ✓ ",E("b","en",m.right||""),E("br"),E("span","",m.why_ko||"")));body.append(w)}
+        if(st.exam_tip_ko){const t=E("div","tip");t.append(E("b","","📝 내신 포인트"),E("br"),st.exam_tip_ko);body.append(t)}},
+      check(){body.append(E("p","",st.q_ko||""));if(st.q_en)body.append(E("p","big en",st.q_en));const res=E("p","lres");const o=E("div","opts");let done=false;
+        (st.options||[]).forEach((op,k)=>o.append(B(`${"ABCD"[k]}. ${op}`,"",ev=>{if(done)return;done=true;const ok=k===+st.answer;mark(ok);[...o.children].forEach((b,j)=>{if(j===+st.answer)b.classList.add("right");else if(j===k)b.classList.add("wrongc")});res.append(E("span",ok?"ok":"no",ok?"✓ 정답!":"✗ 오답"),E("br"),st.why_ko||"")})));body.append(o,res)},
+      drill(){body.append(E("h4","","기본 문장"),line(st.base_en,st.base_ko));(st.swaps||[]).forEach((w,k)=>{const d=E("div","task");const res=E("p","lres");d.append(E("p","",`${k+1}. ${w.cue_ko||""}`),speakTask(w.answer,w.cue_ko,[],res),res);body.append(d)})},
+      roleplay(){body.append(E("h4","","상황"),E("p","",st.situation_ko||""));const lines=st.lines||[];const list=E("div");body.append(list);let p=0;
+        const step=async()=>{while(p<lines.length){const l=lines[p++];if(l.who!=="You"){list.append(line(l.en,l.ko,"Ellie"));await speak(l.en)}else{const d=E("div","task");const res=E("p","lres");d.append(E("div","who","나 (You)"),E("p","",l.hint_ko||""),speakTask(l.answer,l.hint_ko,[],res),res,B("계속 ▶","",()=>{d.lastChild.remove();step()}));list.append(d);d.scrollIntoView({block:"center",behavior:"smooth"});return}}};
+        body.append(B("▶ 역할극 시작","rec",ev=>{ev.target.remove();step()}))},
+      quiz(){const res=E("p","lres");body.append(E("p","",st.ko||""),speakTask(st.answer,st.ko,st.accept,res,"🎤 대답하기"),res)},
+      summary(){body.append(E("h3","","오늘 수업 정리"));const ul=E("ul");(st.points_ko||[]).forEach(x=>ul.append(E("li","",x)));body.append(ul);
+        if((st.key_en||[]).length){body.append(E("h4","","핵심 문장"));st.key_en.forEach(x=>body.append(line(x)))}
+        if(st.mission_ko){const t=E("div","tip");t.append(E("b","","🎯 오늘의 미션"),E("br"),st.mission_ko);body.append(t)}
+        if(tries)body.append(E("p","",`오늘 연습 ${tries}번 중 ${score}번 성공!`))}
+    })[st.type]?.();
+    const nav=E("div","lbtn");
+    if(i>0)nav.append(B("◀ 이전","",()=>{i--;render()}));
+    nav.append(i<N-1?B("다음 ▶","go",()=>{i++;render()}):B("엘리와 대화로 연습하기 ▶","go",finish));
+    box.append(nav);box.scrollIntoView({block:"start",behavior:"smooth"});
+    if(st.say&&st.type!=="dialogue"){show(plain(st.say),"",st.say);speak(st.say)}else if(st.say){show(plain(st.say),"",st.say);speak(st.say)}
   }
-  function finish(){box.textContent="";box.append(el("div","lt",`📘 ${L.title} · 끝!`),el("p","lko",quizN?`말하기 ${score}/${quizN} 성공! 이제 엘리랑 오늘 표현으로 대화해 봐요.`:"이제 엘리랑 오늘 표현으로 대화해 봐요."));
+  function finish(){box.querySelector(".lbtn:last-child")?.remove();
     topic=T[0];hist=[];const open="[excited] Great job today! Now let's chat. Try to use today's expressions!";
     add("ai","Great job today! Now let's chat. Try to use today's expressions!",null,"오늘 정말 잘했어! 이제 대화해 보자. 오늘 배운 표현을 써 봐!",open);hist.push({r:"Ellie",t:"Great job today! Now let's chat."});show("Great job today! Now let's chat.","오늘 배운 표현을 써 봐요!",open);speak(open)}
   render();

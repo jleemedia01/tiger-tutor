@@ -141,10 +141,10 @@ async function stt(req, env, cors) {
 
 // ---------- 강의 ----------
 async function sha(t) { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(d)].slice(0, 12).map(x => x.toString(16).padStart(2, "0")).join(""); }
-async function claudeJSON(env, prompt, max) {
+async function claudeJSON(env, prompt, max, model) {
   const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: env.LESSON_MODEL || env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: max,
+    body: JSON.stringify({ model: model || env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: max,
       tools: [{ name: "answer", description: "Return the requested JSON object.", input_schema: { type: "object", additionalProperties: true } }],
       tool_choice: { type: "tool", name: "answer" },
       messages: [{ role: "user", content: prompt + "\n\nReturn it by calling the answer tool with exactly that JSON object as input." }] }) });
@@ -155,35 +155,54 @@ async function claudeJSON(env, prompt, max) {
   const t = (j.content || []).map(c => c.text || "").join("").replace(/```(?:json)?/gi, "");
   return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
 }
+// 문자열만 길이 제한하며 구조는 그대로 두는 정리 함수
+function deepClean(v, depth = 0) {
+  if (depth > 6) return null;
+  if (typeof v === "string") return v.slice(0, 900);
+  if (typeof v === "number" || typeof v === "boolean" || v === null) return v;
+  if (Array.isArray(v)) return v.slice(0, 40).map(x => deepClean(x, depth + 1));
+  if (typeof v === "object") { const o = {}; for (const [k, x] of Object.entries(v).slice(0, 30)) o[clean(k, 30)] = deepClean(x, depth + 1); return o; }
+  return null;
+}
+const LESSON_TYPES = ["intro", "dialogue", "expression", "words", "grammar", "check", "drill", "roleplay", "quiz", "summary"];
 async function lesson(b, env, cors) {
   const u = b.unit || {}; const lvl = [1, 2, 3].includes(+b.lvl) ? +b.lvl : 2;
   const unit = { name: clean(u.name, 80), ex: (u.ex || []).slice(0, 12).map(x => clean(x, 120)), words: (u.words || []).slice(0, 30).map(x => clean(x, 60)), text: clean(u.text, 3000), grammar: clean(u.grammar, 120), gex: clean(u.gex, 160) };
   if (!unit.ex.length && !unit.text && !unit.grammar) return json({ error: "empty" }, 400, cors);
-  const key = "lesson:" + await sha(JSON.stringify([lvl, unit, 2]));
+  const key = "lesson:" + await sha(JSON.stringify([lvl, unit, 3]));
   if (env.DATA && !b.fresh) { const c = await env.DATA.get(key, "json"); if (c) return json(c, 200, cors); }
-  const prompt = `You are Ellie, a cheerful tiger English teacher. Make a short speaking lesson (about 5 minutes) for a Korean middle school student (grade ${lvl}, 중${lvl}) for this unit from their academy.
-Unit: ${unit.name}
-Target expressions: ${unit.ex.join(" | ") || "(take 3-5 key expressions from the material)"}
-Key words: ${unit.words.join(", ") || "-"}
-Grammar point: ${unit.grammar || "-"}${unit.gex ? ` (example: ${unit.gex})` : ""}
-${unit.text ? `Lesson material (use its topic and situations; do not copy long parts):
-${unit.text}` : ""}
+  const prompt = `You are a top Korean middle school English teacher with 20 years at a hakwon (학원). Write a COMPLETE, RICH 15-20 minute lesson for grade ${lvl} (중${lvl}) students, taught in an app by "Ellie", a cheerful tiger teacher. Students should feel they really learned something: explanations as clear, detailed and exam-aware as a great 학원 강사, not childish, not thin.
 
-Lesson flow: 1 short warm intro, then for EACH target expression: an "explain" step (meaning and when to use it, in Korean) followed by a "repeat" step with a natural example sentence using it; then, if there is a grammar point, an "explain" step that teaches it simply in Korean (rule + one example in "en"), a "repeat" step with another example, and 1-2 "quiz" steps that need the grammar; then 2-4 more "quiz" steps where the student must say an English sentence from a Korean prompt; finish with one "explain" step that invites them to chat with you using today's expressions.
-Rules: English sentences short and natural for the level (max 12 words), filling ~ blanks with real words. Korean explanations friendly 존댓말, 1-2 short sentences. "say" is what Ellie says aloud in English (short, warm, may include one ElevenLabs tag like [excited] or [warmly]).
-Return ONLY JSON:
-{"title":"Korean lesson title","steps":[
- {"type":"explain","ko":"Korean explanation","en":"optional key English sentence or empty","say":"English line Ellie says"},
- {"type":"repeat","en":"sentence to repeat","ko":"Korean meaning","say":"Ellie line, ends by saying the sentence"},
- {"type":"quiz","ko":"Korean: say this in English","answer":"model English answer","accept":["other correct answers"],"say":"English prompt line"}
-]}`;
+Unit: ${unit.name}
+Target expressions: ${unit.ex.join(" | ") || "(choose 3-4 key expressions from the material)"}
+Grammar point: ${unit.grammar || "(choose the main grammar point that fits)"}${unit.gex ? ` — e.g. ${unit.gex}` : ""}
+Key words: ${unit.words.join(", ") || "(choose 8-10 useful words)"}
+${unit.text ? `The academy's own lesson material (base situations and vocabulary on it; do not copy long passages):\n${unit.text}\n` : ""}
+Write ALL Korean in friendly 존댓말. Fill every "~" blank with real words. English must be natural and level-appropriate.
+"say" on every step = what Ellie says aloud in English to open the step (1-2 short sentences, warm; may start with one ElevenLabs tag like [excited] or [warmly]).
+
+Steps, in this exact order:
+1. {"type":"intro","say":..,"title_ko":"오늘의 수업 제목","goals_ko":["오늘 배울 것 1","2","3"],"situation_ko":"이 표현들이 실제로 쓰이는 상황 2-3문장"}
+2. {"type":"dialogue","say":..,"partner":"a friend's English first name","lines":[{"who":"Ellie" or the partner name,"en":..,"ko":..}]} — 8-10 lines of a natural conversation that uses EVERY target expression and the grammar point.
+3. One step per target expression: {"type":"expression","say":..,"en":"the expression","meaning_ko":"뜻","when_ko":"언제·누구에게 쓰는지 2-3문장","nuance_ko":"뉘앙스나 주의할 점","alternatives":[{"en":..,"ko":..}] (2-3 similar ways),"responses":[{"en":..,"ko":..}] (2-3 ways to answer it, if it is a question/offer; else useful follow-ups),"mistake":{"wrong":"a typical Korean-student error","right":"corrected","why_ko":"왜 틀렸는지"},"examples":[{"en":..,"ko":..}] (3)}
+4. {"type":"words","say":..,"items":[{"en":..,"ko":"뜻","ex":"short example sentence"}]} — 8-10 words.
+5. {"type":"grammar","say":..,"title_ko":"문법 이름","form_ko":"형태 (규칙을 단계별로, 여러 줄 가능)","meaning_ko":"의미와 쓰임","table":[["헤더1","헤더2",..],["..",".."],..] (a conjugation/comparison table; 3-6 rows),"examples":[{"en":..,"ko":..}] (4),"mistakes":[{"wrong":..,"right":..,"why_ko":..}] (2-3),"exam_tip_ko":"내신 시험에 자주 나오는 포인트 2-3문장"}
+6. Four steps {"type":"check","say":..,"q_ko":"문제 지시문","q_en":"English sentence with ___ (or empty)","options":["A","B","C","D"],"answer":0-3,"why_ko":"해설"} — mix grammar and expressions, exam style.
+7. {"type":"drill","say":..,"base_en":"model sentence","base_ko":"뜻","swaps":[{"cue_ko":"이 부분을 바꿔서 말해 보세요: ...","answer":"new full English sentence"}]} — 4 swaps.
+8. {"type":"roleplay","say":..,"situation_ko":"상황 설명","lines":[{"who":"Ellie","en":..,"ko":..},{"who":"You","hint_ko":"학생이 할 말 힌트(한국어)","answer":"model English answer"}]} — 6-8 lines alternating, student speaks 3-4 times using today's expressions/grammar.
+9. Four steps {"type":"quiz","say":..,"ko":"이 말을 영어로 해 보세요: ...","answer":..,"accept":[other correct answers]}
+10. {"type":"summary","say":..,"points_ko":["핵심 정리 4-5개"],"key_en":["오늘의 핵심 문장 3-5개"],"mission_ko":"오늘의 미션 (예: 오늘 표현으로 일기 3문장 쓰기)"}
+
+Return the whole lesson as ONE JSON object: {"title":"Korean lesson title","steps":[...]}`;
   let o;
-  try { o = await claudeJSON(env, prompt, 4000); } catch (e) { return json({ error: "lesson", detail: String(e.message || e) }, 502, cors); }
-  const steps = (Array.isArray(o.steps) ? o.steps : []).slice(0, 24).map(x => ({ type: ["explain", "repeat", "quiz"].includes(x.type) ? x.type : "explain",
-    ko: clean(x.ko, 300), en: clean(x.en, 160), answer: clean(x.answer, 160), accept: (x.accept || []).slice(0, 6).map(a => clean(a, 160)), say: clean(x.say, 300) }));
-  if (!steps.length) return json({ error: "lesson_empty" }, 502, cors);
-  const out = { title: clean(o.title, 80) || unit.name, steps };
-  if (env.DATA) await env.DATA.put(key, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 60 });
+  try { o = await claudeJSON(env, prompt, 16000, env.LESSON_MODEL || "claude-sonnet-5-5"); }
+  catch (e) {
+    try { o = await claudeJSON(env, prompt, 16000); } catch (e2) { return json({ error: "lesson", detail: String(e2.message || e2) }, 502, cors); }
+  }
+  const steps = (Array.isArray(o.steps) ? o.steps : []).filter(x => x && LESSON_TYPES.includes(x.type)).slice(0, 40).map(x => deepClean(x));
+  if (steps.length < 5) return json({ error: "lesson_empty" }, 502, cors);
+  const out = { v: 3, title: clean(o.title, 80) || unit.name, steps };
+  if (env.DATA) await env.DATA.put(key, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 120 });
   return json(out, 200, cors);
 }
 async function check(b, env, cors) {
