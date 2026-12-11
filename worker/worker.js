@@ -282,7 +282,33 @@ async function translate(b, env, cors) {
   return json({ ko: (j.content || []).map(c => c.text || "").join("").trim() }, 200, cors);
 }
 
+async function extractDoc(b, env, cors) {
+  const doc = String(b.doc || "").replace(/\s+\n/g, "\n").slice(0, 60000);
+  const lvl = [1, 2, 3].includes(+b.lvl) ? +b.lvl : 0;
+  const prompt = `Below is the text of an English learning material that a Korean middle school English academy (학원) uses${lvl ? ` for grade ${lvl} (중${lvl})` : ""}: a workbook, handout, or the academy's own textbook. Split it into teaching units (one per lesson/chapter/week; if it is one short handout, return one unit; at most 10).
+For each unit return:
+{"name":"short unit name (keep the material's own lesson title if it has one, e.g. \"Lesson 3. My Weekend\")","func":"communicative function(s) in Korean, e.g. 계획 묻고 답하기","grammar":"main grammar point(s) in Korean with the English form, e.g. to부정사의 명사적 용법 / 수여동사","gex":"one short example sentence of that grammar from the material","ex":["4-8 key communicative expressions / sentence patterns students should be able to SAY, using ~ for blanks"],"words":["up to 20 key English words or phrases"],"text":"a SHORT Korean summary (2-4 sentences, max 300 characters) of the topic, situation and characters. Do NOT copy the reading or dialogue text."}
+Return ONLY JSON: {"units":[...]}
+--- MATERIAL ---
+${doc}`;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: env.DOC_MODEL || "claude-sonnet-5-5", max_tokens: 8000, messages: [{ role: "user", content: prompt }] }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) return json({ error: "claude", detail: j?.error?.message || r.status }, 502, cors);
+  const t = (j.content || []).map(c => c.text || "").join("").replace(/```(?:json)?/gi, "");
+  const s = t.indexOf("{"), e = t.lastIndexOf("}");
+  try {
+    const o = JSON.parse(t.slice(s, e + 1));
+    const units = (Array.isArray(o.units) ? o.units : []).slice(0, 10).map(u => ({ name: clean(u.name, 80), func: clean(u.func, 160), grammar: clean(u.grammar, 120), gex: clean(u.gex, 160),
+      ex: (u.ex || []).slice(0, 12).map(x => clean(x, 120)), words: (u.words || []).slice(0, 30).map(x => clean(x, 60)), text: clean(u.text, 600) }));
+    return json({ units }, 200, cors);
+  } catch { return json({ error: "parse" }, 502, cors); }
+}
 async function extract(b, env, cors) {
+  if (typeof b.doc === "string" && b.doc.trim()) return extractDoc(b, env, cors);
   const img = String(b.image || "");
   const m = img.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
   if (!m) return json({ error: "image" }, 400, cors);

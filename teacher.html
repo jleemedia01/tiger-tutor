@@ -14,6 +14,8 @@
 <title>타이거튜터 선생님</title>
 <link href="https://fonts.googleapis.com/css2?family=Jua&family=Nunito:wght@600;800&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
 <style>
+.docup{margin:14px 0;padding:14px;border:2px dashed var(--line);border-radius:16px}.docbtn{display:inline-flex;align-items:center;min-height:48px;padding:0 18px;border-radius:12px;background:var(--coral,#ff6b4a);color:#fff;font-weight:700;font-size:16px;cursor:pointer}
+
 .lrec{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:10px}.lrec li{line-height:1.4}.lbar2{height:6px;border-radius:6px;background:#e4e7f2;margin-top:4px;overflow:hidden}.lbar2 i{display:block;height:100%;background:#ff6b4a}
 
 html{word-break:keep-all;overflow-wrap:break-word;line-break:strict}
@@ -84,6 +86,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
     <input id="title" placeholder="예: 가산 타이거영어 중2반">
     <p class="note">순서대로 단원을 만들고, 이번 주에 하는 단원에 <b>이번 주 진도</b>를 눌러 두세요. 학생 화면에 이 단원이 먼저 열려요.</p>
     <div class="row" style="margin:12px 0"><select id="stdLvl" style="width:auto"><option value="1">중1</option><option value="2" selected>중2</option><option value="3">중3</option></select><select id="stdBook" style="width:auto;flex:1"></select><button type="button" class="blue" id="stdLoad">단원 불러오기</button></div>
+    <div class="docup"><label class="photo docbtn">📄 교재 파일로 단원 만들기<input type="file" id="docIn" accept=".pdf,.docx,.hwpx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>
+      <p class="note" id="docMsg">PDF·워드(docx)·한글(hwpx) 교재 파일을 올리면 엘리가 단원별로 나눠 목표 표현·단어·의사소통 기능·문법을 채워 줘요. 학생이 그 단원에서 📘 강의 듣기를 누르면 그대로 강의가 만들어져요. (예전 한글 .hwp는 한글에서 hwpx나 PDF로 저장해 올려 주세요.)</p></div>
     <p class="note" id="stdMsg">학생들 학교 교과서를 고르면 그 교과서의 단원(단원명·의사소통 기능·문법)을 넣어 드리고, 학생 앱에서도 이 교과서가 먼저 보여요. 불러온 뒤 우리 학원 진도에 맞게 고치거나 지우면 돼요.</p>
     <div id="units"></div>
     <button id="add">＋ 단원 추가</button>
@@ -214,6 +218,41 @@ $("stdLoad").onclick=()=>{const l=$("stdLvl").value,bid=$("stdBook").value,bk=TB
   if(!C.units.some(u=>u.id===C.current))C.current=C.units[0].id;
   mark();render();$("stdMsg").textContent=`${bk?bk.name+" 교과서 ":"기본 교육과정 "}중${l} ${list.length}단원을 넣었어요. 확인하고 아래 저장을 눌러 주세요.`};
 $("add").onclick=()=>{C.units.push({id:uid(),name:`${C.units.length+1}단원`,lvl:0,ex:[],words:[],text:""});mark();render();$("units").lastChild.scrollIntoView({behavior:"smooth"})};
+
+/* ---------- 교재 파일(PDF·docx·hwpx) → 단원 ---------- */
+const loadJS=src=>new Promise((ok,no)=>{if(document.querySelector(`script[src="${src}"]`))return ok();const e=document.createElement("script");e.src=src;e.onload=ok;e.onerror=no;document.head.appendChild(e)});
+const PDFJS="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",JSZIPJS="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
+const xmlText=(xml,tag)=>{const d=new DOMParser().parseFromString(xml,"application/xml");const out=[];
+  const walk=n=>{for(const c of n.childNodes){if(c.nodeType===1){const ln=c.localName;if(ln===tag)out.push(c.textContent);else if(ln==="tab")out.push(" ");else if(ln==="br")out.push("\n");walk(c);if(ln==="p")out.push("\n")}}};walk(d);return out.join("")};
+async function docxText(f){await loadJS(JSZIPJS);const z=await JSZip.loadAsync(f);const x=await z.file("word/document.xml")?.async("string");if(!x)throw new Error("docx");return xmlText(x,"t")}
+async function hwpxText(f){await loadJS(JSZIPJS);const z=await JSZip.loadAsync(f);const names=Object.keys(z.files).filter(n=>/^Contents\/section\d+\.xml$/i.test(n)).sort((a,b)=>parseInt(a.match(/\d+/))-parseInt(b.match(/\d+/)));
+  if(!names.length)throw new Error("hwpx");let t="";for(const n of names)t+=xmlText(await z.file(n).async("string"),"t")+"\n";return t}
+async function pdfDoc(f){await loadJS(PDFJS);pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS.replace("pdf.min.js","pdf.worker.min.js");return pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise}
+async function pdfText(pdf){let t="";for(let i=1;i<=Math.min(pdf.numPages,80);i++){const pg=await pdf.getPage(i);const c=await pg.getTextContent();let last=null;
+  for(const it of c.items){const y=it.transform[5];if(last!==null&&Math.abs(y-last)>4)t+="\n";t+=it.str+(it.hasEOL?"\n":"");last=y}t+="\n\n"}return t}
+async function pdfImages(pdf,n){const out=[];for(let i=1;i<=Math.min(pdf.numPages,n);i++){const pg=await pdf.getPage(i);const v=pg.getViewport({scale:1});const sc=Math.min(2,1600/Math.max(v.width,v.height));const vp=pg.getViewport({scale:sc});
+  const c=document.createElement("canvas");c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;out.push(c.toDataURL("image/jpeg",.85))}return out}
+$("docIn").onchange=async()=>{const f=$("docIn").files[0];$("docIn").value="";if(!f)return;const m=$("docMsg");const name=f.name.toLowerCase();
+  if(name.endsWith(".hwp")){m.textContent="예전 한글 파일(.hwp)은 읽을 수 없어요. 한글에서 '다른 이름으로 저장 → hwpx 또는 PDF'로 저장해서 올려 주세요.";return}
+  if(f.size>30e6){m.textContent="파일이 너무 커요 (30MB까지).";return}
+  try{m.textContent="파일을 읽는 중…";let text="",imgs=[];
+    if(name.endsWith(".docx"))text=await docxText(f);
+    else if(name.endsWith(".hwpx"))text=await hwpxText(f);
+    else if(name.endsWith(".pdf")){const pdf=await pdfDoc(f);text=await pdfText(pdf);if(text.replace(/\s/g,"").length<200){m.textContent="글자가 없는 스캔 PDF라 페이지를 사진처럼 읽는 중… (앞 4쪽)";imgs=await pdfImages(pdf,4)}}
+    else throw new Error("type");
+    let units=[];
+    if(imgs.length){const u={name:f.name.replace(/\.[^.]+$/,""),ex:[],words:[],text:""};
+      for(const [k,im] of imgs.entries()){m.textContent=`스캔 페이지 읽는 중… (${k+1}/${imgs.length})`;const r=await apiFetch("/extract",{method:"POST",headers:H(),body:JSON.stringify({image:im})});if(!r.ok)continue;const d=await r.json();
+        if(d.name&&k===0)u.name=d.name;u.ex=[...new Set([...u.ex,...(d.ex||[])])].slice(0,12);u.words=[...new Set([...u.words,...(d.words||[])])].slice(0,30);if(d.text&&!u.text)u.text=d.text}
+      units=[u]}
+    else{m.textContent="엘리가 교재를 단원별로 정리하는 중이에요… (30초~1분)";
+      const r=await apiFetch("/extract",{method:"POST",headers:H(),body:JSON.stringify({doc:text,lvl:+$("stdLvl").value})});if(!r.ok)throw new Error("server "+r.status);units=(await r.json()).units||[]}
+    units=units.filter(u=>u.ex&&u.ex.length||u.grammar);if(!units.length)throw new Error("empty");
+    if(C.units.length===1&&!C.units[0].ex.length&&!(C.units[0].text||"").trim()&&!C.units[0].grammar)C.units=[];
+    const l=+$("stdLvl").value;units.forEach(x=>C.units.push({id:uid(),name:x.name||"단원",lvl:l,ex:x.ex||[],words:x.words||[],text:x.text||"",grammar:x.grammar||"",gex:x.gex||"",func:x.func||""}));
+    if(!C.units.some(u=>u.id===C.current))C.current=C.units[0].id;
+    mark();render();m.textContent=`'${f.name}'에서 ${units.length}개 단원을 만들었어요. 내용을 확인하고 아래 저장을 눌러 주세요.`;
+  }catch(e){m.textContent=/type/.test(e.message)?"PDF, docx, hwpx 파일만 올릴 수 있어요.":"파일을 읽지 못했어요. 다른 형식(PDF)으로 저장해서 다시 올려 보세요."}};
 
 function shrink(file){return new Promise((ok,no)=>{const img=new Image();img.onload=()=>{const m=1600,s=Math.min(1,m/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);ok(c.toDataURL("image/jpeg",.85))};img.onerror=no;img.src=URL.createObjectURL(file)})}
 
