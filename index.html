@@ -147,6 +147,21 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .mini-t{position:fixed;left:max(2vw,6px);bottom:calc(78px + env(safe-area-inset-bottom));width:96px;height:auto;z-index:5;pointer-events:auto;cursor:pointer;filter:drop-shadow(0 6px 6px rgba(0,0,0,.25));transform-origin:50% 100%;transition:opacity .2s}
 .mini-t.hide{opacity:0;pointer-events:none}
 .lesson h3{font:400 22px/1.25 Jua,sans-serif;margin:10px 0 6px}
+#pnote{position:fixed;inset:0;z-index:999;overflow:auto;background:#fff;color:#111;-webkit-overflow-scrolling:touch}
+#pnote .pbar{position:sticky;top:0;display:flex;gap:8px;padding:10px 12px;background:#f2f4fb;border-bottom:1px solid #dde}
+#pnote .pbar button{flex:1;min-height:48px;border-radius:12px;border:0;font:700 16px "Noto Sans KR",sans-serif;background:#2f5bff;color:#fff}
+#pnote .pbar button.g{flex:0 0 auto;padding:0 16px;background:#e4e7f2;color:#222}
+#pnote .doc{max-width:760px;margin:0 auto;padding:22px 20px 40px;font:15px/1.65 "Noto Sans KR",sans-serif}
+#pnote h1{font:700 22px/1.3 "Noto Sans KR",sans-serif;margin:0 0 4px}#pnote .meta{color:#555;font-size:13px;margin-bottom:14px}
+#pnote h2{font:700 17px "Noto Sans KR",sans-serif;margin:20px 0 6px;padding:4px 10px;border-left:5px solid #2f5bff;background:#f2f4fb}
+#pnote h3{font:700 15px "Noto Sans KR",sans-serif;margin:12px 0 2px}
+#pnote .en{font-family:Nunito,"Noto Sans KR",sans-serif;font-weight:700}#pnote .kr{color:#444}
+#pnote table{border-collapse:collapse;margin:6px 0;width:100%}#pnote td,#pnote th{border:1px solid #bbb;padding:4px 6px;font-size:14px;text-align:left}#pnote th{background:#eef}
+#pnote .box{border:1px solid #ccc;border-radius:8px;padding:8px 10px;margin:6px 0}#pnote .w{background:#fff6e6}#pnote .t{background:#eef6ff}
+#pnote ul{margin:4px 0;padding-left:20px}#pnote .wg{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}
+#pnote .blank{border-bottom:1px solid #999;height:26px}
+@media print{body>*:not(#pnote){display:none!important}#pnote{position:static;overflow:visible}#pnote .pbar{display:none}#pnote .doc{padding:0;max-width:none}
+  #pnote h2,#pnote .box,#pnote table{break-inside:avoid}@page{margin:14mm}}
 .lesson h4{font:700 15px "Noto Sans KR",sans-serif;margin:14px 0 4px;color:var(--blue)}
 .lesson p{margin:4px 0}.lesson ul{margin:4px 0;padding-left:20px}.lesson li{margin:3px 0}
 .lesson .big{font:800 26px/1.25 Nunito,sans-serif;margin:8px 0}
@@ -435,6 +450,34 @@ const PARTNER_VOICE="pNInz6obpgDQGcFmaJgB";
 async function judge(said,answer,accept,ko){
   const best=Math.max(sim(said,answer),...(accept||[]).map(a=>sim(said,a)));if(best>=.75)return{ok:true,tip:""};
   try{const r=await apiFetch("/check",{method:"POST",headers:headers(),body:JSON.stringify({said,answer,ko})});const d=r.ok?await r.json():{};return{ok:!!d.ok,tip:d.tip||""}}catch(e){return{ok:false,tip:""}}}
+function printNote(L,score,tries){
+  document.getElementById("pnote")?.remove();
+  const esc=v=>String(v??"").replace(/\[[^\]]*\]\s*/g,"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const pair=a=>`<div><span class="en">${esc(a.en)}</span> <span class="kr">${esc(a.ko)}</span></div>`;
+  const S=t=>L.steps.filter(x=>x.type===t);let h="";
+  const name=(cur&&cur.name)||"",book=(cur&&cur.book)?cur.book+" · ":"";
+  h+=`<h1>${esc(L.title)}</h1><div class="meta">${[(cur&&cur.book)||"","중"+$("lvl").value,name,new Date().toLocaleDateString("ko-KR"),tries?`말하기 연습 ${tries}번 중 ${score}번 성공`:""].filter(Boolean).map(esc).join(" · ")}</div>`;
+  const intro=S("intro")[0];if(intro&&(intro.goals_ko||[]).length)h+=`<h2>🎯 오늘 배운 것</h2><ul>${intro.goals_ko.map(g=>`<li>${esc(g)}</li>`).join("")}</ul>`;
+  const ex=S("expression");if(ex.length){h+=`<h2>💬 핵심 표현</h2>`;ex.forEach((e,k)=>{h+=`<div class="box"><div class="en" style="font-size:17px">${k+1}. ${esc(e.en)}</div><div>${esc(e.meaning_ko)}</div>`;
+    if(e.when_ko)h+=`<div class="kr">• 언제: ${esc(e.when_ko)}</div>`;if((e.responses||[]).length)h+=`<div class="kr">• 대답:</div>${e.responses.map(pair).join("")}`;
+    if((e.alternatives||[]).length)h+=`<div class="kr">• 비슷한 표현:</div>${e.alternatives.map(pair).join("")}`;
+    if(e.mistake&&e.mistake.wrong)h+=`<div class="kr">• 주의: <s>${esc(e.mistake.wrong)}</s> → <b>${esc(e.mistake.right)}</b> ${esc(e.mistake.why_ko)}</div>`;
+    if((e.examples||[]).length)h+=e.examples.slice(0,2).map(pair).join("");h+=`</div>`})}
+  const gr=S("grammar");gr.forEach(g=>{h+=`<h2>📐 문법: ${esc(g.title_ko)}</h2>`;if(g.form_ko)h+=`<h3>형태</h3><div>${esc(g.form_ko)}</div>`;if(g.meaning_ko)h+=`<h3>의미와 쓰임</h3><div>${esc(g.meaning_ko)}</div>`;
+    if(Array.isArray(g.table)&&g.table.length)h+=`<table>${g.table.map((r,ri)=>`<tr>${(r||[]).map(c=>`<${ri?"td":"th"}>${esc(c)}</${ri?"td":"th"}>`).join("")}</tr>`).join("")}</table>`;
+    if((g.examples||[]).length)h+=`<h3>예문</h3>${g.examples.map(pair).join("")}`;
+    if((g.mistakes||[]).length)h+=`<div class="box w"><b>⚠️ 틀리기 쉬운 것</b>${g.mistakes.map(m=>`<div>✗ <s>${esc(m.wrong)}</s> → ✓ <b>${esc(m.right)}</b> ${esc(m.why_ko)}</div>`).join("")}</div>`;
+    if(g.exam_tip_ko)h+=`<div class="box t"><b>📝 내신 포인트</b><div>${esc(g.exam_tip_ko)}</div></div>`});
+  const wd=S("words").flatMap(w=>w.items||[]);if(wd.length)h+=`<h2>📒 단어</h2><div class="wg">${wd.map(w=>`<div><span class="en">${esc(w.en)}</span> ${esc(w.ko)}</div>`).join("")}</div>`;
+  const dl=S("dialogue")[0];if(dl&&(dl.lines||[]).length)h+=`<h2>🗣️ 모델 대화</h2>${dl.lines.map(l=>`<div><b>${esc(l.who)}:</b> <span class="en">${esc(l.en)}</span> <span class="kr">${esc(l.ko)}</span></div>`).join("")}`;
+  const ck=S("check");if(ck.length)h+=`<h2>✅ 확인 문제 (정답)</h2>${ck.map((c,k)=>`<div class="box">${k+1}. ${esc(c.q_ko)}${c.q_en?` <span class="en">${esc(c.q_en)}</span>`:""}<div>정답: <b class="en">${esc((c.options||[])[+c.answer]||"")}</b> <span class="kr">${esc(c.why_ko)}</span></div></div>`).join("")}`;
+  const qz=S("quiz");if(qz.length)h+=`<h2>🎤 영작 연습 (빈칸에 써 보세요)</h2>${qz.map((q,k)=>`<div>${k+1}. ${esc(q.ko)}</div><div class="blank"></div>`).join("")}<p class="kr" style="font-size:13px">정답: ${qz.map((q,k)=>`${k+1}) ${esc(q.answer)}`).join("  ")}</p>`;
+  const sm=S("summary")[0];if(sm){if((sm.points_ko||[]).length)h+=`<h2>📌 수업 정리</h2><ul>${sm.points_ko.map(p=>`<li>${esc(p)}</li>`).join("")}</ul>`;
+    if((sm.key_en||[]).length)h+=`<h3>핵심 문장</h3>${sm.key_en.map(k=>`<div class="en">• ${esc(k)}</div>`).join("")}`;if(sm.mission_ko)h+=`<div class="box t"><b>🎯 오늘의 미션</b><div>${esc(sm.mission_ko)}</div></div>`}
+  h+=`<p class="meta" style="margin-top:24px">타이거튜터 · 엘리 선생님과 함께한 수업 노트</p>`;
+  const o=document.createElement("div");o.id="pnote";o.innerHTML=`<div class="pbar"><button type="button" id="pPrint">🖨️ 인쇄 / PDF로 저장</button><button type="button" class="g" id="pClose">닫기</button></div><div class="doc">${h}</div>`;
+  document.body.appendChild(o);document.getElementById("pClose").onclick=()=>o.remove();document.getElementById("pPrint").onclick=()=>window.print();
+}
 function runLesson(L){
   chat.querySelector(".empty")?.remove();
   const box=document.createElement("div");box.className="lesson";chat.appendChild(box);
@@ -458,6 +501,7 @@ function runLesson(L){
   function render(){
     const st=L.steps[i];box.textContent="";
     const top=E("div","lt");top.append(E("span","",`📘 ${L.title}`),E("span","",`${TAG[st.type]||""} · ${i+1}/${N}`));box.append(top);
+    if(st.type==="summary"){const pb2=B("🖨️ 오늘 배운 내용 정리 노트 (인쇄·PDF)","go",()=>printNote(L,score,tries));pb2.style.cssText="width:100%;margin:8px 0";box.append(pb2)}
     const pb=E("div","bar2");const fill=E("i");fill.style.width=((i+1)/N*100)+"%";pb.append(fill);box.append(pb);
     const body=E("div");box.append(body);
     ({
