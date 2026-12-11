@@ -113,10 +113,25 @@ async function typecast(text, env) {
 async function tts(b, env, cors) {
   const text = String(b.text || "").slice(0, 700);
   if (!text.trim()) return json({ error: "empty" }, 400, cors);
-  if (env.TYPECAST_API_KEY && !b.voice && isKorean(text)) {
+  const ko = !b.voice && isKorean(text);
+  if (ko && env.TYPECAST_API_KEY && env.KO_ENGINE === "typecast") {
     try { const buf = await typecast(text.replace(/\[[^\]]*\]\s*/g, "").trim(), env);
       return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": "typecast", "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") } }); }
     catch (e) { console.log(String(e)); cors = { ...cors, "x-tts-err": String(e.message || e).slice(0, 150), "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") }; }
+  }
+  // 한국어 설명: 일레븐랩스 한국인 성우 (Soo - Warm Korean Teacher), 서버에 저장해 재사용
+  if (ko) {
+    const kv = env.KO_VOICE_ID || "UmVsCJauYwXB4cGF0OlH", t = text.replace(/\[[^\]]*\]\s*/g, "").trim();
+    const ck = "tts:ko:" + await sha(JSON.stringify([kv, t]));
+    let buf = env.DATA ? await env.DATA.get(ck, "arrayBuffer") : null;
+    if (!buf) {
+      const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${kv}?output_format=mp3_44100_128`, { method: "POST",
+        headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "content-type": "application/json", accept: "audio/mpeg" },
+        body: JSON.stringify({ text: t, model_id: env.KO_MODEL || "eleven_v4", language_code: "ko", voice_settings: { stability: 0.5, similarity_boost: 0.8 } }) });
+      if (r.ok) { buf = await r.arrayBuffer(); if (env.DATA) await env.DATA.put(ck, buf, { expirationTtl: 60 * 60 * 24 * 120 }); }
+      else cors = { ...cors, "x-tts-err": ("ko " + r.status + " " + (await r.text())).slice(0, 150), "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") };
+    }
+    if (buf) return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": "eleven-ko", "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") } });
   }
   const voice = /^[A-Za-z0-9]{10,40}$/.test(b.voice || "") ? b.voice : (env.VOICE_ID || "21m00Tcm4TlvDq8ikWAM");
   const call = model => fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_128`, {
