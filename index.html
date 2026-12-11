@@ -66,7 +66,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .topics button[aria-pressed=true]{background:var(--coral);border-color:var(--coral);color:#fff}
 .note{font-size:13px;color:var(--mute);margin:8px 0 0}
 </style>
-<div class="wrap">
+<div class="wrap side s1">
   <h2 style="font-size:22px;margin-bottom:10px">오늘의 주제</h2>
   <div class="topics" id="topics"></div>
   
@@ -87,7 +87,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .mini{border:0;border-radius:12px;background:var(--blue);color:#fff;min-height:44px;padding:0 16px;font-weight:700;align-self:flex-start}
 .voice{margin-top:12px}
 </style>
-<div class="wrap">
+<div class="wrap side s2">
   <h2 style="font-size:22px;margin-bottom:10px">진도 맞추기</h2>
   <div class="cur">
     <div class="row" style="margin-bottom:8px"><label for="book">교과서</label><select id="book"></select></div>
@@ -133,7 +133,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .empty{color:var(--mute);text-align:center;padding:24px 0}
 .dots::after{content:"···";animation:b 1s infinite}@keyframes b{50%{opacity:.3}}
 </style>
-<div class="wrap"><div class="chat" id="chat"><div class="empty">아래 입력창에 바로 말을 걸거나, 위에서 주제를 골라 보세요.</div></div></div>
+<div class="wrap mainc"><div class="chat" id="chat"><div class="empty">아래 입력창에 바로 말을 걸거나, 위에서 주제를 골라 보세요.</div></div></div>
 
 <style>
 .report{max-width:760px;margin:0 auto 230px;padding:0 max(5vw,16px)}
@@ -144,7 +144,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .nums strong{display:block;font-size:clamp(24px,6vw,32px);font-family:Nunito,sans-serif;color:var(--blue)}
 .report ul{padding-left:18px;margin:6px 0}.report li{margin:6px 0}
 </style>
-<section class="report">
+<section class="report side s3">
   <details id="rep"><summary>오늘의 리포트 (학부모·선생님용 미리보기)</summary>
     <div class="nums"><div><strong id="nS">0</strong>말한 문장</div><div><strong id="nW">0</strong>영어 단어</div><div><strong id="nF">0</strong>고친 표현</div></div>
     <p id="curRep" class="note"></p>
@@ -213,6 +213,26 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .bar input{flex:1;font-size:16px;border:2px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--card);color:var(--ink);min-height:48px}
 .bar button{border:0;border-radius:14px;min-width:48px;min-height:48px;padding:0 14px;color:#fff;background:var(--coral);font-weight:700}
 #mic{background:var(--blue);display:none}#mic.on{background:#e0245e}
+
+/* ── PC 넓은 화면: 왼쪽 설정, 오른쪽 대화·강의 ── */
+@media (min-width:1024px){
+  body{display:grid;grid-template-columns:minmax(340px,400px) minmax(0,1fr);column-gap:28px;align-items:start;padding:0 max(2vw,20px)}
+  .stage{grid-column:1/-1;margin:0 calc(-1*max(2vw,20px));padding-left:max(4vw,32px);padding-right:max(4vw,32px)}
+  .top,.char{max-width:1360px}
+  .char{grid-template-columns:200px minmax(0,1fr)}
+  .say{max-width:760px}
+  .side{grid-column:1;padding-left:0;padding-right:0;max-width:none;margin:0}
+  .s1{grid-row:2}.s2{grid-row:3}.s3{grid-row:4;margin-bottom:120px}
+  .mainc{grid-column:2;grid-row:2/span 4;max-width:none;margin:0;padding:16px 0 140px;min-width:0}
+  .topics{flex-wrap:wrap;overflow:visible}
+  .chat{min-height:60vh}
+  .lesson .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .bar{left:calc(max((100vw - 1560px)/2,0px) + max(2vw,20px) + 428px);right:max(2vw,20px);padding-left:0;padding-right:0;border-top:0;background:transparent}
+  .bar form{max-width:none;margin:0;background:var(--bg);padding:10px 0}
+  .msg{max-width:75%}
+  .mini-t{left:auto;right:24px}
+}
+@media (min-width:1500px){body{max-width:1560px;margin:0 auto}}
 </style>
 <img id="miniT" class="mini-t hide" src="img/tiger-idle.webp" alt="엘리">
 <div class="bar"><form id="f"><button type="button" id="mic" aria-label="말하기">🎤</button><input id="inp" class="en" placeholder="영어로 말하거나 써 보세요" autocomplete="off" enterkeyhint="send"><button id="send">보내기</button></form></div>

@@ -36,6 +36,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .unit h2{font-size:20px;flex:1}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 @media(max-width:600px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(min-width:1024px){.wrap{max-width:1240px}.bar .row{max-width:1240px}
+  #units{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}#units>*{margin:0!important}
+  #sList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}#sList>*{margin:0!important}}
+@media(min-width:1500px){#units{grid-template-columns:repeat(3,minmax(0,1fr))}#sList{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .badge{background:var(--coral);color:#fff;border-radius:999px;padding:2px 10px;font-size:13px}
 .bar{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px max(4vw,12px) calc(10px + env(safe-area-inset-bottom))}
 .bar .row{max-width:820px;margin:0 auto}
