@@ -6,6 +6,7 @@
 // - GET/POST /students : 학생 코드 발급·기록 (선생님)   GET /me : 코드 주인 확인
 // - POST /lesson · /check : 단원 강의 만들기(저장해 두고 재사용) · 퀴즈 채점
 // - POST /stt        : 학생 녹음 → ElevenLabs Scribe 받아쓰기
+// - GET/POST /admin : 운영자 학원 관리 (ADMIN_CODE)   POST /progress : 학생 강의 진도 기록
 // - POST /extract    : 교재 사진 → 단원 표현·단어·본문 자동 추출 (선생님 코드)
 // API 키는 Cloudflare Secret에만 있고 화면 코드에는 없습니다.
 
