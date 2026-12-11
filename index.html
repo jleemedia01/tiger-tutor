@@ -336,7 +336,8 @@ function units(keep){const u=$("unit"),l=$("lvl").value;u.textContent="";
   if(bk){const g3=grp(`${bk.name} 중${l} 교과서`);bk.units.forEach((x,i)=>add("b:"+i,x.name,g3))}
   const g2=grp(`중${l} 기본 교육과정`);(STD[l]||[]).forEach((x,i)=>add("e:"+i,x.name,g2));
   if(!mine.length)add("custom","직접 입력 (선생님용)");
-  const pick=keep&&[...u.options].some(o=>o.value===keep)?keep:(mine.some(x=>x.id===TCUR)?"t:"+TCUR:"");
+  const has=v=>v&&[...u.options].some(o=>o.value===v);const bid=$("book").value;
+  const pick=has(keep)?keep:bk?(has(store.get("ellieUnit:"+bid))?store.get("ellieUnit:"+bid):"b:0"):(mine.some(x=>x.id===TCUR)?"t:"+TCUR:"");
   u.value=pick;$("custom").classList.remove("on");setUnit(pick)}
 function setUnit(v){usedSet=new Set();$("custom").classList.toggle("on",v==="custom");
   if(v==="custom"){try{const s=JSON.parse(store.get("ellieCur")||"null");if(s){$("cName").value=s.name;$("cEx").value=s.ex.join("\n")}}catch(_){}cur=null}
@@ -348,8 +349,9 @@ function setUnit(v){usedSet=new Set();$("custom").classList.toggle("on",v==="cus
   $("curNote").textContent=TU.length?"선생님이 넣은 우리 학원 진도예요. 엘리가 대화 속에서 이 표현을 쓰도록 이끌어요. 쓴 표현은 색이 채워집니다.":"중학교 영어 교육과정 기준 단원이에요. 단원을 고르면 엘리가 대화 속에서 그 표현과 문법을 쓰도록 이끌고, 📘 강의도 들을 수 있어요.";
   chips()}
 $("lvl").addEventListener("change",()=>{books();units()});
-$("book").addEventListener("change",()=>{store.set("ellieBook"+$("lvl").value,$("book").value);units()});
-$("unit").addEventListener("change",e=>setUnit(e.target.value));
+$("book").addEventListener("change",()=>{store.set("ellieBook"+$("lvl").value,$("book").value);if(chat.querySelector(".lesson")){chat.querySelectorAll(".lesson").forEach(x=>x.remove());stopVoice()}units()});
+$("unit").addEventListener("change",e=>{const v=e.target.value;if(v.startsWith("b:"))store.set("ellieUnit:"+$("book").value,v);
+  if(chat.querySelector(".lesson")){chat.querySelectorAll(".lesson").forEach(x=>x.remove());stopVoice()}setUnit(v)});
 async function loadCur(){if(!API||!$("code").value.trim())return;
   try{const r=await apiFetch("/curriculum",{headers:{"X-Access-Code":$("code").value.trim()}});if(!r.ok)return;const d=await r.json();
     TU=Array.isArray(d.units)?d.units.filter(x=>x&&(x.ex&&x.ex.length||x.text||x.grammar||x.func)):[];TCUR=d.current||"";if(d.book&&BOOKS[d.book]&&!store.get("ellieBook"+$("lvl").value)){TBOOK=d.book;books()}
