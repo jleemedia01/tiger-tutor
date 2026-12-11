@@ -260,11 +260,13 @@ $("topics").addEventListener("click",e=>{
 function chips(){lessonVisible&&lessonVisible();const c=$("chips");c.textContent="";if(cur&&cur.grammar){const g=document.createElement("span");g.className="chip";g.style.borderStyle="solid";g.textContent="📐 "+cur.grammar;c.appendChild(g)}if(cur)cur.ex.forEach((x,i)=>{const s=document.createElement("span");s.className="chip en"+(usedSet.has(i)?" done":"");s.textContent=(usedSet.has(i)?"✓ ":"")+x;c.appendChild(s)});report()}
 let TU=[],TCUR="";
 function units(keep){const u=$("unit"),l=$("lvl").value;u.textContent="";
-  const add=(v,t)=>{const o=document.createElement("option");o.value=v;o.textContent=t;u.appendChild(o)};
+  const add=(v,t,g)=>{const o=document.createElement("option");o.value=v;o.textContent=t;(g||u).appendChild(o)};
+  const grp=t=>{const g=document.createElement("optgroup");g.label=t;u.appendChild(g);return g};
   add("","진도 없이 자유롭게");
   const mine=TU.filter(x=>!x.lvl||String(x.lvl)===l);
-  if(mine.length)mine.forEach(x=>add("t:"+x.id,x.name+(x.id===TCUR?" (이번 주)":"")));
-  else{(STD[l]||[]).forEach((x,i)=>add("e:"+i,x.name));add("custom","직접 입력 (선생님용)")}
+  if(mine.length){const g=grp("우리 학원 진도");mine.forEach(x=>add("t:"+x.id,x.name+(x.id===TCUR?" (이번 주)":""),g))}
+  const g2=grp(`중${l} 교육과정 기준`);(STD[l]||[]).forEach((x,i)=>add("e:"+i,x.name,g2));
+  if(!mine.length)add("custom","직접 입력 (선생님용)");
   const pick=keep&&[...u.options].some(o=>o.value===keep)?keep:(mine.some(x=>x.id===TCUR)?"t:"+TCUR:"");
   u.value=pick;$("custom").classList.remove("on");setUnit(pick)}
 function setUnit(v){usedSet=new Set();$("custom").classList.toggle("on",v==="custom");
