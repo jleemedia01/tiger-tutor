@@ -633,7 +633,9 @@ if(canRec){mic.style.display="block";
 /* ---------- 강의 ---------- */
 const lessonBtn=$("lessonBtn");
 function lessonVisible(){$("lessonBtn").style.display=cur&&((cur.ex&&cur.ex.length)||cur.text||cur.grammar)?"inline-flex":"none"}
-const norm=t=>String(t||"").toLowerCase().replace(/[’']/g,"'").replace(/[^a-z0-9' ]+/g," ").replace(/\s+/g," ").trim();
+const CONTR={"i'm":"i am","you're":"you are","we're":"we are","they're":"they are","he's":"he is","she's":"she is","it's":"it is","that's":"that is","what's":"what is","let's":"let us","don't":"do not","doesn't":"does not","didn't":"did not","can't":"can not","cannot":"can not","won't":"will not","isn't":"is not","aren't":"are not","wasn't":"was not","i'll":"i will","you'll":"you will","i've":"i have","i'd":"i would","there's":"there is"};
+const norm=t=>String(t||"").toLowerCase().replace(/[’']/g,"'").replace(/[^a-z0-9' ]+/g," ").replace(/\s+/g," ").trim().split(" ").map(w=>CONTR[w]||w).join(" ");
+const STOP=new Set("a an the to of in on at for and or but is am are was were be do does did i you he she it we they my your his her its our their me him us them this that so very really just oh well um uh".split(" "));
 function sim(a,b){a=norm(a).split(" ");b=norm(b).split(" ");if(!a[0]||!b[0])return 0;const m=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=1;j<=b.length;j++)m[0][j]=j;
   for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return 1-m[a.length][b.length]/Math.max(a.length,b.length)}
 function missing(target,said){const s=new Set(norm(said).split(" "));return norm(target).split(" ").filter(w=>w&&!s.has(w))}
@@ -660,8 +662,14 @@ function showPartner(name,ani){pAni=ani||pickPartner(name);const c=ANI.find(x=>x
 function hidePartner(){pwrap.hidden=true;miniP.hidden=true;pwrap.classList.remove("talk");document.querySelector(".char").classList.remove("duo");talker="ellie"}
 function pickPartner(name){const n=String(name||"").trim();const own=ANI.find(x=>x[0]!=="tiger"&&x[0]!==me&&(x[3].toLowerCase()===n.toLowerCase()||x[2]===n));if(own)return own[0];
   const sex=GIRLS.test(n)?"f":"m";const pool=ANI.filter(x=>x[0]!=="tiger"&&x[0]!==me&&x[4]===sex).map(x=>x[0]);let h=0;for(const c of String(name||"x"))h=(h*31+c.charCodeAt(0))>>>0;return pool[h%pool.length]}
-async function judge(said,answer,accept,ko){
-  const best=Math.max(sim(said,answer),...(accept||[]).map(a=>sim(said,a)));if(best>=.75)return{ok:true,tip:""};
+/* 채점: 핵심 단어(내용어)를 하나라도 빠뜨리거나 바꾸면 통과시키지 않음 */
+function keyMiss(target,said){const s=new Set(norm(said).split(" "));return norm(target).split(" ").filter(w=>w&&!STOP.has(w)&&!s.has(w))}
+async function judge(said,answer,accept,ko,strict){
+  const cands=[answer,...(accept||[])].filter(Boolean);
+  const scored=cands.map(a=>({a,s:sim(said,a),m:keyMiss(a,said)})).sort((x,y)=>(x.m.length-y.m.length)||(y.s-x.s));const top=scored[0]||{s:0,m:[]};
+  if(top.m.length===0&&top.s>=(strict?.8:.85))return{ok:true,tip:""};
+  if(strict){const extra=norm(said).split(" ").filter(w=>w&&!STOP.has(w)&&!new Set(norm(answer).split(" ")).has(w));
+    const allMiss=missing(answer,said);return{ok:false,tip:(top.m.length?`'${top.m.join(", ")}'이(가) 빠졌어요.`:allMiss.length?`'${allMiss.join(", ")}'까지 빠짐없이 말해 보세요.`:"")+(extra.length?` 대신 '${extra.join(", ")}'(이)라고 들렸어요.`:"")+" 문장을 그대로 따라 말해 보세요."}}
   try{const r=await apiFetch("/check",{method:"POST",headers:headers(),body:JSON.stringify({said,answer,ko})});const d=r.ok?await r.json():{};return{ok:!!d.ok,tip:d.tip||""}}catch(e){return{ok:false,tip:""}}}
 function printNote(L,score,tries){
   document.getElementById("pnote")?.remove();
@@ -721,11 +729,11 @@ function runLesson(L){reportNow&&reportNow();
   const report=()=>{if(!dirty||!API)return;dirty=false;try{apiFetch("/progress",{method:"POST",headers:headers(),keepalive:true,body:JSON.stringify({sid,title:L.title,unit:cur&&cur.name,book:cur&&cur.book,step:maxStep,of:N,tries,ok:score})}).catch(()=>{})}catch(e){}};
   reportNow=report;
   const mark=(ok)=>{tries++;dirty=true;if(++marks%5===0)report();if(ok){score++;mood="cheer";moodUntil=performance.now()+1500}else{mood="sad";moodUntil=performance.now()+1200}};
-  function speakTask(target,ko,accept,resultEl,label){
+  function speakTask(target,ko,accept,resultEl,label,strict){
     const wrap=E("div","lbtn");
     const rb=B(label||"🎤 말하기","rec",async()=>{if(R){stopRec();return}
       try{const said=await recordSpeech(rb,"듣고 있어요… 말하고 버튼을 한 번 더 눌러도 돼요");resultEl.textContent="들린 말: "+said+" ";resultEl.append(E("span","","채점 중…"));
-        const j=await judge(said,target,accept,ko);resultEl.lastChild.remove();
+        const j=await judge(said,target,accept,ko,strict);resultEl.lastChild.remove();
         resultEl.append(E("span",j.ok?"ok":"no",j.ok?"✓ 잘했어요!":"✗ 다시 해 봐요"));if(j.tip)resultEl.append(E("br"),E("span","",j.tip));
         if(!j.ok)resultEl.append(E("br"),E("span","en","모범 답: "+target));mark(j.ok);
         const mine=lastRec;if(mine){const mb=E("div","lbtn");mb.append(B("▶ 내 목소리 듣기","",()=>playMine(mine).catch(()=>stat("녹음을 재생하지 못했어요"))),B("🔁 모범 답과 비교","",async()=>{try{await playMine(mine);const d=myPlay&&myPlay.buffer?myPlay.buffer.duration:2;setTimeout(()=>speak(target),d*1000+400)}catch(e){}}));resultEl.append(mb)}
@@ -763,7 +771,7 @@ function runLesson(L){reportNow&&reportNow();
         if((st.responses||[]).length){body.append(E("h4","","이렇게 대답해요"));st.responses.forEach(a=>body.append(line(a.en,a.ko)))}
         if(st.mistake&&st.mistake.wrong){const w=E("div","warn");w.append(E("b","","⚠️ 자주 하는 실수"),E("br"),E("s","en",st.mistake.wrong)," → ",E("b","en",st.mistake.right||""),E("br"),st.mistake.why_ko||"");body.append(w)}
         if((st.examples||[]).length){body.append(E("h4","","예문"));st.examples.forEach(a=>body.append(line(a.en,a.ko)));
-          const ex=st.examples[0];const res=E("p","lres");body.append(E("h4","","따라 말해 보세요"),E("p","en",ex.en),speakTask(ex.en,ex.ko,[],res,"🎤 따라 말하기"),res)}},
+          const ex=st.examples[0];const res=E("p","lres");body.append(E("h4","","따라 말해 보세요"),E("p","en",ex.en),speakTask(ex.en,ex.ko,[],res,"🎤 따라 말하기",true),res)}},
       words(){const g=E("div","grid");(st.items||[]).forEach(w=>{const d=E("div","wd");d.append(B("🔊 "+w.en,"",()=>speak(w.ex||w.en)));d.firstChild.style.cssText="border:0;background:none;padding:0;min-height:0;font:800 17px Nunito,sans-serif;color:var(--ink)";d.append(E("div","",w.ko||""));if(w.ex)d.append(E("div","k en",w.ex));g.append(d)});body.append(E("h4","","단어를 눌러 들어 보세요"),g)},
       grammar(){body.append(E("h3","",st.title_ko||"문법"));if(st.form_ko)body.append(E("h4","","형태"),E("p","pre",st.form_ko));if(st.meaning_ko)body.append(E("h4","","의미와 쓰임"),E("p","pre",st.meaning_ko));
         if(Array.isArray(st.table)&&st.table.length){const t=E("table");st.table.forEach((r,ri)=>{const tr=E("tr");(r||[]).forEach(c=>tr.append(E(ri?"td":"th","",String(c))));t.append(tr)});const sc=E("div","scroll");sc.append(t);body.append(sc)}
