@@ -202,13 +202,13 @@ Return the whole lesson as ONE JSON object: {"title":"Korean lesson title","step
     if (typeof st === "string") { try { st = JSON.parse(st); } catch { st = null; } }
     return (Array.isArray(st) ? st : []).filter(x => x && LESSON_TYPES.includes(x.type)).slice(0, 40).map(x => deepClean(x)); };
   const M = env.LESSON_MODEL || "claude-fable-5-2", M2 = "claude-sonnet-5-5";
-  let o = null, steps = [], why = "";
+  let o = null, steps = [], why = "", used = "";
   for (const [model, noTool] of [[M, false], [M2, false], [M2, true], [null, true]]) {
-    try { o = await claudeJSON(env, prompt, 16000, model, noTool); steps = getSteps(o); if (steps.length >= 5) break; why = "few steps: " + steps.length + " keys: " + Object.keys(o || {}).join(","); }
-    catch (e) { why = String(e.message || e); }
+    try { o = await claudeJSON(env, prompt, 16000, model, noTool); steps = getSteps(o); used = model || "haiku"; if (steps.length >= 5) break; why = "few steps: " + steps.length + " keys: " + Object.keys(o || {}).join(","); }
+    catch (e) { why += " | " + (model || "haiku") + ": " + String(e.message || e).slice(0, 120); }
   }
   if (steps.length < 5) return json({ error: "lesson_empty", detail: why.slice(0, 200) }, 502, cors);
-  const out = { v: 3, title: clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name, steps };
+  const out = { v: 3, title: clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name, steps, m: used };
   if (env.DATA) await env.DATA.put(key, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 120 });
   return json(out, 200, cors);
 }
