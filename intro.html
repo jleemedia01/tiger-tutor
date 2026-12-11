@@ -9,7 +9,9 @@
 <meta property="og:image" content="intro/01.jpg">
 <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png?v=2">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@700&display=swap" rel="stylesheet">
 <style>
+.brand{font-family:'IBM Plex Sans KR','Noto Sans KR',sans-serif!important;font-weight:700!important;letter-spacing:-.02em}
 html{word-break:keep-all}
 body{margin:0;background:#0f1430;color:#fff7ea;font:16px/1.5 "Noto Sans KR",system-ui,sans-serif}
 .bar{position:sticky;top:0;z-index:2;display:flex;gap:8px;align-items:center;padding:10px max(3vw,12px);background:rgba(15,20,48,.92);backdrop-filter:blur(8px)}
@@ -22,13 +24,13 @@ main img{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:14
 </style>
 </head>
 <body>
-<div class="bar"><b>타이거튜터 학원 소개서</b><a class="g" href="./">앱으로</a><a href="intro/tigertutor-intro.pdf" download>PDF</a></div>
+<div class="bar"><b><span class="brand">타이거튜터</span> 학원 소개서</b><a class="g" href="./">앱으로</a><a href="intro/tigertutor-intro.pdf" download>PDF</a></div>
 <main id="m"></main>
 <p class="ft">타이거튜터 · 중학교 영어학원을 위한 AI 말하기 튜터</p>
 <script>
 const alts=["타이거튜터 표지","원장님의 고민","학생마다 엘리 선생님","수업 한 번의 흐름","학생 화면","교과서 32종 253단원","우리 학원 교재도 OK","학생이 좋아하는 이유","원장님·선생님이 얻는 것","저작권과 학생 눈높이","도입 안내"];
 const m=document.getElementById("m");
-alts.forEach((a,i)=>{const im=document.createElement("img");im.src=`intro/${String(i+1).padStart(2,"0")}.jpg?v=3`;im.alt=a;im.loading=i<2?"eager":"lazy";im.width=1920;im.height=1080;m.appendChild(im)});
+alts.forEach((a,i)=>{const im=document.createElement("img");im.src=`intro/${String(i+1).padStart(2,"0")}.jpg?v=4`;im.alt=a;im.loading=i<2?"eager":"lazy";im.width=1920;im.height=1080;m.appendChild(im)});
 </script>
 </body>
 </html>
