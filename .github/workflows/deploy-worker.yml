@@ -6,6 +6,11 @@ on:
     paths: ["worker/**", ".github/workflows/deploy-worker.yml"]
   workflow_dispatch:
 
+# 배포가 겹치면 서버 설정(KV 연결)이 빠진 버전이 올라갈 수 있어서, 한 번에 하나씩 차례로
+concurrency:
+  group: deploy-worker
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -43,7 +48,7 @@ jobs:
           if [ -z "$id" ]; then npx -y wrangler@3 kv namespace create TIGER_DATA; id=$(find_id); fi
           if [ -z "$id" ]; then echo "::error::KV 저장소를 만들지 못했어요 (Cloudflare 토큰에 Workers KV 권한 필요)"; exit 1; fi
           printf '\n[[kv_namespaces]]\nbinding = "DATA"\nid = "%s"\n' "$id" >> wrangler.toml
-          echo "KV 준비 완료"
+          echo "KV 준비 완료 ($id)"
 
       - name: 2) 서버 배포
         run: npx -y wrangler@3 deploy
@@ -72,3 +77,14 @@ jobs:
           else
             echo "서버 주소는 위 '1) 서버 배포' 로그의 workers.dev 줄에서 확인하세요"
           fi
+
+      - name: 5) 저장소 연결 확인
+        run: |
+          sleep 5
+          for i in 1 2 3; do
+            r=$(curl -s -H "Origin: https://tiger.jleemedia.co.kr" "https://tiger-api.jleemedia.co.kr/health?t=$(date +%s)")
+            echo "$r"
+            echo "$r" | grep -q '"kv":"ok"' && exit 0
+            sleep 10
+          done
+          echo "::error::서버가 저장소(KV)에 연결되지 않았어요. Actions에서 이 배포를 다시 실행해 주세요."; exit 1
