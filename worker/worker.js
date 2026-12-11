@@ -139,10 +139,16 @@ async function tts(b, env, cors) {
     headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "content-type": "application/json", accept: "audio/mpeg" },
     body: JSON.stringify({ text, model_id: model, voice_settings: { stability: 0.4, similarity_boost: 0.8 } }),
   });
+  // 한 번 만든 음성은 서버(KV)에 저장해 두고 다시 쓴다 → 같은 문장은 다시 돈이 들지 않음
+  const ek = "tts:en:" + await sha(JSON.stringify([voice, env.TTS_MODEL || "eleven_v4", text]));
+  const hit = env.DATA ? await env.DATA.get(ek, "arrayBuffer") : null;
+  if (hit) return new Response(hit, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": "cache", "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") } });
   let r = await call(env.TTS_MODEL || "eleven_v4");
   if (!r.ok && (env.TTS_MODEL || "eleven_v4") !== "eleven_v3") r = await call("eleven_v3");
   if (!r.ok) return json({ error: "tts", detail: (await r.text()).slice(0, 300) }, 502, cors);
-  return new Response(r.body, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store" } });
+  const buf = await r.arrayBuffer();
+  if (env.DATA) await env.DATA.put(ek, buf, { expirationTtl: 60 * 60 * 24 * 120 });
+  return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store" } });
 }
 
 const CUR_KEY = "curriculum";

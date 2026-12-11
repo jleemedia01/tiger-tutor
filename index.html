@@ -37,6 +37,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .stage{background:linear-gradient(180deg,var(--blue),var(--deep));color:#fff;padding:18px max(5vw,16px) 0;position:relative;overflow:hidden}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:760px;margin:0 auto}
 .top h1{font-size:30px}
+.topr{display:flex;align-items:center;gap:8px}.autov{display:flex;align-items:center;gap:4px;font-size:14px;background:rgba(255,255,255,.18);border-radius:12px;padding:0 10px;min-height:44px;cursor:pointer;white-space:nowrap}.autov input{width:18px;height:18px}
 .top select{font-size:16px;border:0;border-radius:12px;padding:8px 10px;background:#fff;color:#141a33;min-height:44px}
 .char{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:14px;align-items:end;max-width:760px;margin:6px auto 0}
 .char #tutor{width:100%;height:auto;display:block;transform-origin:50% 100%;filter:drop-shadow(0 10px 6px rgba(0,0,0,.25))}
@@ -48,7 +49,8 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 <section class="stage">
   <div class="top">
     <h1>타이거튜터</h1>
-    <select id="lvl" aria-label="학년"><option value="1">중1</option><option value="2" selected>중2</option><option value="3">중3</option></select>
+    <div class="topr"><label class="autov"><input type="checkbox" id="autoV"> 🔊 자동 읽기</label>
+    <select id="lvl" aria-label="학년"><option value="1">중1</option><option value="2" selected>중2</option><option value="3">중3</option></select></div>
   </div>
   <div class="char">
     <img id="tutor" src="img/tiger-idle.webp" alt="호랑이 선생님 엘리">
@@ -85,7 +87,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .custom.on{display:flex}
 .custom textarea{min-height:96px}
 .mini{border:0;border-radius:12px;background:var(--blue);color:#fff;min-height:44px;padding:0 16px;font-weight:700;align-self:flex-start}
-.voice{margin-top:12px}
+.voice{margin-top:12px;flex-wrap:wrap}#code{min-width:130px}.voice .note,.voice small,.voice span:last-child{flex-basis:100%}
 </style>
 <div class="wrap side s2">
   <h2 style="font-size:22px;margin-bottom:10px">진도 맞추기</h2>
@@ -233,6 +235,23 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
   .mini-t{left:auto;right:24px}
 }
 @media (min-width:1500px){body{max-width:1560px;margin:0 auto}}
+/* ── 아주 넓은 화면: 오른쪽에 큰 엘리 선생님 (마주 보고 수업하는 느낌) ── */
+@media (min-width:1280px){
+  body{grid-template-columns:clamp(280px,22vw,360px) minmax(0,1fr) clamp(300px,26vw,460px)}
+  .stage{display:contents}
+  .top{grid-column:1/-1;grid-row:1;max-width:none;margin:0 calc(-1*max(2vw,20px)) 16px;padding:14px max(3vw,28px);background:linear-gradient(90deg,var(--blue),var(--deep));color:#fff}
+  .char{grid-column:3;grid-row:2/span 4;position:sticky;top:16px;display:flex;flex-direction:column;align-items:center;gap:0;margin:16px 0 0;max-width:none;
+    background:radial-gradient(circle at 50% 35%,#5b8cff 0%,var(--blue) 45%,var(--deep) 100%);border-radius:28px;padding:22px 20px 0;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.25)}
+  .char>div{order:-1;width:100%}
+  .char .badge{color:#fff;text-align:center}
+  .say{margin:0 0 6px;border-radius:20px;font-size:19px;max-height:34vh;overflow:auto}
+  .say::after{content:"";display:block}
+  .char #tutor{width:min(100%,400px);max-height:calc(100vh - 34vh - 120px);object-fit:contain;object-position:bottom;margin-top:4px;cursor:pointer}
+  .mini-t{display:none!important}
+  .bar{left:calc(max((100vw - 1760px)/2,0px) + max(2vw,20px) + clamp(280px,22vw,360px) + 28px);right:calc(max((100vw - 1760px)/2,0px) + max(2vw,20px) + clamp(300px,26vw,460px) + 28px)}
+}
+@media (min-width:1500px){body{max-width:1760px}}
+
 </style>
 <img id="miniT" class="mini-t hide" src="img/tiger-idle.webp" alt="엘리">
 <div class="bar"><form id="f"><button type="button" id="mic" aria-label="말하기">🎤</button><input id="inp" class="en" placeholder="영어로 말하거나 써 보세요" autocomplete="off" enterkeyhint="send"><button id="send">보내기</button></form></div>
@@ -328,6 +347,8 @@ function add(cls,text,extra,ko,v){const d=document.createElement("div");d.classN
         const on=k.classList.toggle("on");t.textContent=on?"번역 숨기기":"번역"};d.append(t,k)}}
   if(cls==="me"){const r=document.createElement("div");r.className="merow";const a=document.createElement("img");a.className="ava";a.alt="";a.src=img(me,"idle");r.append(d,a);chat.appendChild(r);lastAva=a;r.scrollIntoView({block:"end",behavior:"smooth"});return d}
   chat.appendChild(d);d.scrollIntoView({block:"end",behavior:"smooth"});return d}
+function autoSpeak(v){if($("autoV").checked)speak(v)}
+$("autoV").checked=store.get("ellieAuto")==="1";$("autoV").addEventListener("change",e=>store.set("ellieAuto",e.target.checked?"1":"0"));
 function show(text,ko,v){last={text,v:v||text};say.textContent=text;if(ko){const s=document.createElement("small");s.textContent=ko;say.appendChild(s)}}
 tutor.addEventListener("click",()=>speak(last.v));
 
@@ -335,7 +356,7 @@ $("topics").addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b)return;
   document.querySelectorAll("#topics button").forEach(x=>x.setAttribute("aria-pressed",x===b));
   topic=T[+b.dataset.i];hist=[{r:"Ellie",t:topic.open}];chat.innerHTML="";
-  add("ai",topic.open,null,topic.ko,topic.v);show(topic.open,"주제: "+topic.k,topic.v);speak(topic.v);
+  add("ai",topic.open,null,topic.ko,topic.v);show(topic.open,"주제: "+topic.k,topic.v);autoSpeak(topic.v);
 });
 
 /* ---------- 진도 ---------- */
@@ -421,7 +442,7 @@ $("f").addEventListener("submit",async e=>{
     if(lastAva){const p=usedSet.size>before?"cheer":(a.fix&&a.fix.better)?"idle":"thumb";lastAva.dataset.p=p;lastAva.src=img(me,p)}
     chips();
     const reply=String(a.reply||"Tell me more!"),v=String(a.voice||reply),ko=String(a.ko||"");
-    add("ai",reply,null,ko,v);hist.push({r:"Ellie",t:reply});show(reply,String(a.cheer||""),v);speak(v);
+    add("ai",reply,null,ko,v);hist.push({r:"Ellie",t:reply});show(reply,String(a.cheer||""),v);autoSpeak(v);
   }catch(err){wait.remove();add("ai","Oops, I couldn't hear that. Try again!");show("Oops, I couldn't hear that. Try again!",err.message)}
   busy=false;
 });
