@@ -126,13 +126,14 @@ function render(){
     const ex=el("textarea",{className:"en",value:(u.ex||[]).join("\n"),placeholder:"한 줄에 하나씩\nI'm going to ~.\nWhat are you planning to do?"});ex.oninput=()=>{u.ex=lines(ex.value).slice(0,12);mark()};
     const wd=el("textarea",{className:"en",value:(u.words||[]).join(", "),placeholder:"plan, weekend, visit, museum …"});wd.oninput=()=>{u.words=lines(wd.value).slice(0,40);mark()};
     const g2=el("div",{className:"cols"});g2.append(el("div",{},...field("목표 표현 (최대 12개)",ex)),el("div",{},...field("핵심 단어",wd)));card.append(g2);
-    const tx=el("textarea",{className:"en",value:u.text||"",placeholder:"교재의 대화문이나 본문을 붙여 넣으세요. 엘리가 이 내용을 바탕으로 대화해요.",style:"min-height:130px"});tx.oninput=()=>{u.text=tx.value.slice(0,6000);mark()};
+    const tx=el("textarea",{className:"en",value:u.text||"",placeholder:"이번 단원의 상황·주제를 짧게 요약해 넣으세요. (예: 친구에게 주말 계획을 묻고, 박물관에 가자고 제안하는 대화)",style:"min-height:130px"});tx.oninput=()=>{u.text=tx.value.slice(0,6000);mark()};
     const gr=el("input",{value:u.grammar||"",placeholder:"예: 현재완료 (경험) have + p.p."});gr.oninput=()=>{u.grammar=gr.value.slice(0,120);mark()};
     const ge=el("input",{className:"en",value:u.gex||"",placeholder:"예: Have you ever tried kimchi?"});ge.oninput=()=>{u.gex=ge.value.slice(0,160);mark()};
     const fn=el("input",{value:u.func||"",placeholder:"예: 경험 묻고 답하기 / 기대 표현하기"});fn.oninput=()=>{u.func=fn.value.slice(0,160);mark()};
     card.append(...field("의사소통 기능",fn));
     const g3=el("div",{className:"cols"});g3.append(el("div",{},...field("문법",gr)),el("div",{},...field("문법 예문",ge)));card.append(g3);
-    card.append(...field("교재 본문·대화문",tx));
+    card.append(...field("단원 내용 요약 (선택)",tx));
+    card.append(el("p",{className:"note",textContent:"⚠️ 교과서·시판 교재의 본문을 통째로 붙여 넣지 마세요. 저작권 문제가 생길 수 있어요. 주제·상황 요약과 핵심 표현·단어만 넣어도 엘리가 충분히 맞춰 줘요."}));
     const msg=el("p",{className:"note"});
     const photo=el("label",{className:"photo",style:"margin:0"});const pb=el("span",{textContent:"📷 교재 사진으로 채우기",style:"display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:var(--blue);color:#fff;font-weight:700;font-size:15px"});
     const fi=el("input",{type:"file",accept:"image/*"});photo.append(pb,fi);

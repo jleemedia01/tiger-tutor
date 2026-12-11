@@ -243,7 +243,7 @@ async function extract(b, env, cors) {
   if (!m) return json({ error: "image" }, 400, cors);
   if (m[2].length > 7_000_000) return json({ error: "too_big" }, 413, cors);
   const prompt = `This is a photo of a page from a Korean middle school English textbook or academy workbook that the teacher uses in class.
-Return ONLY JSON: {"name":"short unit name in Korean (e.g. 3과 My Weekend)","ex":["3-6 key communicative expressions/sentence patterns from the page, using ~ for blanks"],"words":["up to 20 key English words or phrases"],"text":"the main English dialogue or reading text on the page, transcribed as plain text (max 1500 characters)"}
+Return ONLY JSON: {"name":"short unit name in Korean (e.g. 3과 My Weekend)","ex":["3-6 key communicative expressions/sentence patterns from the page, using ~ for blanks"],"words":["up to 20 key English words or phrases"],"text":"a SHORT Korean summary (2-4 sentences, max 300 characters) of the situation, characters and topic on the page. Do NOT transcribe or quote the page's dialogue or reading text."}
 If something is not on the page, use an empty value.`;
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
