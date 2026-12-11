@@ -240,9 +240,9 @@ Return the whole lesson as ONE JSON object: {"title":"Korean lesson title","step
   const getSteps = o => { let st = o && (o.steps ?? (o.lesson && o.lesson.steps) ?? (Array.isArray(o) ? o : null));
     if (typeof st === "string") { try { st = JSON.parse(st); } catch { st = null; } }
     return (Array.isArray(st) ? st : []).filter(x => x && LESSON_TYPES.includes(x.type)).slice(0, 40).map(x => deepClean(x)); };
-  const M = env.LESSON_MODEL || "claude-fable-5-2", M2 = "claude-sonnet-5-5";
+  const M = env.LESSON_MODEL || "claude-sonnet-5-5", M2 = "claude-sonnet-5-5";
   let o = null, steps = [], why = "", used = "";
-  for (const [model, noTool] of [[M, "auto"], [M2, "auto"], [M2, true], [null, false]]) {
+  for (const [model, noTool] of [[M, "auto"], [M2, true], [null, false]]) {
     try { o = await claudeJSON(env, prompt, 24000, model, noTool); steps = getSteps(o); used = model || "haiku"; if (steps.length >= 5) break; why = "few steps: " + steps.length + " keys: " + Object.keys(o || {}).join(","); }
     catch (e) { why += " | " + (model || "haiku") + ": " + String(e.message || e).slice(0, 120); }
   }
