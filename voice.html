@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>엘리 목소리 들어보기</title>
+<style>body{font:17px/1.6 "Noto Sans KR",sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#0f1430;color:#fff}
+button{display:block;width:100%;min-height:56px;margin:12px 0;border:0;border-radius:14px;background:#2f5bff;color:#fff;font:700 17px sans-serif}
+button:disabled{opacity:.6}.s{color:#aab;font-size:15px;min-height:24px}p.q{background:#1b2350;border-radius:12px;padding:12px}</style></head>
+<body><h2>🐯 엘리 목소리 들어보기</h2>
+<p class="q" id="t1">자, 이제 문법이에요. be동사의 현재형은 am, are, is 세 개인데, 주어에 따라 골라 써요. 내신 시험에 진짜 잘 나오니까 꼭 외워 두세요!</p>
+<button data-t="t1">▶ 한국어 설명 듣기</button>
+<p class="q" id="t2">[excited] Great job! Let's practice today's expression together.</p>
+<button data-t="t2">▶ 영어 듣기 (비교용)</button>
+<p class="s" id="s"></p>
+<script src="config.js?v=3"></script>
+<script>
+const APIS=window.ELLIE_APIS||[];const code=(localStorage.getItem("ellieCode")||"JLEE01");
+document.querySelectorAll("button").forEach(b=>b.onclick=async()=>{b.disabled=true;s.textContent="목소리 준비 중…";
+  const text=document.getElementById(b.dataset.t).textContent;
+  for(const api of APIS){try{const r=await fetch(api+"/tts",{method:"POST",headers:{"Content-Type":"application/json","X-Access-Code":code},body:JSON.stringify({text})});
+    if(!r.ok)throw new Error(r.status);const a=new Audio(URL.createObjectURL(await r.blob()));await a.play();s.textContent="재생 중 🔊";a.onended=()=>s.textContent="";break}catch(e){s.textContent="오류: "+e.message}}
+  b.disabled=false});
+</script></body></html>
