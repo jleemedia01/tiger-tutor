@@ -173,9 +173,6 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .mini-p img{width:100%;height:auto;display:block;transform-origin:50% 100%;filter:drop-shadow(0 6px 6px rgba(0,0,0,.25));animation:pin .35s ease-out}
 .mini-p span{position:absolute;left:50%;bottom:2px;transform:translateX(-50%);background:var(--coral);color:#fff;font:800 12px Nunito,sans-serif;border-radius:999px;padding:1px 8px;white-space:nowrap}
 .mini-p.talk span{background:#ffd54a;color:#141a33}
-.pauseb{position:fixed;right:max(2vw,10px);bottom:calc(84px + env(safe-area-inset-bottom));z-index:7;min-height:48px;padding:0 18px;border:0;border-radius:999px;background:#ffd54a;color:#141a33;font:800 16px "Noto Sans KR",sans-serif;box-shadow:0 8px 20px rgba(0,0,0,.35);cursor:pointer}
-.pauseb[hidden]{display:none}
-.pauseb.on{background:#2f5bff;color:#fff}
 .lesson h3{font:400 22px/1.25 Jua,sans-serif;margin:10px 0 6px}
 #pnote{position:fixed;inset:0;z-index:999;overflow:auto;background:#fff;color:#111;-webkit-overflow-scrolling:touch}
 #pnote .pbar{position:sticky;top:0;display:flex;gap:8px;padding:10px 12px;background:#f2f4fb;border-bottom:1px solid #dde}
@@ -278,7 +275,6 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 
 </style>
 <img id="miniT" class="mini-t hide" src="img/tiger-idle.webp?v=4" alt="엘리"><div id="miniP" class="mini-p" hidden><img alt=""><span></span></div>
-<button type="button" id="pauseB" class="pauseb" hidden aria-label="일시정지">⏸ 일시정지</button>
 <div class="bar"><form id="f"><button type="button" id="mic" aria-label="말하기">🎤</button><input id="inp" class="en" placeholder="영어로 말하거나 써 보세요" autocomplete="off" enterkeyhint="send"><button id="send">보내기</button></form></div>
 
 <script src="config.js?v=3"></script>
@@ -337,18 +333,15 @@ document.addEventListener("keydown",audioCtx,{capture:true});
 function anim(){
   if(an&&src){an.getByteTimeDomainData(buf);let s=0;for(const x of buf){const d=(x-128)/128;s+=d*d}level+=(Math.min(1,Math.sqrt(s/buf.length)*5)-level)*.5}else level*=.7;
   const now=performance.now();
+  if(paused){level=0;pose("talk-closed");if(!pwrap.hidden)pSet("talk-closed");tutor.style.transform=miniT.style.transform=partnerImg.style.transform=miniPi.style.transform="";requestAnimationFrame(anim);return}
   if(talker==="partner"&&!pwrap.hidden){pose(frame(now,0));tutor.style.transform=miniT.style.transform="";
     // 음절마다 통통 튀고(늘었다 줄었다), 고개를 갸웃하고, 크게 말할 땐 표정이 바뀜
     pLvl+=(level-pLvl)*.35;const peak=level-pLvl;
     pSet(pframe(now,level));
-    if(peak>.06&&now-pHop>140){pHop=now;pSq=1}
-    pSq*=.86;const sy=1+pSq*.07-(level>.05?.0:0),sx=1-pSq*.05;
-    const tilt=Math.sin(now/420)*(2+level*6)+Math.sin(now/170)*level*3;
-    partnerImg.style.transform=level<.03&&pSq<.02?`rotate(${(Math.sin(now/900)*1.2).toFixed(2)}deg)`:`translateY(${(-level*14-pSq*8).toFixed(1)}px) rotate(${tilt.toFixed(2)}deg) scale(${sx.toFixed(3)},${sy.toFixed(3)})`;
+    partnerImg.style.transform=level<.03?"":`translateY(${(-level*4).toFixed(1)}px) rotate(${(Math.sin(now/260)*level*2).toFixed(2)}deg)`;
     miniPi.style.transform=partnerImg.style.transform}
   else{pose(frame(now,level));partnerImg.style.transform=miniPi.style.transform="";if(!pwrap.hidden)pSet(now<pBlink?"blink":"idle");
     tutor.style.transform=miniT.style.transform=level<.03?"":`translateY(${(-level*4).toFixed(1)}px) rotate(${(Math.sin(now/260)*level*2).toFixed(2)}deg)`}
-  const pb=$("pauseB"),want=!(src||paused);if(pb.hidden!==want)pb.hidden=want;
   requestAnimationFrame(anim)}
 requestAnimationFrame(anim);
 
@@ -361,10 +354,8 @@ function pSet(p){const u=img(pAni,p);if(!partnerImg.src.endsWith(u)){partnerImg.
 function headers(){return{"content-type":"application/json","X-Access-Code":$("code").value.trim()}}
 let speakSeq=0;
 let paused=false,pauseAt=0,pauseAcc=0;
-function setPause(on){if(!ctx)return;paused=on;const b=$("pauseB");
-  if(on){pauseAt=performance.now();ctx.suspend();b.textContent="▶ 계속 듣기";b.classList.add("on")}
-  else{pauseAcc+=performance.now()-pauseAt;ctx.resume();b.textContent="⏸ 일시정지";b.classList.remove("on")}}
-$("pauseB").addEventListener("click",()=>setPause(!paused));
+function setPause(on){if(!ctx||paused===on)return;paused=on;
+  if(on){pauseAt=performance.now();ctx.suspend()}else{pauseAcc+=performance.now()-pauseAt;ctx.resume()}}
 function stopVoice(){if(paused)setPause(false);speakSeq++;try{if(src){src.onended=null;src.stop()}}catch(e){}src=null}
 function splitVoice(v){if(v.length>220){const ss=v.match(/[^.!?。]+[.!?。]*\s*/g)||[v];const out=[];let cur="";for(const x of ss){if((cur+x).length>(out.length?400:120)&&cur){out.push(cur.trim());cur=""}cur+=x}if(cur.trim())out.push(cur.trim());return out}
   const m=v.match(/^(.{12,}?[.!?])\s+(\S[\s\S]{8,})$/);return m?[m[1],m[2]]:[v]}
@@ -636,9 +627,13 @@ function runLesson(L){
       dialogue(){const lines=st.lines||[];const showKo={v:true};
         showPartner(st.partner||lines.map(l=>l.who).find(w=>w&&w!=="Ellie")||"Friend");
         const list=E("div");const draw=()=>{list.textContent="";lines.forEach(l=>list.append(line(l.en,showKo.v?l.ko:"",l.who,l.who==="Ellie"?null:PARTNER_VOICE)))};draw();
-        const bt=E("div","lbtn");bt.append(B("▶ 대화 전체 듣기","rec",async()=>{const my=++dlgRun;for(const [k,l] of lines.entries()){if(my!==dlgRun||!box.isConnected)return;
-          [...list.children].forEach((c,j)=>c.classList.toggle("now",j===k));show(`${l.who}: ${l.en}`,showKo.v?l.ko:"",l.en);await speak(l.en,l.who==="Ellie"?null:PARTNER_VOICE)}
-          [...list.children].forEach(c=>c.classList.remove("now"))}),B("해석 숨기기/보기","",()=>{showKo.v=!showKo.v;draw()}));
+        let playing=0;const pbtn=B("▶ 대화 전체 듣기","rec",async()=>{
+          if(playing&&playing===dlgRun){setPause(!paused);pbtn.textContent=paused?"▶ 계속 듣기":"⏸ 일시정지";return}
+          const my=playing=++dlgRun;pbtn.textContent="⏸ 일시정지";
+          for(const [k,l] of lines.entries()){if(my!==dlgRun||!box.isConnected)break;
+            [...list.children].forEach((c,j)=>c.classList.toggle("now",j===k));show(`${l.who}: ${l.en}`,showKo.v?l.ko:"",l.en);await speak(l.en,l.who==="Ellie"?null:PARTNER_VOICE)}
+          if(playing===my){playing=0;pbtn.textContent="▶ 대화 전체 듣기"}[...list.children].forEach(c=>c.classList.remove("now"))});
+        const bt=E("div","lbtn");bt.append(pbtn,B("해석 숨기기/보기","",()=>{showKo.v=!showKo.v;draw()}));
         body.append(E("h4","","엘리와 "+(st.partner||"친구")+"의 대화"),bt,list)},
       expression(){body.append(E("div","big en",st.en||""),E("p","",st.meaning_ko||""));
         if(st.when_ko)body.append(E("h4","","언제 쓰나요?"),E("p","",st.when_ko));
