@@ -1,0 +1,17 @@
+name: Prewarm lessons (강의 미리 만들기)
+on:
+  workflow_dispatch:
+    inputs:
+      par: { description: "동시에 만들 개수", default: "6" }
+jobs:
+  prewarm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/prewarm.mjs
+        env:
+          ACCESS_CODE: ${{ secrets.ACCESS_CODE }}
+          PAR: ${{ github.event.inputs.par }}
