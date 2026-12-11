@@ -54,9 +54,10 @@ jobs:
           E: ${{ secrets.ELEVENLABS_API_KEY }}
           C: ${{ secrets.ACCESS_CODE }}
           T: ${{ secrets.TEACHER_CODE }}
+          Y: ${{ secrets.TYPECAST_API_KEY }}
         run: |
-          jq -n --arg a "$A" --arg e "$E" --arg c "$C" --arg t "${T:-$C}" \
-            '{ANTHROPIC_API_KEY:$a, ELEVENLABS_API_KEY:$e, ACCESS_CODE:$c, TEACHER_CODE:$t}' > "$RUNNER_TEMP/s.json"
+          jq -n --arg a "$A" --arg e "$E" --arg c "$C" --arg t "${T:-$C}" --arg y "$Y" \
+            '{ANTHROPIC_API_KEY:$a, ELEVENLABS_API_KEY:$e, ACCESS_CODE:$c, TEACHER_CODE:$t} + (if $y != "" then {TYPECAST_API_KEY:$y} else {} end)' > "$RUNNER_TEMP/s.json"
           npx -y wrangler@3 secret bulk "$RUNNER_TEMP/s.json"
           rm -f "$RUNNER_TEMP/s.json"
 

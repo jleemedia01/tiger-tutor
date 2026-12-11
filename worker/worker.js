@@ -93,9 +93,30 @@ function parseReply(text) {
   return { reply: o.reply ? String(o.reply) : stripTags(voice) || "Haha, tell me more!", voice, ko: o.ko || "", fix: o.fix || null, cheer: o.cheer || "", used: Array.isArray(o.used) ? o.used : [] };
 }
 
+// 한국어가 대부분인 문장은 타입캐스트(한국어 성우)로, 영어는 일레븐랩스로 읽는다.
+const isKorean = t => { const h = (t.match(/[가-힣]/g) || []).length, a = (t.match(/[A-Za-z]/g) || []).length; return h > 0 && h >= a * 0.5; };
+async function typecast(text, env) {
+  const voice = env.TYPECAST_VOICE || "tc_6afe5f98176d7a1ba4cde0d0"; // 희수
+  const key = "tts:tc:" + await sha(JSON.stringify([voice, text]));
+  if (env.DATA) { const c = await env.DATA.get(key, "arrayBuffer"); if (c) return c; }
+  const r = await fetch("https://api.typecast.ai/v1/text-to-speech", { method: "POST",
+    headers: { "X-API-KEY": env.TYPECAST_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ voice_id: voice, text, model: "ssfm-v30", language: "kor",
+      prompt: { emotion_type: "preset", emotion_preset: "happy", emotion_intensity: 1 },
+      output: { audio_format: "mp3", audio_tempo: 1.05, target_lufs: -14 } }) });
+  if (!r.ok) throw new Error("typecast " + r.status + " " + (await r.text()).slice(0, 200));
+  const buf = await r.arrayBuffer();
+  if (env.DATA && buf.byteLength < 20_000_000) await env.DATA.put(key, buf, { expirationTtl: 60 * 60 * 24 * 120 });
+  return buf;
+}
 async function tts(b, env, cors) {
   const text = String(b.text || "").slice(0, 700);
   if (!text.trim()) return json({ error: "empty" }, 400, cors);
+  if (env.TYPECAST_API_KEY && !b.voice && isKorean(text)) {
+    try { const buf = await typecast(text.replace(/\[[^\]]*\]\s*/g, "").trim(), env);
+      return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store" } }); }
+    catch (e) { console.log(String(e)); }
+  }
   const voice = /^[A-Za-z0-9]{10,40}$/.test(b.voice || "") ? b.voice : (env.VOICE_ID || "21m00Tcm4TlvDq8ikWAM");
   const call = model => fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_128`, {
     method: "POST",
