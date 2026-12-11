@@ -102,7 +102,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
     <div class="lload" id="lload" hidden role="status" aria-live="polite">
       <div class="lrow"><span class="spin" aria-hidden="true"></span><b>강의 로딩 중…</b><span id="lpct" class="lpct">0%</span></div>
       <div class="lbar"><i id="lfill"></i></div>
-      <p class="note" id="lmsg">처음 여는 단원은 엘리가 강의를 준비하느라 2~3분 걸려요. 다음부터는 바로 열려요.</p>
+      <p class="note" id="lmsg">처음 여는 단원은 엘리가 강의를 준비하느라 2~3분 걸려요. 화면을 켜 둔 채로 기다려 주세요. 다음부터는 바로 열려요.</p>
     </div>
     <p class="note" id="curNote">학년별 단원은 예시입니다. 단원을 고르면 엘리가 대화 속에서 그 표현을 쓰도록 자연스럽게 이끌어요. 쓴 표현은 색이 채워집니다.</p>
     <div class="row voice"><label>내 캐릭터</label></div><div class="pick" id="pick"></div>
@@ -450,11 +450,13 @@ lessonBtn.addEventListener("click",async()=>{
   const set=p=>{fill.style.width=p+"%";pct.textContent=Math.floor(p)+"%"};set(0);
   const tick=setInterval(()=>{const s=(Date.now()-t0)/1000;set(Math.min(97,100*(1-Math.exp(-s/60))));
     if(s>200)msg.textContent="거의 다 됐어요. 조금만 더 기다려 주세요…"},400);
-  try{const r=await apiFetch("/lesson",{method:"POST",headers:headers(),body:JSON.stringify({lvl:$("lvl").value,unit:cur})});
+  try{const body=JSON.stringify({lvl:$("lvl").value,unit:cur});let r;
+    for(let k=0;k<3;k++){try{r=await apiFetch("/lesson",{method:"POST",headers:headers(),body});if(r.ok||r.status<500)break}catch(e){if(k===2)throw e}
+      msg.textContent="연결이 잠깐 끊겼어요. 다시 불러오는 중이에요… (화면을 켜 둔 채로 기다려 주세요)";await new Promise(z=>setTimeout(z,3000))}
     if(!r.ok)throw new Error("강의를 불러오지 못했어요 ("+r.status+"). 다시 눌러 주세요.");const d=await r.json();
     clearInterval(tick);set(100);await new Promise(z=>setTimeout(z,350));box.hidden=true;runLesson(d)}
   catch(e){clearInterval(tick);box.hidden=true;stat(e.message)}
-  lessonBtn.disabled=false;lessonVisible();msg.textContent="처음 여는 단원은 엘리가 강의를 준비하느라 2~3분 걸려요. 다음부터는 바로 열려요."});
+  lessonBtn.disabled=false;lessonVisible();msg.textContent="처음 여는 단원은 엘리가 강의를 준비하느라 2~3분 걸려요. 화면을 켜 둔 채로 기다려 주세요. 다음부터는 바로 열려요."});
 const PARTNER_VOICE="pNInz6obpgDQGcFmaJgB";
 async function judge(said,answer,accept,ko){
   const best=Math.max(sim(said,answer),...(accept||[]).map(a=>sim(said,a)));if(best>=.75)return{ok:true,tip:""};
