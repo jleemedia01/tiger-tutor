@@ -577,6 +577,7 @@ $("f").addEventListener("submit",async e=>{
     if(!API)throw new Error("서버 주소가 아직 설정되지 않았어요");
     const r=await apiFetch("/chat",{method:"POST",headers:headers(),body:JSON.stringify({lvl:$("lvl").value,topic:topic.en,hist,cur:talkMode()?null:cur,unused:cur&&!talkMode()?cur.ex.map((x,i)=>usedSet.has(i)?null:i).filter(x=>x!==null):[]})});
     if(r.status===401)throw new Error("내 코드를 확인해 주세요");
+    if(r.status===429||r.status===403){const e=await r.json().catch(()=>({}));throw new Error(e.detail||"지금은 사용할 수 없어요")}
     if(!r.ok)throw new Error("서버 오류 ("+r.status+")");
     const a=await r.json();wait.remove();
     if(a.fix&&a.fix.better){const f=document.createElement("div");f.className="fix";const b=document.createElement("b");b.textContent=String(a.fix.better);f.append("✏️ 이렇게 말하면 더 자연스러워요",b,String(a.fix.why||""));chat.appendChild(f);st.fixes.push({better:String(a.fix.better),why:String(a.fix.why||"")})}

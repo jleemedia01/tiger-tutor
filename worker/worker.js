@@ -123,7 +123,7 @@ async function tts(b, env, cors) {
   if (ko) {
     const kv = env.KO_VOICE_ID || "UmVsCJauYwXB4cGF0OlH", t = text.replace(/\[[^\]]*\]\s*/g, "").trim();
     const ck = "tts:ko:" + await sha(JSON.stringify([kv, t]));
-    let buf = env.DATA ? await env.DATA.get(ck, "arrayBuffer") : null;
+    let buf = env.DATA ? await env.DATA.get(ck, "arrayBuffer") : null; const hitKo = !!buf;
     if (!buf) {
       const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${kv}?output_format=mp3_44100_128`, { method: "POST",
         headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "content-type": "application/json", accept: "audio/mpeg" },
@@ -131,7 +131,7 @@ async function tts(b, env, cors) {
       if (r.ok) { buf = await r.arrayBuffer(); if (env.DATA) await env.DATA.put(ck, buf, { expirationTtl: 60 * 60 * 24 * 120 }); }
       else cors = { ...cors, "x-tts-err": ("ko " + r.status + " " + (await r.text())).slice(0, 150), "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") };
     }
-    if (buf) return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": "eleven-ko", "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") } });
+    if (buf) return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": hitKo ? "cache" : "eleven-ko", "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") } });
   }
   const voice = /^[A-Za-z0-9]{10,40}$/.test(b.voice || "") ? b.voice : (env.VOICE_ID || "21m00Tcm4TlvDq8ikWAM");
   const call = model => fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_128`, {
@@ -255,7 +255,7 @@ Return the whole lesson as ONE JSON object: {"title":"Korean lesson title","step
   if (steps.length < 5) return json({ error: "lesson_empty", detail: why.slice(0, 600) }, 502, cors);
   const out = { v: 4, title: clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name, steps, m: used, w: why.slice(0, 300) };
   if (env.DATA) await env.DATA.put(key, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 120 });
-  return json(out, 200, cors);
+  const res = json(out, 200, cors); res.headers.set("x-lesson", "new"); return res;
 }
 async function check(b, env, cors) {
   const said = clean(b.said, 300), ans = clean(b.answer, 200), ko = clean(b.ko, 200);
@@ -306,11 +306,26 @@ If something is not on the page, use an empty value.`;
 // ---------- 학생 코드·기록 ----------
 const ALPH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const newCode = taken => { for (;;) { let c = ""; const a = crypto.getRandomValues(new Uint8Array(6)); for (const x of a) c += ALPH[x % ALPH.length]; if (!taken.has(c)) return c; } };
-const getStudents = async env => (env.DATA && await env.DATA.get("students", "json")) || {};
+const sKey = aid => aid === "main" ? "students" : "students:" + aid;
+const cKey = aid => aid === "main" ? CUR_KEY : CUR_KEY + ":" + aid;
+const getStudents = async (env, aid = "main") => (env.DATA && await env.DATA.get(sKey(aid), "json")) || {};
+const kday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+const getAcademies = async env => (env.DATA && await env.DATA.get("academies", "json")) || {};
+// 이용량: 학원별 한 달 한 개 문서 {d:{날짜:{chat,check,lesson,tts}}}
+async function addUsage(env, aid, kind, n = 1) {
+  if (!env.DATA) return; const day = kday(), key = "use:" + aid + ":" + day.slice(0, 7);
+  const u = (await env.DATA.get(key, "json")) || { d: {} }; const d = u.d[day] || (u.d[day] = {});
+  d[kind] = (d[kind] || 0) + n; await env.DATA.put(key, JSON.stringify(u), { expirationTtl: 60 * 60 * 24 * 400 });
+}
+async function usedToday(env, aid) {
+  if (!env.DATA) return 0; const day = kday(); const u = await env.DATA.get("use:" + aid + ":" + day.slice(0, 7), "json");
+  const d = u && u.d[day] || {}; return (d.chat || 0) + (d.check || 0);
+}
 async function recordStats(env, code, b, out) {
   const key = "stats:" + code;
   const st = (await env.DATA.get(key, "json")) || { n: 0, w: 0, fixes: [], used: {}, days: [] };
   const said = [...(Array.isArray(b.hist) ? b.hist : [])].reverse().find(h => h.r === "Student")?.t || "";
+  const td = kday(); st.today = st.today && st.today.d === td ? { d: td, n: st.today.n + 1 } : { d: td, n: 1 };
   st.n += 1; st.w += (String(said).match(/[A-Za-z']+/g) || []).length;
   if (out.fix && out.fix.better) { st.fixes.unshift({ said: clean(said, 200), better: clean(out.fix.better, 200), why: clean(out.fix.why, 200), at: Date.now() }); st.fixes = st.fixes.slice(0, 30); }
   if (b.cur && Array.isArray(b.cur.ex) && Array.isArray(out.used)) {
@@ -360,41 +375,117 @@ export default {
     const path = new URL(req.url).pathname;
     if (req.method === "GET" && path === "/") return json({ ok: true, name: "tiger-tutor-api" }, 200, cors);
     if (!ok) return json({ error: "origin" }, 403, cors);
+
+    // ---- 코드 → 누구인지 (운영자 / 학원 선생님 / 학원 공용 / 학생) ----
     const code = (req.headers.get("X-Access-Code") || "").trim().toUpperCase();
     const ACCESS = String(env.ACCESS_CODE || "").trim().toUpperCase();
-    const teacherCode = String(env.TEACHER_CODE || env.ACCESS_CODE || "").trim().toUpperCase();
-    const isTeacher = !!teacherCode && code === teacherCode;
-    const students = (code && !isTeacher && code !== ACCESS) ? await getStudents(env) : {};
-    const sCode = code.toUpperCase();
-    const student = students[sCode] ? sCode : "";
-    if (ACCESS && code !== ACCESS && !isTeacher && !student) return json({ error: "code" }, 401, cors);
-    if (path === "/me") return json({ role: isTeacher ? "teacher" : student ? "student" : "guest", name: student ? students[sCode].name : "", lvl: student ? students[sCode].lvl || 0 : 0 }, 200, cors);
+    const ADMIN = String(env.ADMIN_CODE || "").trim().toUpperCase();
+    const mainTeacher = String(env.TEACHER_CODE || env.ACCESS_CODE || "").trim().toUpperCase();
+    let aid = "main", role = "", student = "", sInfo = null, acad = null;
+    const isAdmin = !!ADMIN && code === ADMIN;
+    if (isAdmin) role = "teacher";
+    else if (mainTeacher && code === mainTeacher) role = "teacher";
+    else if (ACCESS && code === ACCESS) role = "guest";
+    let academies = null;
+    if (!role && code) {
+      academies = await getAcademies(env);
+      for (const [id, a] of Object.entries(academies)) {
+        if (a.teacher === code) { aid = id; role = "teacher"; acad = a; break; }
+        if (a.access === code) { aid = id; role = "guest"; acad = a; break; }
+      }
+      if (!role) {
+        const main = await getStudents(env, "main");
+        if (main[code]) { role = "student"; student = code; sInfo = main[code]; }
+        else { const idx = (env.DATA && await env.DATA.get("scodes", "json")) || {};
+          if (idx[code] && academies[idx[code]]) { const st = await getStudents(env, idx[code]); if (st[code]) { aid = idx[code]; acad = academies[aid]; role = "student"; student = code; sInfo = st[code]; } } }
+      }
+    }
+    if (!role) return json({ error: "code" }, 401, cors);
+    if (acad && (acad.active === false || (acad.until && kday() > acad.until))) return json({ error: "expired", detail: "학원 이용 기간이 끝났어요" }, 403, cors);
+    const isTeacher = role === "teacher";
+
+    if (path === "/me") return json({ role: isAdmin ? "admin" : role, academy: acad ? acad.name : "", name: sInfo ? sInfo.name : "", lvl: sInfo ? sInfo.lvl || 0 : 0 }, 200, cors);
+
+    // ---- 운영자: 학원 관리 ----
+    if (path === "/admin") {
+      if (!isAdmin) return json({ error: "admin" }, 403, cors);
+      if (!env.DATA) return json({ error: "storage" }, 500, cors);
+      const all = await getAcademies(env);
+      if (req.method === "POST") {
+        const b = await req.json().catch(() => ({}));
+        const taken = new Set([ACCESS, mainTeacher, ADMIN, ...Object.values(all).flatMap(a => [a.teacher, a.access])]);
+        const lim = (v, d, max) => { const n = Math.floor(+v); return Number.isFinite(n) && n >= 0 ? Math.min(n, max) : d; };
+        if (b.add) { const id = "a" + Date.now().toString(36);
+          const t = "T" + newCode(taken); taken.add(t); const a = newCode(taken);
+          all[id] = { name: clean(b.add.name, 40) || "학원", teacher: t, access: a, active: true, until: /^\d{4}-\d{2}-\d{2}$/.test(b.add.until || "") ? b.add.until : "",
+            maxStudents: lim(b.add.maxStudents, 30, 500), daily: lim(b.add.daily, 600, 100000), perStudent: lim(b.add.perStudent, 80, 5000), memo: clean(b.add.memo, 200), created: Date.now() }; }
+        if (b.update && all[b.update.id]) { const a = all[b.update.id], u = b.update;
+          if ("name" in u) a.name = clean(u.name, 40) || a.name; if ("active" in u) a.active = !!u.active;
+          if ("until" in u) a.until = /^\d{4}-\d{2}-\d{2}$/.test(u.until || "") ? u.until : "";
+          if ("maxStudents" in u) a.maxStudents = lim(u.maxStudents, a.maxStudents, 500); if ("daily" in u) a.daily = lim(u.daily, a.daily, 100000);
+          if ("perStudent" in u) a.perStudent = lim(u.perStudent, a.perStudent, 5000); if ("memo" in u) a.memo = clean(u.memo, 200);
+          if (u.newCodes) { const t = "T" + newCode(taken); taken.add(t); a.teacher = t; a.access = newCode(taken); } }
+        await env.DATA.put("academies", JSON.stringify(all));
+      }
+      const month = kday().slice(0, 7);
+      const ids = ["main", ...Object.keys(all)];
+      const list = await Promise.all(ids.map(async id => {
+        const u = (await env.DATA.get("use:" + id + ":" + month, "json")) || { d: {} };
+        const sum = {}; Object.values(u.d).forEach(d => Object.entries(d).forEach(([k, v]) => sum[k] = (sum[k] || 0) + v));
+        const st = await getStudents(env, id);
+        const base = id === "main" ? { name: "기본 학원 (처음 만든 코드)", active: true, until: "", maxStudents: 0, daily: +env.MAIN_DAILY || 0, perStudent: +env.PER_STUDENT || 0 } : all[id];
+        return { id, ...base, students: Object.keys(st).length, month: sum, today: u.d[kday()] || {} };
+      }));
+      return json({ academies: list, month }, 200, cors);
+    }
+
+    // ---- 학원 선생님 ----
     if (path === "/students" && req.method === "GET") {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
-      const all = await getStudents(env);
+      const all = await getStudents(env, aid);
       const list = await Promise.all(Object.entries(all).map(async ([c, v]) => ({ code: c, ...v, stats: (await env.DATA.get("stats:" + c, "json")) || null })));
-      return json({ students: list.sort((a, b) => (a.created || 0) - (b.created || 0)) }, 200, cors);
+      return json({ students: list.sort((a, b) => (a.created || 0) - (b.created || 0)), academy: acad ? { name: acad.name, access: acad.access, maxStudents: acad.maxStudents } : null }, 200, cors);
     }
     if (path === "/curriculum" && req.method === "GET") {
       if (!env.DATA) return json({ units: [] }, 200, cors);
-      const c = await env.DATA.get(CUR_KEY, "json");
-      return json({ ...(c || { units: [] }), teacher: isTeacher }, 200, cors);
+      const c = await env.DATA.get(cKey(aid), "json");
+      return json({ ...(c || { units: [] }), teacher: isTeacher, academy: acad ? acad.name : "" }, 200, cors);
     }
     if (req.method !== "POST") return json({ error: "method" }, 405, cors);
-    if (path === "/stt") return stt(req, env, cors);
+
+    // ---- 하루 사용 한도 (비용 보호) ----
+    const limited = path === "/chat" || path === "/check";
+    if (limited && !isTeacher) {
+      const daily = acad ? acad.daily : (+env.MAIN_DAILY || 0);
+      if (daily && await usedToday(env, aid) >= daily) return json({ error: "limit", detail: "오늘 학원 사용량을 다 썼어요. 내일 다시 만나요!" }, 429, cors);
+      const per = acad ? acad.perStudent : (+env.PER_STUDENT || 0);
+      if (student && per) { const st = await env.DATA.get("stats:" + student, "json");
+        if (st && st.today && st.today.d === kday() && st.today.n >= per) return json({ error: "limit", detail: "오늘 대화를 많이 했어요. 내일 또 해요!" }, 429, cors); }
+    }
+    const count = kind => ctx.waitUntil(addUsage(env, aid, kind).catch(() => {}));
+
+    if (path === "/stt") { count("stt"); return stt(req, env, cors); }
     const b = await req.json().catch(() => ({}));
     if (path === "/students") {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
       if (!env.DATA) return json({ error: "storage" }, 500, cors);
-      const all = await getStudents(env);
+      const all = await getStudents(env, aid);
+      const idx = aid === "main" ? null : ((await env.DATA.get("scodes", "json")) || {});
       if (b.add) {
+        if (acad && acad.maxStudents && Object.keys(all).length >= acad.maxStudents) return json({ error: "too_many", detail: `학생은 ${acad.maxStudents}명까지 등록할 수 있어요` }, 400, cors);
+        const ac = academies || await getAcademies(env);
+        const mainSt = aid === "main" ? all : await getStudents(env, "main");
+        const gIdx = idx || ((await env.DATA.get("scodes", "json")) || {});
+        const taken = new Set([...Object.keys(all), ...Object.keys(mainSt), ...Object.keys(gIdx), ACCESS, mainTeacher, ADMIN, ...Object.values(ac).flatMap(a => [a.teacher, a.access])]);
         const want = String(b.add.code || "").trim().toUpperCase();
-        if (want && (!/^[A-Z0-9]{4,12}$/.test(want) || all[want] || want === ACCESS || want === teacherCode)) return json({ error: "code_taken" }, 400, cors);
-        const c = want || newCode(new Set(Object.keys(all))); all[c] = { name: clean(b.add.name, 30) || "학생", lvl: [1, 2, 3].includes(+b.add.lvl) ? +b.add.lvl : 0, created: Date.now() }; }
-      if (b.remove && all[b.remove]) { delete all[b.remove]; await env.DATA.delete("stats:" + b.remove); }
+        if (want && (!/^[A-Z0-9]{4,12}$/.test(want) || taken.has(want))) return json({ error: "code_taken" }, 400, cors);
+        const c = want || newCode(taken); all[c] = { name: clean(b.add.name, 30) || "학생", lvl: [1, 2, 3].includes(+b.add.lvl) ? +b.add.lvl : 0, created: Date.now() };
+        if (idx) idx[c] = aid; }
+      if (b.remove && all[b.remove]) { delete all[b.remove]; if (idx) delete idx[b.remove]; await env.DATA.delete("stats:" + b.remove); }
       if (b.rename && all[b.rename.code]) all[b.rename.code].name = clean(b.rename.name, 30) || all[b.rename.code].name;
       if (Object.keys(all).length > 500) return json({ error: "too_many" }, 400, cors);
-      await env.DATA.put("students", JSON.stringify(all));
+      await env.DATA.put(sKey(aid), JSON.stringify(all));
+      if (idx) await env.DATA.put("scodes", JSON.stringify(idx));
       return json({ ok: true }, 200, cors);
     }
     if (path === "/curriculum" || path === "/extract") {
@@ -402,15 +493,15 @@ export default {
       if (path === "/extract") return extract(b, env, cors);
       if (!env.DATA) return json({ error: "storage" }, 500, cors);
       const c = sanitizeCurriculum(b);
-      await env.DATA.put(CUR_KEY, JSON.stringify(c));
+      await env.DATA.put(cKey(aid), JSON.stringify(c));
       return json(c, 200, cors);
     }
     if (path === "/progress") { if (student && env.DATA) await progress(env, student, b); return json({ ok: true }, 200, cors); }
-    if (path === "/chat") return chat(b, env, cors, ctx, student);
-    if (path === "/tts") return tts(b, env, cors);
-    if (path === "/translate") return translate(b, env, cors);
-    if (path === "/lesson") return lesson(b, env, cors);
-    if (path === "/check") return check(b, env, cors);
+    if (path === "/chat") { count("chat"); return chat(b, env, cors, ctx, student); }
+    if (path === "/tts") { const r = await tts(b, env, cors); if (r.headers.get("x-tts") !== "cache") count("tts"); return r; }
+    if (path === "/translate") { count("translate"); return translate(b, env, cors); }
+    if (path === "/lesson") { const r = await lesson(b, env, cors); if (r.headers.get("x-lesson") === "new") count("lesson"); return r; }
+    if (path === "/check") { count("check"); return check(b, env, cors); }
     return json({ error: "not found" }, 404, cors);
   },
 };

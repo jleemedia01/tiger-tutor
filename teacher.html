@@ -176,7 +176,7 @@ $("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(b)t
 const ago=t=>{if(!t)return"아직 안 들어옴";const m=Math.round((Date.now()-t)/6e4);return m<1?"방금":m<60?m+"분 전":m<1440?Math.round(m/60)+"시간 전":Math.round(m/1440)+"일 전"};
 async function loadStu(){const box=$("sList");$("sMsg").textContent="불러오는 중…";
   try{const r=await apiFetch("/students",{headers:H()});if(!r.ok)throw 0;const d=await r.json();box.textContent="";
-    $("sMsg").textContent=d.students.length?`학생 ${d.students.length}명`:"아직 학생이 없어요. 위에서 첫 학생 코드를 만들어 보세요.";
+    $("sMsg").textContent=(d.academy?`${d.academy.name} · 학생 공용 코드 ${d.academy.access}${d.academy.maxStudents?` · 학생 ${d.academy.maxStudents}명까지`:""} · `:"")+(d.students.length?`학생 ${d.students.length}명`:"아직 학생이 없어요. 위에서 첫 학생 코드를 만들어 보세요.");
     d.students.forEach(x=>{const st=x.stats||{n:0,w:0,fixes:[],used:{},days:[]};
       const c=el("div",{className:"stu"});
       const h=el("div",{className:"row"});h.append(el("h2",{textContent:x.name+(x.lvl?` · 중${x.lvl}`:""),style:"flex:1;font-size:20px"}),el("span",{className:"code",textContent:x.code}));c.append(h);
@@ -197,7 +197,7 @@ async function loadStu(){const box=$("sList");$("sMsg").textContent="불러오�
       c.append(del);box.append(c)})
   }catch(e){$("sMsg").textContent="학생 목록을 불러오지 못했어요."}}
 $("sAdd").onclick=async()=>{const name=$("sName").value.trim();if(!name){$("sMsg").textContent="학생 이름을 넣어 주세요.";return}
-  $("sAdd").disabled=true;try{const r=await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({add:{name,lvl:+$("sLvl").value,code:$("sCode").value.trim()}})});if(r.status===400){$("sMsg").textContent="그 코드는 쓸 수 없어요 (이미 있거나, 영문·숫자 4~12자가 아님).";$("sAdd").disabled=false;return}if(!r.ok)throw 0;$("sName").value="";$("sCode").value="";await loadStu()}catch(e){$("sMsg").textContent="코드를 만들지 못했어요. 다시 눌러 주세요."}$("sAdd").disabled=false};
+  $("sAdd").disabled=true;try{const r=await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({add:{name,lvl:+$("sLvl").value,code:$("sCode").value.trim()}})});if(r.status===400){const e=await r.json().catch(()=>({}));$("sMsg").textContent=e.detail||"그 코드는 쓸 수 없어요 (이미 있거나, 영문·숫자 4~12자가 아님).";$("sAdd").disabled=false;return}if(!r.ok)throw 0;$("sName").value="";$("sCode").value="";await loadStu()}catch(e){$("sMsg").textContent="코드를 만들지 못했어요. 다시 눌러 주세요."}$("sAdd").disabled=false};
 $("sName").addEventListener("keydown",e=>{if(e.key==="Enter")$("sAdd").click()});
 
 const TB=window.TT_TEXTBOOKS||{};
