@@ -325,8 +325,14 @@ function anim(){
   if(an&&src){an.getByteTimeDomainData(buf);let s=0;for(const x of buf){const d=(x-128)/128;s+=d*d}level+=(Math.min(1,Math.sqrt(s/buf.length)*5)-level)*.5}else level*=.7;
   const now=performance.now();
   if(talker==="partner"&&!pwrap.hidden){pose(frame(now,0));tutor.style.transform=miniT.style.transform="";
-    partnerImg.style.transform=level<.03?"":`translateY(${(-level*10).toFixed(1)}px) rotate(${(Math.sin(now/180)*level*4).toFixed(2)}deg)`;
-    if(now-pFlip>220){pFlip=now;const want=img(pAni,level>.18?"cheer":"idle");if(!partnerImg.src.endsWith(want))partnerImg.src=want}}
+    // 음절마다 통통 튀고(늘었다 줄었다), 고개를 갸웃하고, 크게 말할 땐 표정이 바뀜
+    pLvl+=(level-pLvl)*.35;const peak=level-pLvl;
+    if(peak>.06&&now-pHop>140){pHop=now;pSq=1}
+    pSq*=.86;const sy=1+pSq*.07-(level>.05?.0:0),sx=1-pSq*.05;
+    const tilt=Math.sin(now/420)*(2+level*6)+Math.sin(now/170)*level*3;
+    partnerImg.style.transform=level<.03&&pSq<.02?`rotate(${(Math.sin(now/900)*1.2).toFixed(2)}deg)`:`translateY(${(-level*14-pSq*8).toFixed(1)}px) rotate(${tilt.toFixed(2)}deg) scale(${sx.toFixed(3)},${sy.toFixed(3)})`;
+    if(now-pFlip>(level>.12?260:600)){pFlip=now;const pool=level>.25?["cheer","cheer","thumb"]:level>.08?["idle","cheer","thumb","idle"]:["idle"];
+      const want=img(pAni,pool[Math.floor(Math.random()*pool.length)]);if(!partnerImg.src.endsWith(want))partnerImg.src=want}}
   else{pose(frame(now,level));partnerImg.style.transform="";
     tutor.style.transform=miniT.style.transform=level<.03?"":`translateY(${(-level*4).toFixed(1)}px) rotate(${(Math.sin(now/260)*level*2).toFixed(2)}deg)`}
   requestAnimationFrame(anim)}
@@ -520,7 +526,7 @@ lessonBtn.addEventListener("click",async()=>{
   catch(e){clearInterval(tick);box.hidden=true;stat(e.message)}
   lessonBtn.disabled=false;lessonVisible();msg.textContent="처음 여는 단원은 엘리가 강의를 준비하느라 2~3분 걸려요. 화면을 켜 둔 채로 기다려 주세요. 다음부터는 바로 열려요."});
 const PARTNER_VOICE="pNInz6obpgDQGcFmaJgB";
-let talker="ellie",dlgRun=0;const partnerImg=$("partner"),pwrap=$("pwrap");let pAni="bear",pFlip=0;
+let talker="ellie",dlgRun=0,pLvl=0,pHop=0,pSq=0;const partnerImg=$("partner"),pwrap=$("pwrap");let pAni="bear",pFlip=0;
 function showPartner(name,ani){pAni=ani||pickPartner(name);partnerImg.src=img(pAni,"idle");partnerImg.alt=name||"친구";$("pname").textContent=name||"친구";pwrap.hidden=false;document.querySelector(".char").classList.add("duo")}
 function hidePartner(){pwrap.hidden=true;pwrap.classList.remove("talk");document.querySelector(".char").classList.remove("duo");talker="ellie"}
 function pickPartner(name){const pool=ANI.map(x=>x[0]).filter(a=>a!=="tiger"&&a!==me);let h=0;for(const c of String(name||"x"))h=(h*31+c.charCodeAt(0))>>>0;return pool[h%pool.length]}
