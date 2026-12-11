@@ -228,6 +228,12 @@ function stuDetail(x){const st=x.stats||{n:0,w:0,fixes:[],used:{},days:[]};
   else sec("📘 강의 기록",el("p",{className:"note",textContent:"아직 들은 강의가 없어요."}));
   if((st.fixes||[]).length){const ul=el("ul",{className:"fixl"});st.fixes.slice(0,15).forEach(f=>{const li=el("li");li.append(el("s",{textContent:f.said}),el("b",{className:"en",textContent:"→ "+f.better}));if(f.why)li.append(el("div",{className:"note",textContent:f.why}));ul.append(li)});sec("✏️ 최근 교정",ul)}
   const used=Object.entries(st.used||{});if(used.length){const ul=el("ul",{className:"fixl"});used.forEach(([u,a])=>ul.append(el("li",{textContent:`${u}: ${a.join(" / ")}`})));sec("✅ 사용한 목표 표현",ul)}
+  {const sc=x.scores||[];const box=el("div");
+    if(sc.length){const ul=el("ul",{className:"fixl"});sc.forEach((y,k)=>{const li=el("li",{className:"row"});li.append(el("span",{style:"flex:1",textContent:`${y.d} · ${y.label}`}),el("b",{textContent:y.v+"점"}));const rm=el("button",{type:"button",textContent:"✕",style:"min-height:32px;padding:0 10px"});rm.onclick=async()=>{await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({score:{code:x.code,del:k}})});loadStu()};li.append(rm);ul.append(li)});box.append(ul)}
+    const lb=el("input",{placeholder:"시험 이름 (예: 1학기 중간)"}),v=el("input",{type:"number",min:0,max:100,placeholder:"점수",style:"max-width:110px"}),d=el("input",{type:"date",style:"max-width:170px"}),ad=el("button",{type:"button",className:"blue",textContent:"점수 넣기"});
+    ad.onclick=async()=>{if(v.value==="")return;ad.disabled=true;await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({score:{code:x.code,v:+v.value,label:lb.value,d:d.value}})});loadStu()};
+    box.append(el("div",{className:"row",style:"margin-top:8px"},lb,v,d,ad),el("p",{className:"note",textContent:"학교 영어 시험 점수를 넣어 두면 타이거튜터를 쓰기 전과 후의 변화를 볼 수 있어요."}));
+    sec("📝 학교 시험 점수",box)}
   const del=el("button",{type:"button",textContent:"학생 삭제",className:"danger",style:"margin-top:18px"});let armed=false;
   del.onclick=async()=>{if(!armed){armed=true;del.textContent="한 번 더 누르면 기록까지 삭제";setTimeout(()=>{armed=false;del.textContent="학생 삭제"},4000);return}
     await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({remove:x.code})});stuOpen=null;loadStu()};

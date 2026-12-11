@@ -25,6 +25,9 @@ button.b{background:var(--blue);color:#fff}button.c{background:var(--coral);colo
 .off{opacity:.55}.tag{display:inline-block;border-radius:999px;padding:1px 10px;font-size:12px;font-weight:700;background:#e6f7ee;color:#0f7a43}.off .tag{background:#fde8e4;color:#c2410c}
 .note{font-size:13px;color:var(--mute);margin:6px 0 0}.hidden{display:none}
 h2{font:400 22px Jua,sans-serif;margin:0 0 8px}
+.met{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}.met summary{font-weight:700;cursor:pointer}.met h3{font-size:15px;margin:14px 0 4px}
+.tw{overflow-x:auto;margin-top:8px}.met table{border-collapse:collapse;font-size:13px;width:100%;min-width:560px}.met th,.met td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}.met th:first-child,.met td:first-child{text-align:left}.met th{color:var(--mute);font-weight:700}
+.met ul{margin:4px 0;padding-left:18px;font-size:14px}
 </style>
 </head>
 <body>
@@ -51,7 +54,7 @@ h2{font:400 22px Jua,sans-serif;margin:0 0 8px}
       <div style="margin-top:10px"><button class="b" id="add">학원 추가하고 코드 만들기</button></div>
       <p class="note">한도 0은 제한 없음. 대화 한도는 엘리와 주고받은 대화와 채점 횟수를 합친 수예요.</p>
     </div>
-    <p class="note" id="sum"></p>
+    <div class="row" style="align-items:center"><p class="note" id="sum" style="flex:3"></p><button id="csv" style="flex:0 0 auto">📥 지표 CSV</button></div>
     <div class="grid" id="list"></div>
   </div>
 </main>
@@ -70,7 +73,29 @@ async function call(body){$("msg").textContent="불러오는 중…";
     $("login").classList.add("hidden");$("app").classList.remove("hidden");draw(d)}
   catch(e){$("msg").textContent="서버에 연결하지 못했어요."}}
 const K={chat:"대화",check:"채점",tts:"새 음성",lesson:"새 강의",stt:"받아쓰기",translate:"번역"};
-function draw(d){const box=$("list");box.textContent="";let tot={};
+/* 대략 비용 (원) — 실제 청구서와 다를 수 있어요 */
+const COST={chat:3,check:1,translate:1,tts:35,lesson:250,stt:10};
+const won=w=>Object.entries(COST).reduce((s,[k,v])=>s+(w[k]||0)*v,0);
+function metrics(a){const box=el("details",{className:"met"});box.append(el("summary",{textContent:"📊 주간 지표 · 시험 점수 · 만족도"}));
+  const W=a.weeks||[];
+  if(W.length){const t=el("table");t.append(el("tr",{},...["주(월요일)","활동 학생","학생당 접속","대화","말하기 성공률","끝낸 강의","추정 비용","학생당"].map(x=>el("th",{textContent:x}))));
+    W.forEach(w=>{const c=won(w);t.append(el("tr",{},...[w.week.slice(5),w.students,w.students?(w.visits/w.students).toFixed(1):"-",(w.chat||0)+(w.check||0),w.tries?Math.round(w.ok/w.tries*100)+"%":"-",w.done||0,"₩"+c.toLocaleString(),w.students?"₩"+Math.round(c/w.students).toLocaleString():"-"].map(x=>el("td",{textContent:String(x)}))))});
+    box.append(el("div",{className:"tw"},t),el("p",{className:"note",textContent:"추정 비용은 대화 3원·채점 1원·새 음성 35원·새 강의 250원·받아쓰기 10원으로 계산한 대략값이에요. 정확한 금액은 Anthropic·ElevenLabs 청구서로 확인하세요."}))}
+  else box.append(el("p",{className:"note",textContent:"아직 쌓인 지표가 없어요. 학생이 학생 코드로 쓰기 시작하면 주마다 쌓여요."}));
+  const sc=a.scores||[];box.append(el("h3",{textContent:"📝 시험 점수 (선생님 화면에서 입력)"}));
+  if(sc.length){const by={};sc.forEach(x=>(by[x.name]=by[x.name]||[]).push(x));const ul=el("ul");
+    Object.entries(by).forEach(([n,l])=>{l.sort((p,q)=>p.d<q.d?-1:1);const diff=l.length>1?l[l.length-1].v-l[0].v:null;ul.append(el("li",{textContent:`${n}: ${l.map(x=>`${x.label} ${x.v}점`).join(" → ")}${diff!=null?` (${diff>=0?"+":""}${diff})`:""}`}))});box.append(ul)}
+  else box.append(el("p",{className:"note",textContent:"아직 입력된 점수가 없어요."}));
+  box.append(el("h3",{textContent:"😊 원장님 만족도"}));
+  (a.sats||[]).slice(-5).reverse().forEach(x=>box.append(el("p",{className:"note",textContent:`${x.d} · ${"★".repeat(x.v)}${"☆".repeat(5-x.v)} ${x.note||""}`})));
+  if(a.id!=="main"){const r=el("select");[5,4,3,2,1].forEach(v=>r.append(el("option",{value:v,textContent:"★".repeat(v)})));const n=el("input",{placeholder:"원장님이 한 말 메모"});const b=el("button",{className:"b",textContent:"기록"});
+    b.onclick=()=>call({update:{id:a.id,sat:{v:+r.value,note:n.value}}});box.append(el("div",{className:"row",style:"margin-top:6px"},r,n,b))}
+  return box}
+function csv(d){const rows=[["학원","주","활동학생","접속","대화","채점","말하기시도","말하기성공","끝낸강의","새음성","새강의","추정비용원"]];
+  d.academies.forEach(a=>(a.weeks||[]).forEach(w=>rows.push([a.name,w.week,w.students,w.visits,w.chat||0,w.check||0,w.tries||0,w.ok||0,w.done||0,w.tts||0,w.lesson||0,won(w)])));
+  const b=new Blob(["\ufeff"+rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(",")).join("\n")],{type:"text/csv"});const u=URL.createObjectURL(b);const l=el("a",{href:u,download:`tigertutor-metrics-${d.month}.csv`});document.body.append(l);l.click();l.remove()}
+let LAST=null;
+function draw(d){LAST=d;const box=$("list");box.textContent="";let tot={};
   d.academies.forEach(a=>{Object.entries(a.month||{}).forEach(([k,v])=>tot[k]=(tot[k]||0)+v);
     const c=el("div",{className:"box"+(a.active===false?" off":"")});
     c.append(el("div",{className:"row",style:"align-items:center"},el("h2",{textContent:a.name,style:"flex:1;margin:0"}),el("span",{className:"tag",textContent:a.active===false?"중지":(a.until?`~${a.until}`:"이용 중")})));
@@ -80,6 +105,7 @@ function draw(d){const box=$("list");box.textContent="";let tot={};
     const n=el("div",{className:"nums"});[["학생",a.students+(a.maxStudents?`/${a.maxStudents}`:"")],["오늘 대화",(t.chat||0)+(t.check||0)+(a.daily?`/${a.daily}`:"")],["이번 달 대화",(m.chat||0)+(m.check||0)]].forEach(([k,v])=>n.append(el("div",{},el("b",{textContent:String(v)}),k)));c.append(n);
     c.append(el("p",{className:"note",textContent:"이번 달: "+(Object.entries(m).map(([k,v])=>`${K[k]||k} ${v}`).join(" · ")||"사용 없음")}));
     if(a.memo)c.append(el("p",{className:"note",textContent:"📝 "+a.memo}));
+    c.append(metrics(a));
     if(a.id!=="main"){const det=el("details");det.append(el("summary",{textContent:"설정 바꾸기"}));
       const f=(lab,key,type)=>{const i=el("input",{type:type||"text",value:a[key]??""});i.dataset.k=key;return el("div",{},el("label",{textContent:lab}),i)};
       const g=el("div");g.append(el("div",{className:"row"},f("이름","name"),f("끝나는 날","until","date")),el("div",{className:"row"},f("학생 수","maxStudents","number"),f("학원 하루","daily","number"),f("학생 하루","perStudent","number")),f("메모","memo"));
@@ -89,6 +115,7 @@ function draw(d){const box=$("list");box.textContent="";let tot={};
       g.append(el("div",{className:"row",style:"margin-top:10px"},save,tog,nc));det.append(g);c.append(det)}
     box.append(c)});
   $("sum").textContent=`${d.month} 전체: `+(Object.entries(tot).map(([k,v])=>`${K[k]||k} ${v}`).join(" · ")||"사용 없음")}
+$("csv").onclick=()=>LAST&&csv(LAST);
 $("go").onclick=()=>call();$("code").addEventListener("keydown",e=>{if(e.key==="Enter")call()});
 $("add").onclick=()=>{const name=$("nName").value.trim();if(!name){alert("학원 이름을 넣어 주세요");return}
   call({add:{name,until:$("nUntil").value,maxStudents:+$("nMax").value,daily:+$("nDaily").value,perStudent:+$("nPer").value,memo:$("nMemo").value}});$("nName").value="";$("nMemo").value=""};

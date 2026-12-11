@@ -339,10 +339,28 @@ const getStudents = async (env, aid = "main") => (env.DATA && await env.DATA.get
 const kday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const getAcademies = async env => (env.DATA && await env.DATA.get("academies", "json")) || {};
 // 이용량: 학원별 한 달 한 개 문서 {d:{날짜:{chat,check,lesson,tts}}}
-async function addUsage(env, aid, kind, n = 1) {
+// 지표: 학원별 한 달 한 문서 {d:{날짜:{chat,check,tts,lesson,stt,translate,tries,ok,done,act:{학생코드:횟수}}}}
+async function addUsage(env, aid, patch) {
   if (!env.DATA) return; const day = kday(), key = "use:" + aid + ":" + day.slice(0, 7);
   const u = (await env.DATA.get(key, "json")) || { d: {} }; const d = u.d[day] || (u.d[day] = {});
-  d[kind] = (d[kind] || 0) + n; await env.DATA.put(key, JSON.stringify(u), { expirationTtl: 60 * 60 * 24 * 400 });
+  for (const [k, v] of Object.entries(patch)) {
+    if (k === "act") { if (v) { d.act = d.act || {}; d.act[v] = (d.act[v] || 0) + 1; } }
+    else if (typeof v === "number" && v) d[k] = (d[k] || 0) + v;
+  }
+  await env.DATA.put(key, JSON.stringify(u), { expirationTtl: 60 * 60 * 24 * 400 });
+}
+// 최근 몇 주 지표 (월요일 시작 주 단위)
+async function weekly(env, aid, weeks = 8) {
+  const now = new Date(Date.now() + 9 * 3600e3), months = new Set();
+  for (let i = 0; i < weeks * 7 + 7; i += 7) months.add(new Date(now - i * 864e5).toISOString().slice(0, 7));
+  const days = {};
+  for (const m of months) { const u = await env.DATA.get("use:" + aid + ":" + m, "json"); if (u) Object.assign(days, u.d); }
+  const mon = t => { const x = new Date(t + "T00:00:00Z"); const wd = (x.getUTCDay() + 6) % 7; return new Date(x - wd * 864e5).toISOString().slice(0, 10); };
+  const W = {};
+  for (const [day, d] of Object.entries(days)) { const w = mon(day); const o = W[w] || (W[w] = { week: w, act: {}, days: 0 });
+    o.days++; for (const [k, v] of Object.entries(d)) { if (k === "act") Object.entries(v).forEach(([c, n]) => o.act[c] = (o.act[c] || 0) + n); else o[k] = (o[k] || 0) + v; } }
+  return Object.values(W).sort((a, b) => a.week < b.week ? 1 : -1).slice(0, weeks)
+    .map(o => ({ ...o, students: Object.keys(o.act).length, visits: Object.values(o.act).reduce((a, b) => a + b, 0), act: undefined }));
 }
 async function usedToday(env, aid) {
   if (!env.DATA) return 0; const day = kday(); const u = await env.DATA.get("use:" + aid + ":" + day.slice(0, 7), "json");
@@ -375,16 +393,19 @@ async function progress(env, code, b) {
   let e = L.find(x => x.t === title);
   if (!e) { e = { t: title, u: clean(b.unit, 80), b: clean(b.book, 80), of: 0, step: 0, T: 0, O: 0, sid: "", st: 0, so: 0, n: 0 }; L.unshift(e); }
   const sid = clean(b.sid, 40), tries = num(b.tries, 999), ok = num(b.ok, 999);
-  if (e.sid === sid) { e.T += Math.max(0, tries - e.st); e.O += Math.max(0, ok - e.so); }
-  else { e.T += tries; e.O += ok; e.n = (e.n || 0) + 1; }
+  const dT = e.sid === sid ? Math.max(0, tries - e.st) : tries, dO = e.sid === sid ? Math.max(0, ok - e.so) : ok;
+  const wasDone = e.of && e.step >= e.of;
+  e.T += dT; e.O += dO; if (e.sid !== sid) e.n = (e.n || 0) + 1;
   e.sid = sid; e.st = tries; e.so = ok;
   e.of = num(b.of, 99) || e.of; e.step = Math.max(e.step, num(b.step, 99)); e.at = Date.now();
   if (b.unit) e.u = clean(b.unit, 80); if (b.book) e.b = clean(b.book, 80);
   st.lessons = [e, ...L.filter(x => x !== e)].slice(0, 30);
+  const delta = { tries: dT, ok: dO, done: !wasDone && e.of && e.step >= e.of ? 1 : 0 };
   const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   if ((st.days || [])[0] !== day) st.days = [day, ...(st.days || [])].slice(0, 60);
   st.last = Date.now();
   await env.DATA.put(key, JSON.stringify(st));
+  return delta;
 }
 
 export default {
@@ -451,6 +472,7 @@ export default {
           if ("until" in u) a.until = /^\d{4}-\d{2}-\d{2}$/.test(u.until || "") ? u.until : "";
           if ("maxStudents" in u) a.maxStudents = lim(u.maxStudents, a.maxStudents, 500); if ("daily" in u) a.daily = lim(u.daily, a.daily, 100000);
           if ("perStudent" in u) a.perStudent = lim(u.perStudent, a.perStudent, 5000); if ("memo" in u) a.memo = clean(u.memo, 200);
+          if (u.sat) { a.sats = Array.isArray(a.sats) ? a.sats : []; a.sats.push({ d: kday(), v: Math.max(1, Math.min(5, +u.sat.v || 3)), note: clean(u.sat.note, 300) }); a.sats = a.sats.slice(-24); }
           if (u.newCodes) { const t = "T" + newCode(taken); taken.add(t); a.teacher = t; a.access = newCode(taken); } }
         await env.DATA.put("academies", JSON.stringify(all));
       }
@@ -461,7 +483,8 @@ export default {
         const sum = {}; Object.values(u.d).forEach(d => Object.entries(d).forEach(([k, v]) => sum[k] = (sum[k] || 0) + v));
         const st = await getStudents(env, id);
         const base = id === "main" ? { name: "기본 학원 (처음 만든 코드)", active: true, until: "", maxStudents: 0, daily: +env.MAIN_DAILY || 0, perStudent: +env.PER_STUDENT || 0 } : all[id];
-        return { id, ...base, students: Object.keys(st).length, month: sum, today: u.d[kday()] || {} };
+        const scores = Object.entries(st).flatMap(([c, s]) => (s.scores || []).map(x => ({ code: c, name: s.name, ...x })));
+        return { id, ...base, students: Object.keys(st).length, month: sum, today: { ...(u.d[kday()] || {}), act: undefined }, weeks: await weekly(env, id), scores };
       }));
       return json({ academies: list, month }, 200, cors);
     }
@@ -489,7 +512,7 @@ export default {
       if (student && per) { const st = await env.DATA.get("stats:" + student, "json");
         if (st && st.today && st.today.d === kday() && st.today.n >= per) return json({ error: "limit", detail: "오늘 대화를 많이 했어요. 내일 또 해요!" }, 429, cors); }
     }
-    const count = kind => ctx.waitUntil(addUsage(env, aid, kind).catch(() => {}));
+    const count = kind => ctx.waitUntil(addUsage(env, aid, { [kind]: 1, act: kind === "chat" || kind === "check" || kind === "stt" ? (student || "") : "" }).catch(() => {}));
 
     if (path === "/stt") { count("stt"); return stt(req, env, cors); }
     const b = await req.json().catch(() => ({}));
@@ -509,6 +532,10 @@ export default {
         const c = want || newCode(taken); all[c] = { name: clean(b.add.name, 30) || "학생", lvl: [1, 2, 3].includes(+b.add.lvl) ? +b.add.lvl : 0, created: Date.now() };
         if (idx) idx[c] = aid; }
       if (b.remove && all[b.remove]) { delete all[b.remove]; if (idx) delete idx[b.remove]; await env.DATA.delete("stats:" + b.remove); }
+      if (b.score && all[b.score.code]) { const s0 = all[b.score.code]; s0.scores = Array.isArray(s0.scores) ? s0.scores : [];
+        if (b.score.del != null) s0.scores.splice(+b.score.del, 1);
+        else { const v = Math.max(0, Math.min(100, +b.score.v)); if (Number.isFinite(v)) s0.scores.push({ d: /^\d{4}-\d{2}-\d{2}$/.test(b.score.d || "") ? b.score.d : kday(), v, label: clean(b.score.label, 40) || "시험" }); }
+        s0.scores = s0.scores.slice(-30); }
       if (b.rename && all[b.rename.code]) all[b.rename.code].name = clean(b.rename.name, 30) || all[b.rename.code].name;
       if (Object.keys(all).length > 500) return json({ error: "too_many" }, 400, cors);
       await env.DATA.put(sKey(aid), JSON.stringify(all));
@@ -523,7 +550,7 @@ export default {
       await env.DATA.put(cKey(aid), JSON.stringify(c));
       return json(c, 200, cors);
     }
-    if (path === "/progress") { if (student && env.DATA) await progress(env, student, b); return json({ ok: true }, 200, cors); }
+    if (path === "/progress") { if (student && env.DATA) { const dl = await progress(env, student, b); if (dl) ctx.waitUntil(addUsage(env, aid, { ...dl, act: student }).catch(() => {})); } return json({ ok: true }, 200, cors); }
     if (path === "/chat") { count("chat"); return chat(b, env, cors, ctx, student); }
     if (path === "/tts") { const r = await tts(b, env, cors); if (r.headers.get("x-tts") !== "cache") count("tts"); return r; }
     if (path === "/translate") { count("translate"); return translate(b, env, cors); }
