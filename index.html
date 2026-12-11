@@ -706,7 +706,8 @@ function printNote(L,score,tries){
   const o=document.createElement("div");o.id="pnote";o.innerHTML=`<div class="pbar"><button type="button" id="pPrint">🖨️ 인쇄 / PDF로 저장</button><button type="button" class="g" id="pClose">닫기</button></div><div class="doc">${h}</div>`;
   document.body.appendChild(o);document.getElementById("pClose").onclick=()=>o.remove();document.getElementById("pPrint").onclick=()=>window.print();
 }
-function runLesson(L){
+let reportNow=null;document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&reportNow)reportNow()});
+function runLesson(L){reportNow&&reportNow();
   chat.querySelector(".empty")?.remove();
   chat.querySelectorAll(".lesson").forEach(x=>x.remove());stopVoice();hidePartner();
   const box=document.createElement("div");box.className="lesson";chat.appendChild(box);
@@ -715,7 +716,11 @@ function runLesson(L){
   const B=(label,cls,fn)=>{const b=E("button",cls||"",label);b.type="button";b.onclick=fn;return b};
   const plain=v=>String(v||"").replace(/\[[^\]]*\]\s*/g,"");
   const line=(en,ko,who,voice)=>{const d=E("div","ln");d.append(B("🔊","sp",()=>speak(en,voice)));const t=E("div","t");if(who)t.append(E("div","who",who));t.append(E("div","e en",en));if(ko)t.append(E("div","k",ko));d.append(t);return d};
-  const mark=(ok)=>{tries++;if(ok){score++;mood="cheer";moodUntil=performance.now()+1500}else{mood="sad";moodUntil=performance.now()+1200}};
+  /* 선생님 화면 '학생 기록'으로 보낼 진도 (학생 코드로 들어왔을 때만 서버에 남음) */
+  const sid=Math.random().toString(36).slice(2,10);let maxStep=0,dirty=false,marks=0;
+  const report=()=>{if(!dirty||!API)return;dirty=false;try{apiFetch("/progress",{method:"POST",headers:headers(),keepalive:true,body:JSON.stringify({sid,title:L.title,unit:cur&&cur.name,book:cur&&cur.book,step:maxStep,of:N,tries,ok:score})}).catch(()=>{})}catch(e){}};
+  reportNow=report;
+  const mark=(ok)=>{tries++;dirty=true;if(++marks%5===0)report();if(ok){score++;mood="cheer";moodUntil=performance.now()+1500}else{mood="sad";moodUntil=performance.now()+1200}};
   function speakTask(target,ko,accept,resultEl,label){
     const wrap=E("div","lbtn");
     const rb=B(label||"🎤 말하기","rec",async()=>{if(R){stopRec();return}
@@ -730,7 +735,7 @@ function runLesson(L){
   }
   const TAG={intro:"도입",dialogue:"모델 대화",expression:"표현",words:"단어",grammar:"문법",check:"확인 문제",drill:"바꿔 말하기",roleplay:"역할극",quiz:"말하기 퀴즈",summary:"정리"};
   function toTop(){const y=box.getBoundingClientRect().top+window.scrollY-12;window.scrollTo(0,Math.max(0,y))}
-  function render(){
+  function render(){if(i+1>maxStep){maxStep=i+1;dirty=true}if(L.steps[i]&&L.steps[i].type==="summary")report();
     const st=L.steps[i];box.textContent="";dlgRun++;stopVoice();
     if(st.type==="roleplay")showPartner("나",me);else if(st.type!=="dialogue")hidePartner();
     const top=E("div","lt");top.append(E("span","",`📘 ${L.title}`),E("span","",`${TAG[st.type]||""} · ${i+1}/${N}`));box.append(top);
@@ -785,7 +790,7 @@ function runLesson(L){
     if(st.say)show(plain(st.say),st.teach_ko?"":"",st.say);
     if(st.teach_ko)speak(st.teach_ko);else if(st.say)speak(st.say);
   }
-  function finish(){hidePartner();box.querySelector(".lbtn:last-child")?.remove();
+  function finish(){report();hidePartner();box.querySelector(".lbtn:last-child")?.remove();
     topic=T[0];hist=[];const open="[excited] Great job today! Now let's chat. Try to use today's expressions!";
     add("ai","Great job today! Now let's chat. Try to use today's expressions!",null,"오늘 정말 잘했어! 이제 대화해 보자. 오늘 배운 표현을 써 봐!",open);hist.push({r:"Ellie",t:"Great job today! Now let's chat."});show("Great job today! Now let's chat.","오늘 배운 표현을 써 봐요!",open);speak(open)}
   render();

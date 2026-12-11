@@ -14,6 +14,8 @@
 <title>타이거튜터 선생님</title>
 <link href="https://fonts.googleapis.com/css2?family=Jua&family=Nunito:wght@600;800&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
 <style>
+.lrec{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:10px}.lrec li{line-height:1.4}.lbar2{height:6px;border-radius:6px;background:#e4e7f2;margin-top:4px;overflow:hidden}.lbar2 i{display:block;height:100%;background:#ff6b4a}
+
 html{word-break:keep-all;overflow-wrap:break-word;line-break:strict}
 #pnote h1,#pnote h2{text-wrap:balance}
 
@@ -180,6 +182,13 @@ async function loadStu(){const box=$("sList");$("sMsg").textContent="불러오�
       const h=el("div",{className:"row"});h.append(el("h2",{textContent:x.name+(x.lvl?` · 중${x.lvl}`:""),style:"flex:1;font-size:20px"}),el("span",{className:"code",textContent:x.code}));c.append(h);
       c.append(el("p",{className:"note",textContent:`마지막 접속 ${ago(st.last)} · 최근 ${(st.days||[]).length}일 접속`}));
       const n=el("div",{className:"nums"});[["말한 문장",st.n],["영어 단어",st.w],["고친 표현",(st.fixes||[]).length]].forEach(([k,v])=>n.append(el("div",{},el("b",{textContent:String(v||0)}),k)));c.append(n);
+      const LS=st.lessons||[];const T=LS.reduce((a,x)=>a+(x.T||0),0),O=LS.reduce((a,x)=>a+(x.O||0),0);
+      if(LS.length){const n2=el("div",{className:"nums"});[["들은 강의",LS.length],["말하기 연습",T],["성공률",T?Math.round(O/T*100)+"%":"-"]].forEach(([k,v])=>n2.append(el("div",{},el("b",{textContent:String(v)}),k)));c.append(n2);
+        const dd=el("details");dd.open=true;dd.append(el("summary",{textContent:"📘 강의 기록"}));const ul=el("ul",{className:"lrec"});
+        LS.slice(0,10).forEach(x=>{const li=el("li");const done=x.of&&x.step>=x.of;
+          li.append(el("b",{textContent:x.t}),el("br"),el("span",{className:"note",textContent:[x.b,x.u].filter(Boolean).join(" · ")+(x.b||x.u?" · ":"")+(done?"끝까지 완료":`${x.step}/${x.of||"?"}단계`)+` · 말하기 ${x.O||0}/${x.T||0} 성공`+(x.n>1?` · ${x.n}번 공부`:"")+` · ${ago(x.at)}`}));
+          const bar=el("div",{className:"lbar2"});const f=el("i");f.style.width=Math.round(100*Math.min(1,(x.step||0)/(x.of||1)))+"%";bar.append(f);li.append(bar);ul.append(li)});
+        dd.append(ul);c.append(dd)}
       const used=Object.entries(st.used||{});if(used.length){const dd=el("details");dd.append(el("summary",{textContent:"사용한 목표 표현"}));const ul=el("ul");used.forEach(([u,a])=>ul.append(el("li",{textContent:`${u}: ${a.join(" / ")}`})));dd.append(ul);c.append(dd)}
       if((st.fixes||[]).length){const dd=el("details");dd.append(el("summary",{textContent:"최근 교정"}));const ul=el("ul");st.fixes.slice(0,10).forEach(f=>{const li=el("li");li.append(el("s",{textContent:f.said})," → ",el("b",{className:"en",textContent:f.better}),f.why?` (${f.why})`:"");ul.append(li)});dd.append(ul);c.append(dd)}
       const del=el("button",{type:"button",textContent:"학생 삭제",style:"margin-top:8px"});let armed=false;

@@ -324,6 +324,27 @@ async function recordStats(env, code, b, out) {
   await env.DATA.put(key, JSON.stringify(st));
 }
 
+async function progress(env, code, b) {
+  const key = "stats:" + code;
+  const st = (await env.DATA.get(key, "json")) || { n: 0, w: 0, fixes: [], used: {}, days: [] };
+  const title = clean(b.title, 120); if (!title) return;
+  const num = (v, max) => Math.max(0, Math.min(max, Math.floor(+v || 0)));
+  const L = Array.isArray(st.lessons) ? st.lessons : [];
+  let e = L.find(x => x.t === title);
+  if (!e) { e = { t: title, u: clean(b.unit, 80), b: clean(b.book, 80), of: 0, step: 0, T: 0, O: 0, sid: "", st: 0, so: 0, n: 0 }; L.unshift(e); }
+  const sid = clean(b.sid, 40), tries = num(b.tries, 999), ok = num(b.ok, 999);
+  if (e.sid === sid) { e.T += Math.max(0, tries - e.st); e.O += Math.max(0, ok - e.so); }
+  else { e.T += tries; e.O += ok; e.n = (e.n || 0) + 1; }
+  e.sid = sid; e.st = tries; e.so = ok;
+  e.of = num(b.of, 99) || e.of; e.step = Math.max(e.step, num(b.step, 99)); e.at = Date.now();
+  if (b.unit) e.u = clean(b.unit, 80); if (b.book) e.b = clean(b.book, 80);
+  st.lessons = [e, ...L.filter(x => x !== e)].slice(0, 30);
+  const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  if ((st.days || [])[0] !== day) st.days = [day, ...(st.days || [])].slice(0, 60);
+  st.last = Date.now();
+  await env.DATA.put(key, JSON.stringify(st));
+}
+
 export default {
   async fetch(req, env, ctx) {
     const origin = req.headers.get("Origin") || "";
@@ -384,6 +405,7 @@ export default {
       await env.DATA.put(CUR_KEY, JSON.stringify(c));
       return json(c, 200, cors);
     }
+    if (path === "/progress") { if (student && env.DATA) await progress(env, student, b); return json({ ok: true }, 200, cors); }
     if (path === "/chat") return chat(b, env, cors, ctx, student);
     if (path === "/tts") return tts(b, env, cors);
     if (path === "/translate") return translate(b, env, cors);
