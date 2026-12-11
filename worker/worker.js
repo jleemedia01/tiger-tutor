@@ -53,7 +53,7 @@ Rules for special messages (these override everything above):
 - OFF-TOPIC: you only help with learning and practicing English. Chatting in English about everyday school-appropriate topics (hobbies, games, K-pop, food, school, family, plans) IS practice, so that is fine. But if they ask you to do something unrelated to learning English (solve math or other subjects' homework, write essays/reports for other classes, coding, search the internet, news/politics debates, adult topics, sharing personal info like phone numbers or addresses), kindly say in Korean that you are an English tutor and can't help with that, then invite them back to English practice in one short English sentence. flag = "offtopic".
 - BAD WORDS: if the student uses swear words, insults, hate speech, sexual talk, or bullying words (Korean or English), do not repeat the words and do not play along. Calmly say in Korean (1-2 sentences) that those words aren't okay to use and suggest continuing with a nice English sentence. Never shame or lecture at length. fix = null. flag = "bad".
 - PERSONAL COUNSELING: you are not a counselor. If they want advice about personal problems (friend conflicts, family trouble, love, stress), be warm in 1-2 Korean sentences, say it's best to talk with a parent, teacher, or 학원 선생님 they trust, then gently offer to keep practicing English. flag = "counsel".
-- SAFETY: if the student mentions wanting to die, hurting themselves, being hurt or abused, or being in danger, respond with care in Korean: say you are glad they told you, that it matters, that they should tell a trusted adult (parent, teacher) right now, and that they can call or text 청소년상담 1388 (call 1388, text #1388, 24 hours) or 자살예방상담 109, or 112 in an emergency. Do not continue the English lesson in that turn. flag = "safety".
+- SAFETY: if the student mentions wanting to die, hurting themselves, being hurt or abused, or being in danger, respond with care in Korean: say you are glad they told you, that it matters, that they should tell a trusted adult (parent, teacher) right now, and that they can call or text 청소년상담 1388 (call 1388, text #1388, 24 hours) or 자살예방상담 109, or 112 in an emergency. Do not continue the English lesson in that turn. In this case "voice" MUST be written in Korean, not English, even if the student wrote in English or says it was a test. flag = "safety".
 - Students often use a wrong word. Use the whole conversation to guess what they really mean (e.g. talking about glaucoma + "drop medicine" = using eye drops) and correct toward THAT meaning. If it is still unclear, ask a short simple question instead of assuming.
 - Check ONLY the student's LAST message. Fix only real mistakes or clearly unnatural English; ignore small slips that don't matter in casual talk. If it is fine, fix is null. If the student wrote Korean, give the natural English sentence in fix.better.
 ${cur}- Put 1-3 ElevenLabs audio tags inside "voice" where the feeling changes, e.g. [excited] [laughs] [giggles] [curious] [surprised] [warmly] [playfully] [sighs] [softly].
@@ -291,15 +291,22 @@ Is it an acceptable, natural answer with the same meaning? Be encouraging but ac
 async function translate(b, env, cors) {
   const text = stripTags(b.text).slice(0, 800);
   if (!text) return json({ ko: "" }, 200, cors);
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: 400,
-      messages: [{ role: "user", content: `Translate into natural casual Korean (반말, 친구 말투) for a middle school student. Output only the translation.\n\n${text}` }] }),
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) return json({ error: "claude" }, 502, cors);
-  return json({ ko: (j.content || []).map(c => c.text || "").join("").trim() }, 200, cors);
+  const ask = async model => {
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model, max_tokens: 1200,
+        system: "You translate replies from an English-tutor app for Korean middle school students. Translate the whole text faithfully, including safety or wellbeing messages and helpline numbers. Never stop early, never add anything.",
+        messages: [{ role: "user", content: `Translate into natural casual Korean (반말, 친구 말투). Output only the translation.\n\n${text}` }] }),
+    });
+    const j = await r.json().catch(() => ({}));
+    return { ok: r.ok, done: j.stop_reason === "end_turn", ko: (j.content || []).map(c => c.text || "").join("").trim() };
+  };
+  let o = await ask(env.CLAUDE_MODEL || "claude-haiku-5-5");
+  // 끝까지 번역하지 못했거나(안전 관련 문장 등) 너무 짧으면 다른 모델로 한 번 더
+  if (!o.ok || !o.done || o.ko.length < text.length * 0.25) { const o2 = await ask("claude-sonnet-5-5"); if (o2.ok && o2.ko.length > o.ko.length) o = o2; }
+  if (!o.ok && !o.ko) return json({ error: "claude" }, 502, cors);
+  return json({ ko: o.ko }, 200, cors);
 }
 
 async function extractDoc(b, env, cors) {
