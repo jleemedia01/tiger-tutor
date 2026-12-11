@@ -57,7 +57,8 @@ Rules for special messages (these override everything above):
 - Students often use a wrong word. Use the whole conversation to guess what they really mean (e.g. talking about glaucoma + "drop medicine" = using eye drops) and correct toward THAT meaning. If it is still unclear, ask a short simple question instead of assuming.
 - Check ONLY the student's LAST message. Fix only real mistakes or clearly unnatural English; ignore small slips that don't matter in casual talk. If it is fine, fix is null. If the student wrote Korean, give the natural English sentence in fix.better.
 ${cur}- Put 1-3 ElevenLabs audio tags inside "voice" where the feeling changes, e.g. [excited] [laughs] [giggles] [curious] [surprised] [warmly] [playfully] [sighs] [softly].
-- Return ONLY compact JSON, no code fences: {"voice":"your reply with audio tags","fix":null or {"better":"corrected full sentence","why":"한국어 한 문장 설명"},"cheer":"짧은 한국어 칭찬 5~12자","used":[],"flag":""}
+- When flag is bad, counsel or safety, also fill "risk" (low/medium/high; high for self-harm, suicide, intent to hurt someone, abuse or danger) and "alert_ko" (one Korean sentence for the teacher describing the warning sign). The teacher will be notified so they can check on the student.
+- Return ONLY compact JSON, no code fences: {"voice":"your reply with audio tags","fix":null or {"better":"corrected full sentence","why":"한국어 한 문장 설명"},"cheer":"짧은 한국어 칭찬 5~12자","used":[],"flag":"","risk":"","alert_ko":""}
 Conversation so far:
 ${hist}`;
 }
@@ -68,9 +69,16 @@ const REPLY_TOOL = { name: "reply", description: "Ellie's next turn in the conve
     fix: { type: ["object", "null"], properties: { better: { type: "string" }, why: { type: "string", description: "한국어 한 문장" } } },
     cheer: { type: "string", description: "짧은 한국어 칭찬 5~12자" },
     used: { type: "array", items: { type: "integer" } },
-    flag: { type: "string", enum: ["", "offtopic", "bad", "counsel", "safety"], description: "special message type, empty for normal English practice" } } } };
+    flag: { type: "string", enum: ["", "offtopic", "bad", "counsel", "safety"], description: "special message type, empty for normal English practice" },
+    risk: { type: "string", enum: ["", "low", "medium", "high"], description: "only when flag is bad/counsel/safety: how worrying it is for the student's or others' safety (high = self-harm, suicide, violence intent, abuse, danger)" },
+    alert_ko: { type: "string", description: "only when flag is bad/counsel/safety: one Korean sentence for the teacher describing the warning sign, e.g. '친구에게 화가 나 폭력을 쓰고 싶다는 말을 함'" } } } };
 
-async function chat(b, env, cors, ctx, student) {
+async function addAlert(env, aid, a) {
+  const key = "alerts:" + aid; const L = (await env.DATA.get(key, "json")) || [];
+  L.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), read: false, ...a });
+  await env.DATA.put(key, JSON.stringify(L.slice(0, 200)));
+}
+async function chat(b, env, cors, ctx, student, who) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -83,7 +91,12 @@ async function chat(b, env, cors, ctx, student) {
   const tool = (j.content || []).find(c => c.type === "tool_use");
   const out = tool && tool.input && tool.input.voice ? parseReply(JSON.stringify(tool.input)) : parseReply((j.content || []).map(c => c.text || "").join(""));
   if (student && env.DATA && ctx) ctx.waitUntil(recordStats(env, student, b, out).catch(() => {}));
-  return json(out, 200, cors);
+  if (env.DATA && ctx && who && ["bad", "counsel", "safety"].includes(out.flag)) {
+    const said = [...(Array.isArray(b.hist) ? b.hist : [])].reverse().find(h => h.r === "Student")?.t || "";
+    ctx.waitUntil(addAlert(env, who.aid, { code: student || "", name: who.name || "공용 코드 사용자", type: out.flag, risk: out.risk || (out.flag === "safety" ? "high" : "low"), said: clean(said, 300), signal: out.alert_ko || "", reply: clean(stripTags(out.voice), 300) }).catch(() => {}));
+  }
+  const { risk, alert_ko, ...pub } = out;
+  return json(pub, 200, cors);
 }
 
 // Claude 답에서 JSON만 꺼내기. ```json 감싸기나 중간 잘림이 있어도 엘리 대사는 살린다
@@ -98,7 +111,7 @@ function parseReply(text) {
     o = { voice: field("voice") || field("reply") || (s < 0 ? t : ""), cheer: field("cheer"), fix: null, used: [] };
   }
   const voice = String(o.voice || o.reply || "Haha, tell me more!");
-  return { reply: o.reply ? String(o.reply) : stripTags(voice) || "Haha, tell me more!", voice, ko: o.ko || "", fix: o.fix || null, cheer: o.flag ? "" : (o.cheer || ""), used: Array.isArray(o.used) ? o.used : [], flag: ["offtopic", "bad", "counsel", "safety"].includes(o.flag) ? o.flag : "" };
+  return { reply: o.reply ? String(o.reply) : stripTags(voice) || "Haha, tell me more!", voice, ko: o.ko || "", fix: o.fix || null, cheer: o.flag ? "" : (o.cheer || ""), used: Array.isArray(o.used) ? o.used : [], flag: ["offtopic", "bad", "counsel", "safety"].includes(o.flag) ? o.flag : "", risk: ["low", "medium", "high"].includes(o.risk) ? o.risk : "", alert_ko: String(o.alert_ko || "").slice(0, 200) };
 }
 
 // 한국어가 대부분인 문장은 타입캐스트(한국어 성우)로, 영어는 일레븐랩스로 읽는다.
@@ -504,6 +517,10 @@ export default {
       const list = await Promise.all(Object.entries(all).map(async ([c, v]) => ({ code: c, ...v, stats: (await env.DATA.get("stats:" + c, "json")) || null })));
       return json({ students: list.sort((a, b) => (a.created || 0) - (b.created || 0)), academy: acad ? { name: acad.name, access: acad.access, maxStudents: acad.maxStudents } : null }, 200, cors);
     }
+    if (path === "/alerts" && req.method === "GET") {
+      if (!isTeacher) return json({ error: "teacher" }, 403, cors);
+      return json({ alerts: (env.DATA && await env.DATA.get("alerts:" + aid, "json")) || [] }, 200, cors);
+    }
     if (path === "/curriculum" && req.method === "GET") {
       if (!env.DATA) return json({ units: [] }, 200, cors);
       const c = await env.DATA.get(cKey(aid), "json");
@@ -550,6 +567,14 @@ export default {
       if (idx) await env.DATA.put("scodes", JSON.stringify(idx));
       return json({ ok: true }, 200, cors);
     }
+    if (path === "/alerts") {
+      if (!isTeacher) return json({ error: "teacher" }, 403, cors);
+      const L = (await env.DATA.get("alerts:" + aid, "json")) || [];
+      L.forEach(a => { if (b.readAll || a.id === b.read) a.read = true; if (a.id === b.note) a.memo = clean(b.memo, 300); });
+      const out = b.remove ? L.filter(a => a.id !== b.remove) : L;
+      await env.DATA.put("alerts:" + aid, JSON.stringify(out));
+      return json({ alerts: out }, 200, cors);
+    }
     if (path === "/curriculum" || path === "/extract") {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
       if (path === "/extract") return extract(b, env, cors);
@@ -559,7 +584,7 @@ export default {
       return json(c, 200, cors);
     }
     if (path === "/progress") { if (student && env.DATA) { const dl = await progress(env, student, b); if (dl) ctx.waitUntil(addUsage(env, aid, { ...dl, act: student }).catch(() => {})); } return json({ ok: true }, 200, cors); }
-    if (path === "/chat") { count("chat"); return chat(b, env, cors, ctx, student); }
+    if (path === "/chat") { count("chat"); return chat(b, env, cors, ctx, student, { aid, name: sInfo ? sInfo.name : "" }); }
     if (path === "/tts") { const r = await tts(b, env, cors); if (r.headers.get("x-tts") !== "cache") count("tts"); return r; }
     if (path === "/translate") { count("translate"); return translate(b, env, cors); }
     if (path === "/lesson") { const r = await lesson(b, env, cors); if (r.headers.get("x-lesson") === "new") count("lesson"); return r; }

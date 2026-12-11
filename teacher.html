@@ -14,6 +14,12 @@
 <title>타이거튜터 선생님</title>
 <link href="https://fonts.googleapis.com/css2?family=Jua&family=IBM+Plex+Sans+KR:wght@700&family=Nunito:wght@600;800&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
 <style>
+.anum{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:#e5484d;color:#fff;font-size:12px;margin-left:4px}
+.abanner{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fde8e8;color:#7a1010;border:2px solid #e5484d;border-radius:14px;padding:10px 14px;margin:6px 0 12px}.abanner button{background:#e5484d;color:#fff;min-height:36px}
+.acard{border:2px solid var(--line);border-radius:16px;padding:14px 16px;margin:10px 0;background:var(--card)}.acard.r-high{border-color:#e5484d}.acard.r-medium{border-color:#f59e0b}.acard.read{opacity:.6}
+.acard .rk{border-radius:999px;padding:2px 10px;font-size:13px;font-weight:800;background:var(--line)}.acard.r-high .rk{background:#e5484d;color:#fff}.acard.r-medium .rk{background:#f59e0b;color:#1b1300}
+.acard .sig{font-weight:700;margin:8px 0 4px}.acard .said{background:var(--bg);border-radius:12px;padding:8px 12px;margin:6px 0}.acard .said small{color:var(--mute);display:block}
+
 .brand{font-family:'IBM Plex Sans KR','Noto Sans KR',sans-serif!important;font-weight:700!important;letter-spacing:-.02em}
 
 .docup{margin:14px 0;padding:14px;border:2px dashed var(--line);border-radius:16px}.docbtn{display:inline-flex;align-items:center;min-height:48px;padding:0 18px;border-radius:12px;background:var(--coral,#ff6b4a);color:#fff;font-weight:700;font-size:16px;cursor:pointer}
@@ -91,7 +97,9 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
     <p class="note" id="lmsg">GitHub에 등록한 TEACHER_CODE를 넣으세요. 따로 만들지 않았다면 학원 코드(ACCESS_CODE)와 같아요.</p>
   </div>
 
-  <div class="tabs hidden" id="tabs"><button type="button" data-t="editor" aria-pressed="true">교과 과정</button><button type="button" data-t="students" aria-pressed="false">학생 관리</button></div>
+  <div class="tabs hidden" id="tabs"><button type="button" data-t="editor" aria-pressed="true">교과 과정</button><button type="button" data-t="students" aria-pressed="false">학생 관리</button><button type="button" data-t="alerts" aria-pressed="false">🚨 알림 <span id="alertN" class="anum" hidden></span></button></div>
+  <div id="alertBanner" class="abanner hidden" role="alert"></div>
+  <div id="alerts" class="hidden"><div class="row" style="margin:6px 0 10px"><p class="note" style="flex:1;margin:0">엘리가 학생의 위험한 말이나 해서는 안 되는 말을 감지하면 여기로 알려 드려요. 위험도가 높으면 바로 학생과 이야기하고, 필요하면 보호자에게 연락해 주세요.</p><button type="button" id="aReadAll">모두 확인함</button></div><div id="aList"></div></div>
 
   <div id="students" class="hidden">
     <p class="note">학생 이름을 넣고 코드를 만들어 나눠 주세요. 학생은 타이거튜터 첫 화면 <b>내 코드</b> 칸에 이 코드를 넣으면 돼요. 이름 말고 다른 개인정보는 받지 않아요.</p>
@@ -142,7 +150,7 @@ async function load(){
     store.set("ttTeacher",$("code").value.trim());
     C={title:d.title||"",book:d.book||"",units:Array.isArray(d.units)?d.units:[],current:d.current||""};
     if(!C.units.length)C.units.push({id:uid(),name:"1단원",lvl:0,ex:[],words:[],text:""});
-    $("login").classList.add("hidden");$("tabs").classList.remove("hidden");tab("editor");
+    $("login").classList.add("hidden");$("tabs").classList.remove("hidden");tab("editor");loadAlerts();setInterval(loadAlerts,60000);
     $("title").value=C.title;render();stdBooks();stat(d.updated?"마지막 저장: "+new Date(d.updated).toLocaleString("ko-KR"):"아직 저장한 적 없어요");
   }catch(e){$("lmsg").textContent="서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요."}
 }
@@ -208,7 +216,26 @@ function render(){
 }
 addEventListener("resize",(()=>{let w=innerWidth>=1024;return()=>{const n=innerWidth>=1024;if(n!==w){w=n;render()}}})());
 function tab(t){document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===t));
-  $("editor").classList.toggle("hidden",t!=="editor");$("bar").classList.toggle("hidden",t!=="editor");$("students").classList.toggle("hidden",t!=="students");if(t==="students")loadStu()}
+  $("editor").classList.toggle("hidden",t!=="editor");$("bar").classList.toggle("hidden",t!=="editor");$("students").classList.toggle("hidden",t!=="students");$("alerts").classList.toggle("hidden",t!=="alerts");if(t==="students")loadStu();if(t==="alerts")drawAlerts()}
+/* ---------- 학생 안전 알림 ---------- */
+let ALERTS=[];
+const ATYPE={safety:"위험 신호",bad:"해서는 안 되는 말",counsel:"개인 고민 상담"},ARISK={high:"높음",medium:"보통",low:"낮음"};
+async function loadAlerts(){try{const r=await apiFetch("/alerts",{headers:H()});if(!r.ok)return;ALERTS=(await r.json()).alerts||[];badge();if(!$("alerts").classList.contains("hidden"))drawAlerts()}catch(e){}}
+function badge(){const un=ALERTS.filter(a=>!a.read),hi=un.filter(a=>a.risk==="high");const n=$("alertN");n.hidden=!un.length;n.textContent=un.length;
+  const b=$("alertBanner");b.classList.toggle("hidden",!hi.length);if(hi.length){b.textContent="";b.append(el("b",{textContent:`🚨 위험도 높은 알림 ${hi.length}건`}),` · ${[...new Set(hi.map(a=>a.name))].join(", ")} 학생을 먼저 확인해 주세요. `);const go=el("button",{type:"button",textContent:"알림 보기"});go.onclick=()=>tab("alerts");b.append(go)}}
+async function postAlert(body){const r=await apiFetch("/alerts",{method:"POST",headers:H(),body:JSON.stringify(body)});if(r.ok){ALERTS=(await r.json()).alerts||[];badge();drawAlerts()}}
+function drawAlerts(){const box=$("aList");box.textContent="";if(!ALERTS.length){box.append(el("p",{className:"note",textContent:"아직 알림이 없어요."}));return}
+  ALERTS.forEach(a=>{const c=el("div",{className:"acard r-"+(a.risk||"low")+(a.read?" read":"")});
+    c.append(el("div",{className:"row"},el("span",{className:"rk",textContent:"위험도 "+(ARISK[a.risk]||"낮음")}),el("b",{textContent:`${a.name}${a.code?` (${a.code})`:""}`,style:"flex:1"}),el("span",{className:"note",textContent:`${ATYPE[a.type]||a.type} · ${new Date(a.at).toLocaleString("ko-KR",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})}`})));
+    if(a.signal)c.append(el("p",{className:"sig",textContent:"⚠️ "+a.signal}));
+    if(a.said)c.append(el("div",{className:"said"},el("small",{textContent:"학생이 한 말"}),el("div",{textContent:a.said})));
+    if(a.reply)c.append(el("p",{className:"note",textContent:"엘리의 대답: "+a.reply}));
+    if(a.memo)c.append(el("p",{className:"note",textContent:"📝 "+a.memo}));
+    const memo=el("input",{placeholder:"조치 메모 (예: 상담함, 보호자 연락함)",value:a.memo||""});
+    const sv=el("button",{type:"button",textContent:"메모 저장"});sv.onclick=()=>postAlert({note:a.id,memo:memo.value});
+    const ok=el("button",{type:"button",className:a.read?"":"blue",textContent:a.read?"✓ 확인함":"확인함"});ok.onclick=()=>postAlert({read:a.id});
+    c.append(el("div",{className:"row",style:"margin-top:8px"},memo,sv,ok));box.append(c)})}
+$("aReadAll").onclick=()=>postAlert({readAll:true});
 $("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(b)tab(b.dataset.t)});
 const ago=t=>{if(!t)return"아직 안 들어옴";const m=Math.round((Date.now()-t)/6e4);return m<1?"방금":m<60?m+"분 전":m<1440?Math.round(m/60)+"시간 전":Math.round(m/1440)+"일 전"};
 let STU=[],stuOpen=null;
