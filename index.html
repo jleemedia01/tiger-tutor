@@ -41,6 +41,14 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .top select{font-size:16px;border:0;border-radius:12px;padding:8px 10px;background:#fff;color:#141a33;min-height:44px}
 .char{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:14px;align-items:end;max-width:760px;margin:6px auto 0}
 .char #tutor{width:100%;height:auto;display:block;transform-origin:50% 100%;filter:drop-shadow(0 10px 6px rgba(0,0,0,.25))}
+.char{position:relative}
+.partner{position:absolute;left:clamp(88px,26vw,150px);bottom:0;width:clamp(84px,24vw,130px);z-index:3;text-align:center}
+.partner[hidden]{display:none}
+.partner img{width:100%;height:auto;display:block;transform-origin:50% 100%;filter:drop-shadow(0 8px 6px rgba(0,0,0,.3));animation:pin .4s ease-out}
+@keyframes pin{from{transform:translateY(40%) scale(.8);opacity:0}to{transform:none;opacity:1}}
+.pname{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);background:var(--coral);color:#fff;font:800 13px Nunito,sans-serif;border-radius:999px;padding:2px 10px;white-space:nowrap}
+.partner.talk .pname{background:#ffd54a;color:#141a33}
+.lesson .ln.now{background:rgba(255,196,60,.12);border-radius:10px}
 .say{background:#fff;color:#141a33;border-radius:20px 20px 20px 4px;padding:14px 16px;margin-bottom:28px;font-size:18px;line-height:1.4;box-shadow:0 8px 0 rgba(0,0,0,.15);min-height:64px}
 .say small{display:block;font:13px "Noto Sans KR";color:#5b6280;margin-top:6px}
 .badge{font-size:13px;opacity:.85;margin-bottom:6px}
@@ -54,6 +62,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
   </div>
   <div class="char">
     <img id="tutor" src="img/tiger-idle.webp?v=2" alt="호랑이 선생님 엘리">
+    <div id="pwrap" class="partner" hidden><img id="partner" alt=""><div class="pname" id="pname"></div></div>
     <div>
       <div class="badge" id="who">Ellie · 영어 튜터</div>
       <div class="say en" id="say">Hi! I'm Ellie. Say anything — let's just chat!<small>아무 말이나 영어로 걸어 보세요. 주제를 골라 시작해도 돼요.</small></div>
@@ -242,12 +251,15 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
   .top{grid-column:1/-1;grid-row:1;max-width:none;margin:0 calc(-1*max(2vw,20px)) 16px;padding:14px max(3vw,28px);background:linear-gradient(90deg,var(--blue),var(--deep));color:#fff}
   .char{grid-column:3;grid-row:2/span 4;position:sticky;top:16px;display:flex;flex-direction:column;align-items:center;gap:0;margin:16px 0 0;max-width:none;
     background:radial-gradient(circle at 50% 35%,#5b8cff 0%,var(--blue) 45%,var(--deep) 100%);border-radius:28px;padding:22px 20px 0;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.25)}
-  .char>div{order:-1;width:100%}
+  .char>div:not(.partner){order:-1;width:100%}
   .char .badge{color:#fff;text-align:center}
   .say{margin:0 0 6px;border-radius:20px;font-size:19px;max-height:34vh;overflow:auto}
   .say::after{content:"";display:block}
   .char #tutor{width:min(100%,400px);max-height:calc(100vh - 34vh - 120px);object-fit:contain;object-position:bottom;margin-top:4px;cursor:pointer}
   .mini-t{display:none!important}
+  .char .partner{left:auto;right:6px;bottom:0;width:48%}
+  .char.duo #tutor{width:60%;align-self:flex-start}
+  .pname{font-size:16px;bottom:10px}
   .bar{left:calc(max((100vw - 1760px)/2,0px) + max(2vw,20px) + clamp(280px,22vw,360px) + 28px);right:calc(max((100vw - 1760px)/2,0px) + max(2vw,20px) + clamp(300px,26vw,460px) + 28px)}
 }
 @media (min-width:1500px){body{max-width:1760px}}
@@ -309,8 +321,13 @@ document.addEventListener("pointerdown",audioCtx,{capture:true});
 document.addEventListener("keydown",audioCtx,{capture:true});
 function anim(){
   if(an&&src){an.getByteTimeDomainData(buf);let s=0;for(const x of buf){const d=(x-128)/128;s+=d*d}level+=(Math.min(1,Math.sqrt(s/buf.length)*5)-level)*.5}else level*=.7;
-  const now=performance.now();pose(frame(now,level));
-  tutor.style.transform=miniT.style.transform=level<.03?"":`translateY(${(-level*4).toFixed(1)}px) rotate(${(Math.sin(now/260)*level*2).toFixed(2)}deg)`;requestAnimationFrame(anim)}
+  const now=performance.now();
+  if(talker==="partner"&&!pwrap.hidden){pose(frame(now,0));tutor.style.transform=miniT.style.transform="";
+    partnerImg.style.transform=level<.03?"":`translateY(${(-level*10).toFixed(1)}px) rotate(${(Math.sin(now/180)*level*4).toFixed(2)}deg)`;
+    if(now-pFlip>220){pFlip=now;const want=img(pAni,level>.18?"cheer":"idle");if(!partnerImg.src.endsWith(want))partnerImg.src=want}}
+  else{pose(frame(now,level));partnerImg.style.transform="";
+    tutor.style.transform=miniT.style.transform=level<.03?"":`translateY(${(-level*4).toFixed(1)}px) rotate(${(Math.sin(now/260)*level*2).toFixed(2)}deg)`}
+  requestAnimationFrame(anim)}
 requestAnimationFrame(anim);
 
 function headers(){return{"content-type":"application/json","X-Access-Code":$("code").value.trim()}}
@@ -322,7 +339,7 @@ async function ttsBuf(t,voice){const r=await apiFetch("/tts",{method:"POST",head
   if(!r.ok)throw new Error(r.status===401?"내 코드를 확인해 주세요":"음성 오류 ("+r.status+")");return r.arrayBuffer()}
 async function speak(voiceText,voice){
   const c=audioCtx();if(!c||!API)return;
-  stopVoice();const id=speakSeq;
+  stopVoice();const id=speakSeq;talker=voice===PARTNER_VOICE&&!pwrap.hidden?"partner":"ellie";pwrap.classList.toggle("talk",talker==="partner");
   stat("목소리 준비 중…");
   const parts=splitVoice(String(voiceText||""));const jobs=parts.map(t=>ttsBuf(t,voice));jobs.forEach(j=>j.catch(()=>{}));
   mood=moodOf(voiceText);let first=true;
@@ -390,9 +407,9 @@ function setUnit(v){usedSet=new Set();$("custom").classList.toggle("on",v==="cus
   $("curNote").textContent=TU.length?"선생님이 넣은 우리 학원 진도예요. 엘리가 대화 속에서 이 표현을 쓰도록 이끌어요. 쓴 표현은 색이 채워집니다.":"중학교 영어 교육과정 기준 단원이에요. 단원을 고르면 엘리가 대화 속에서 그 표현과 문법을 쓰도록 이끌고, 📘 강의도 들을 수 있어요.";
   chips()}
 $("lvl").addEventListener("change",()=>{books();units()});
-$("book").addEventListener("change",()=>{store.set("ellieBook"+$("lvl").value,$("book").value);if(chat.querySelector(".lesson")){chat.querySelectorAll(".lesson").forEach(x=>x.remove());stopVoice()}units()});
+$("book").addEventListener("change",()=>{store.set("ellieBook"+$("lvl").value,$("book").value);if(chat.querySelector(".lesson")){chat.querySelectorAll(".lesson").forEach(x=>x.remove());stopVoice();hidePartner()}units()});
 $("unit").addEventListener("change",e=>{const v=e.target.value;if(v.startsWith("b:"))store.set("ellieUnit:"+$("book").value,v);
-  if(chat.querySelector(".lesson")){chat.querySelectorAll(".lesson").forEach(x=>x.remove());stopVoice()}setUnit(v)});
+  if(chat.querySelector(".lesson")){chat.querySelectorAll(".lesson").forEach(x=>x.remove());stopVoice();hidePartner()}setUnit(v)});
 async function loadCur(){if(!API||!$("code").value.trim())return;
   try{const r=await apiFetch("/curriculum",{headers:{"X-Access-Code":$("code").value.trim()}});if(!r.ok)return;const d=await r.json();
     TU=Array.isArray(d.units)?d.units.filter(x=>x&&(x.ex&&x.ex.length||x.text||x.grammar||x.func)):[];TCUR=d.current||"";if(d.book&&BOOKS[d.book]&&!store.get("ellieBook"+$("lvl").value)){TBOOK=d.book;books()}
@@ -501,6 +518,10 @@ lessonBtn.addEventListener("click",async()=>{
   catch(e){clearInterval(tick);box.hidden=true;stat(e.message)}
   lessonBtn.disabled=false;lessonVisible();msg.textContent="처음 여는 단원은 엘리가 강의를 준비하느라 2~3분 걸려요. 화면을 켜 둔 채로 기다려 주세요. 다음부터는 바로 열려요."});
 const PARTNER_VOICE="pNInz6obpgDQGcFmaJgB";
+let talker="ellie",dlgRun=0;const partnerImg=$("partner"),pwrap=$("pwrap");let pAni="bear",pFlip=0;
+function showPartner(name,ani){pAni=ani||pickPartner(name);partnerImg.src=img(pAni,"idle");partnerImg.alt=name||"친구";$("pname").textContent=name||"친구";pwrap.hidden=false;document.querySelector(".char").classList.add("duo")}
+function hidePartner(){pwrap.hidden=true;pwrap.classList.remove("talk");document.querySelector(".char").classList.remove("duo");talker="ellie"}
+function pickPartner(name){const pool=ANI.map(x=>x[0]).filter(a=>a!=="tiger"&&a!==me);let h=0;for(const c of String(name||"x"))h=(h*31+c.charCodeAt(0))>>>0;return pool[h%pool.length]}
 async function judge(said,answer,accept,ko){
   const best=Math.max(sim(said,answer),...(accept||[]).map(a=>sim(said,a)));if(best>=.75)return{ok:true,tip:""};
   try{const r=await apiFetch("/check",{method:"POST",headers:headers(),body:JSON.stringify({said,answer,ko})});const d=r.ok?await r.json():{};return{ok:!!d.ok,tip:d.tip||""}}catch(e){return{ok:false,tip:""}}}
@@ -534,7 +555,7 @@ function printNote(L,score,tries){
 }
 function runLesson(L){
   chat.querySelector(".empty")?.remove();
-  chat.querySelectorAll(".lesson").forEach(x=>x.remove());stopVoice();
+  chat.querySelectorAll(".lesson").forEach(x=>x.remove());stopVoice();hidePartner();
   const box=document.createElement("div");box.className="lesson";chat.appendChild(box);
   const N=L.steps.length;let i=0,score=0,tries=0;
   const E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
@@ -554,7 +575,8 @@ function runLesson(L){
   }
   const TAG={intro:"도입",dialogue:"모델 대화",expression:"표현",words:"단어",grammar:"문법",check:"확인 문제",drill:"바꿔 말하기",roleplay:"역할극",quiz:"말하기 퀴즈",summary:"정리"};
   function render(){
-    const st=L.steps[i];box.textContent="";
+    const st=L.steps[i];box.textContent="";dlgRun++;stopVoice();
+    if(st.type==="roleplay")showPartner("나",me);else if(st.type!=="dialogue")hidePartner();
     const top=E("div","lt");top.append(E("span","",`📘 ${L.title}`),E("span","",`${TAG[st.type]||""} · ${i+1}/${N}`));box.append(top);
     if(st.type==="summary"){const pb2=B("🖨️ 오늘 배운 내용 학습지 (인쇄·PDF)","go",()=>printNote(L,score,tries));pb2.style.cssText="width:100%;margin:8px 0";box.append(pb2)}
     else{const pb3=B("🖨️ 학습지 인쇄","",()=>printNote(L,score,tries));pb3.style.cssText="margin:6px 0 0;min-height:36px;padding:0 12px;font-size:14px";box.append(pb3)}
@@ -564,7 +586,10 @@ function runLesson(L){
       intro(){body.append(E("h4","","오늘 배울 것"));const ul=E("ul");(st.goals_ko||[]).forEach(g=>ul.append(E("li","",g)));body.append(ul);if(st.situation_ko)body.append(E("h4","","이럴 때 써요"),E("p","",st.situation_ko))},
       dialogue(){const lines=st.lines||[];const showKo={v:true};
         const list=E("div");const draw=()=>{list.textContent="";lines.forEach(l=>list.append(line(l.en,showKo.v?l.ko:"",l.who,l.who==="Ellie"?null:PARTNER_VOICE)))};draw();
-        const bt=E("div","lbtn");bt.append(B("▶ 대화 전체 듣기","rec",async()=>{for(const l of lines){await speak(l.en,l.who==="Ellie"?null:PARTNER_VOICE)}}),B("해석 숨기기/보기","",()=>{showKo.v=!showKo.v;draw()}));
+        showPartner(st.partner||lines.map(l=>l.who).find(w=>w&&w!=="Ellie")||"Friend");
+        const bt=E("div","lbtn");bt.append(B("▶ 대화 전체 듣기","rec",async()=>{const my=++dlgRun;for(const [k,l] of lines.entries()){if(my!==dlgRun||!box.isConnected)return;
+          [...list.children].forEach((c,j)=>c.classList.toggle("now",j===k));show(`${l.who}: ${l.en}`,showKo.v?l.ko:"",l.en);await speak(l.en,l.who==="Ellie"?null:PARTNER_VOICE)}
+          [...list.children].forEach(c=>c.classList.remove("now"))}),B("해석 숨기기/보기","",()=>{showKo.v=!showKo.v;draw()}));
         body.append(E("h4","","엘리와 "+(st.partner||"친구")+"의 대화"),bt,list)},
       expression(){body.append(E("div","big en",st.en||""),E("p","",st.meaning_ko||""));
         if(st.when_ko)body.append(E("h4","","언제 쓰나요?"),E("p","",st.when_ko));
@@ -600,7 +625,7 @@ function runLesson(L){
     if(st.say)show(plain(st.say),st.teach_ko?"":"",st.say);
     if(st.teach_ko)speak(st.teach_ko);else if(st.say)speak(st.say);
   }
-  function finish(){box.querySelector(".lbtn:last-child")?.remove();
+  function finish(){hidePartner();box.querySelector(".lbtn:last-child")?.remove();
     topic=T[0];hist=[];const open="[excited] Great job today! Now let's chat. Try to use today's expressions!";
     add("ai","Great job today! Now let's chat. Try to use today's expressions!",null,"오늘 정말 잘했어! 이제 대화해 보자. 오늘 배운 표현을 써 봐!",open);hist.push({r:"Ellie",t:"Great job today! Now let's chat."});show("Great job today! Now let's chat.","오늘 배운 표현을 써 봐요!",open);speak(open)}
   render();
