@@ -466,6 +466,7 @@ export default {
       if (!lid && ac) { // 학원 코드 대신 학원 이름으로
         const nm = x => String(x || "").replace(/\s+/g, "").toLowerCase(), want = nm(b.academy);
         const hit = Object.keys(all).filter(id => nm(all[id].name) === want);
+        if (!hit.length && want === nm(env.MAIN_NAME || "테스트")) hit.push("main"); // 기본 학원 = 테스트 학원
         if (hit.length > 1) return json({ error: "academy", detail: "같은 이름의 학원이 있어요. 선생님께 받은 학원 코드로 넣어 주세요" }, 401, cors);
         if (hit.length === 1) { lid = hit[0]; byCode = false; } }
       if (!lid) return json({ error: "academy", detail: "학원 이름이 맞지 않아요" }, 401, cors);
@@ -482,6 +483,7 @@ export default {
       if (!me) return json({ error: "student", detail: "이 학원에 없는 이름이나 학생 코드예요" }, 401, cors);
       if (me.lockUntil && Date.now() < me.lockUntil) return json({ error: "locked", detail: "비밀번호를 여러 번 틀렸어요. 10분 뒤에 다시 해 주세요" }, 429, cors);
       const hp = async pw => sha("pin:" + sc + ":" + pw);
+      if (lid === "main" && me.name === "테스트" && !me.pin) me.pin = await hp("0000"); // 테스트 계정: 비밀번호 0000
       if (!me.pin) {
         const np = String(b.newPin || "");
         // 처음 비밀번호를 정할 때는 학원 코드를 한 번 확인해요 (이름만 아는 다른 사람이 먼저 정하지 못하게)
@@ -568,7 +570,7 @@ export default {
         const u = (await env.DATA.get("use:" + id + ":" + month, "json")) || { d: {} };
         const sum = {}; Object.values(u.d).forEach(d => Object.entries(d).forEach(([k, v]) => sum[k] = (sum[k] || 0) + v));
         const st = await getStudents(env, id);
-        const base = id === "main" ? { name: "기본 학원 (처음 만든 코드)", active: true, until: "", maxStudents: 0, daily: +env.MAIN_DAILY || 0, perStudent: +env.PER_STUDENT || 0 } : all[id];
+        const base = id === "main" ? { name: "테스트 학원 (기본)", active: true, until: "", maxStudents: 0, daily: +env.MAIN_DAILY || 0, perStudent: +env.PER_STUDENT || 0 } : all[id];
         const scores = Object.entries(st).flatMap(([c, s]) => (s.scores || []).map(x => ({ code: c, name: s.name, ...x })));
         return { id, ...base, students: Object.keys(st).length, month: sum, today: { ...(u.d[kday()] || {}), act: undefined }, weeks: await weekly(env, id), scores };
       }));
