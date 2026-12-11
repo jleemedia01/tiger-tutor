@@ -40,13 +40,23 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .note{font-size:13px;color:var(--mute);margin:6px 0 0}
 .unit{border:2px solid var(--line);border-radius:16px;padding:14px 16px;margin:14px 0;background:var(--card)}
 .unit.cur{border-color:var(--coral)}
-.unit h2{font-size:20px;flex:1}
+.unit h2{font-size:24px;flex:1}
+.ulist{display:flex;flex-direction:column;gap:6px;margin:12px 0}
+.urow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;min-height:60px;padding:10px 14px;border:2px solid var(--line);border-radius:14px;background:var(--card);font-weight:400}
+.urow:hover{border-color:var(--blue)}.urow.on{border-color:var(--blue);background:light-dark(#e6ecff,#1f2a66)}
+.urow .un{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--line);font:800 14px Nunito,sans-serif}
+.urow.on .un{background:var(--blue);color:#fff}
+.urow .ut{flex:1;display:flex;flex-direction:column;min-width:0}.urow .ut b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.urow .ut small{font-size:13px;color:var(--mute)}
+.unit{padding:20px 22px}.unit label{font-size:15px;margin-top:14px}
+.unit textarea{overflow:hidden;line-height:1.6}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+button.danger{background:transparent;color:#e5484d;border:2px solid currentColor}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 @media(max-width:600px){.cols{grid-template-columns:minmax(0,1fr)}}
 @media(min-width:1024px){.wrap{max-width:1240px}.bar .row{max-width:1240px}
-  #units{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}#units>*{margin:0!important}
+  #units{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:20px;align-items:start}#units>.unit{margin:0;position:sticky;top:12px;max-height:calc(100vh - 110px);overflow:auto}
   #sList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}#sList>*{margin:0!important}}
-@media(min-width:1500px){#units{grid-template-columns:repeat(3,minmax(0,1fr))}#sList{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:1500px){#sList{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .badge{background:var(--coral);color:#fff;border-radius:999px;padding:2px 10px;font-size:13px}
 .bar{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px max(4vw,12px) calc(10px + env(safe-area-inset-bottom))}
 .bar .row{max-width:820px;margin:0 auto}
@@ -133,9 +143,21 @@ $("title").addEventListener("input",()=>{C.title=$("title").value;mark()});
 function el(tag,props,...kids){const e=document.createElement(tag);Object.assign(e,props||{});kids.forEach(k=>e.append(k));return e}
 function field(lbl,node){const id="f"+Math.random().toString(36).slice(2);node.id=id;const l=el("label",{htmlFor:id,textContent:lbl});return [l,node]}
 
+/* 왼쪽: 단원 목록 · 오른쪽(모바일은 아래): 고른 단원 하나만 편집 */
+let openId=null;
 function render(){
   const box=$("units");box.textContent="";
+  if(!C.units.some(u=>u.id===openId))openId=C.current||C.units[0]?.id||null;
+  const list=el("div",{className:"ulist"});box.append(list);
+  if(!C.units.length)list.append(el("p",{className:"note",textContent:"아직 단원이 없어요. 교과서를 불러오거나 교재 파일을 올리거나 ＋ 단원 추가를 눌러 주세요."}));
   C.units.forEach((u,i)=>{
+    const meta=[["","전체","중1","중2","중3"][(u.lvl||0)+1]||"",(u.ex||[]).length?`표현 ${(u.ex||[]).length}개`:"표현 없음",u.grammar?"문법 ✓":""].filter(Boolean).join(" · ");
+    const row=el("button",{type:"button",className:"urow"+(u.id===openId?" on":"")+(u.id===C.current?" cur":"")});
+    row.append(el("span",{className:"un",textContent:String(i+1)}),el("span",{className:"ut"},el("b",{textContent:u.name||"이름 없는 단원"}),el("small",{textContent:meta})));
+    if(u.id===C.current)row.append(el("span",{className:"badge",textContent:"이번 주"}));
+    row.onclick=()=>{openId=u.id;render();if(innerWidth<1024)setTimeout(()=>document.querySelector(".unit")?.scrollIntoView({behavior:"smooth",block:"start"}),30)};
+    list.append(row);
+    if(u.id!==openId)return;
     const card=el("div",{className:"unit"+(u.id===C.current?" cur":"")});
     const head=el("div",{className:"row"});
     head.append(el("h2",{textContent:`${i+1}. ${u.name||"이름 없는 단원"}`}));
@@ -169,11 +191,13 @@ function render(){
     const cur=el("button",{type:"button",textContent:u.id===C.current?"✓ 이번 주 진도":"이번 주 진도로"});cur.onclick=()=>{C.current=u.id;mark();render()};
     const up=el("button",{type:"button",textContent:"↑",ariaLabel:"위로"});up.onclick=()=>{if(i>0){[C.units[i-1],C.units[i]]=[C.units[i],C.units[i-1]];mark();render()}};
     const dn=el("button",{type:"button",textContent:"↓",ariaLabel:"아래로"});dn.onclick=()=>{if(i<C.units.length-1){[C.units[i+1],C.units[i]]=[C.units[i],C.units[i+1]];mark();render()}};
-    const del=el("button",{type:"button",textContent:"삭제"});del.onclick=()=>{C.units.splice(i,1);if(C.current===u.id)C.current=C.units[0]?.id||"";mark();render();stat("단원을 지웠어요. 저장해야 반영돼요.")};
-    const act=el("div",{className:"row",style:"margin-top:12px"});act.append(photo,cur,up,dn,del);card.append(act,msg);
-    box.append(card);
+    const del=el("button",{type:"button",textContent:"단원 삭제",className:"danger"});del.onclick=()=>{C.units.splice(i,1);if(C.current===u.id)C.current=C.units[0]?.id||"";mark();render();stat("단원을 지웠어요. 저장해야 반영돼요.")};
+    const act=el("div",{className:"acts"});act.append(cur,photo,el("span",{style:"flex:1"}),up,dn,del);card.append(msg,act);
+    if(innerWidth<1024)list.append(card);else box.append(card);
   });
+  box.querySelectorAll(".unit textarea").forEach(t=>{const fit=()=>{t.style.height="auto";t.style.height=Math.max(t.scrollHeight+4,96)+"px"};fit();t.addEventListener("input",fit)});
 }
+addEventListener("resize",(()=>{let w=innerWidth>=1024;return()=>{const n=innerWidth>=1024;if(n!==w){w=n;render()}}})());
 function tab(t){document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===t));
   $("editor").classList.toggle("hidden",t!=="editor");$("bar").classList.toggle("hidden",t!=="editor");$("students").classList.toggle("hidden",t!=="students");if(t==="students")loadStu()}
 $("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(b)tab(b.dataset.t)});
@@ -217,7 +241,7 @@ $("stdLoad").onclick=()=>{const l=$("stdLvl").value,bid=$("stdBook").value,bk=TB
   list.forEach(x=>C.units.push({id:uid(),name:x.name,lvl:+l,ex:[...x.ex],words:[...x.words],text:"",grammar:x.grammar,gex:x.gex,func:x.func||""}));
   if(!C.units.some(u=>u.id===C.current))C.current=C.units[0].id;
   mark();render();$("stdMsg").textContent=`${bk?bk.name+" 교과서 ":"기본 교육과정 "}중${l} ${list.length}단원을 넣었어요. 확인하고 아래 저장을 눌러 주세요.`};
-$("add").onclick=()=>{C.units.push({id:uid(),name:`${C.units.length+1}단원`,lvl:0,ex:[],words:[],text:""});mark();render();$("units").lastChild.scrollIntoView({behavior:"smooth"})};
+$("add").onclick=()=>{const u={id:uid(),name:`${C.units.length+1}단원`,lvl:0,ex:[],words:[],text:""};C.units.push(u);openId=u.id;mark();render();document.querySelector(".unit")?.scrollIntoView({behavior:"smooth",block:"start"})};
 
 /* ---------- 교재 파일(PDF·docx·hwpx) → 단원 ---------- */
 const loadJS=src=>new Promise((ok,no)=>{if(document.querySelector(`script[src="${src}"]`))return ok();const e=document.createElement("script");e.src=src;e.onload=ok;e.onerror=no;document.head.appendChild(e)});
