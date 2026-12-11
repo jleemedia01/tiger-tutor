@@ -21,11 +21,14 @@ function buildPrompt(b) {
   if (b.cur && ((Array.isArray(b.cur.ex) && b.cur.ex.length) || b.cur.text || b.cur.grammar)) {
     const ex = (Array.isArray(b.cur.ex) ? b.cur.ex : []).slice(0, 12).map(x => String(x).slice(0, 120));
     const unused = (Array.isArray(b.unused) ? b.unused : []).filter(i => Number.isInteger(i) && i >= 0 && i < ex.length);
-    cur = `- This week's lesson is "${String(b.cur.name || "").slice(0, 80)}". Target expressions:
+    cur = `- This week's lesson is "${String(b.cur.name || "").slice(0, 80)}".\n`;
+    if (ex.length) cur += `- Target expressions:
 ${ex.map((x, i) => `  [${i}] ${x}`).join("\n")}
   Weave these in naturally: use them yourself as models, and ask things whose natural answer uses a target expression the student has NOT used yet (not used yet: ${unused.length ? unused.join(", ") : "all used, so praise and keep chatting"}). Never turn it into a drill; it should still feel like a friendly chat.
 - In "used", list the indexes of target expressions the student's LAST message used correctly (small variations are fine).
 `;
+    const fn = clean(b.cur.func, 160);
+    if (fn) cur += `- This unit's communicative functions (의사소통 기능): ${fn}. Create natural chances for the student to practice them.\n`;
     const gram = clean(b.cur.grammar, 120);
     if (gram) cur += `- This unit's grammar point: ${gram}${b.cur.gex ? ` (e.g. "${clean(b.cur.gex, 160)}")` : ""}. Use it naturally in your own sentences, and when the student uses it wrongly, correct it in "fix".\n`;
     const words = (Array.isArray(b.cur.words) ? b.cur.words : []).slice(0, 40).map(x => String(x).slice(0, 60)).filter(Boolean);
@@ -118,9 +121,10 @@ function sanitizeCurriculum(c) {
     text: clean(u.text, 6000),
     grammar: clean(u.grammar, 120),
     gex: clean(u.gex, 160),
+    func: clean(u.func, 160),
   }));
   const current = units.some(u => u.id === c?.current) ? c.current : (units[0]?.id || "");
-  return { title: clean(c?.title, 60), units, current, updated: new Date().toISOString() };
+  return { title: clean(c?.title, 60), book: clean(c?.book, 40), units, current, updated: new Date().toISOString() };
 }
 
 async function stt(req, env, cors) {
@@ -167,15 +171,15 @@ function deepClean(v, depth = 0) {
 const LESSON_TYPES = ["intro", "dialogue", "expression", "words", "grammar", "check", "drill", "roleplay", "quiz", "summary"];
 async function lesson(b, env, cors) {
   const u = b.unit || {}; const lvl = [1, 2, 3].includes(+b.lvl) ? +b.lvl : 2;
-  const unit = { name: clean(u.name, 80), ex: (u.ex || []).slice(0, 12).map(x => clean(x, 120)), words: (u.words || []).slice(0, 30).map(x => clean(x, 60)), text: clean(u.text, 3000), grammar: clean(u.grammar, 120), gex: clean(u.gex, 160) };
+  const unit = { name: clean(u.name, 80), ex: (u.ex || []).slice(0, 12).map(x => clean(x, 120)), words: (u.words || []).slice(0, 30).map(x => clean(x, 60)), text: clean(u.text, 3000), grammar: clean(u.grammar, 120), gex: clean(u.gex, 160), func: clean(u.func, 160), book: clean(u.book, 60) };
   if (!unit.ex.length && !unit.text && !unit.grammar) return json({ error: "empty" }, 400, cors);
   const key = "lesson:" + await sha(JSON.stringify([lvl, unit, 3]));
   if (env.DATA && !b.fresh) { const c = await env.DATA.get(key, "json"); if (c) return json(c, 200, cors); }
   const prompt = `You are a top Korean middle school English teacher with 20 years at a hakwon (학원). Write a COMPLETE, RICH 15-20 minute lesson for grade ${lvl} (중${lvl}) students, taught in an app by "Ellie", a cheerful tiger teacher. Students should feel they really learned something: explanations as clear, detailed and exam-aware as a great 학원 강사, not childish, not thin.
 
-Unit: ${unit.name}
-Target expressions: ${unit.ex.join(" | ") || "(choose 3-4 key expressions from the material)"}
-Grammar point: ${unit.grammar || "(choose the main grammar point that fits)"}${unit.gex ? ` — e.g. ${unit.gex}` : ""}
+${unit.book ? `Textbook: ${unit.book} 중${lvl} 영어 교과서 (2022 개정). Match this unit's topic, communicative functions and grammar exactly, but write all dialogues and examples yourself; never reproduce the textbook's own text.\n` : ""}Unit: ${unit.name}
+${unit.func ? `Communicative functions (의사소통 기능): ${unit.func}\n` : ""}Target expressions: ${unit.ex.join(" | ") || (unit.func ? "(write 4 key expressions that perform the communicative functions above, the kind a Korean 중학교 exam asks about: e.g. 2 for each function)" : "(choose 3-4 key expressions from the material)")}
+Grammar point(s): ${unit.grammar || "(choose the main grammar point that fits)"}${unit.gex ? ` — e.g. ${unit.gex}` : ""}
 Key words: ${unit.words.join(", ") || "(choose 8-10 useful words)"}
 ${unit.text ? `The academy's own lesson material (base situations and vocabulary on it; do not copy long passages):\n${unit.text}\n` : ""}
 Write ALL Korean in friendly 존댓말. Fill every "~" blank with real words. English must be natural and level-appropriate.
@@ -186,7 +190,7 @@ Steps, in this exact order:
 2. {"type":"dialogue","say":..,"partner":"a friend's English first name","lines":[{"who":"Ellie" or the partner name,"en":..,"ko":..}]} — 8-10 lines of a natural conversation that uses EVERY target expression and the grammar point.
 3. One step per target expression: {"type":"expression","say":..,"en":"the expression","meaning_ko":"뜻","when_ko":"언제·누구에게 쓰는지 2-3문장","nuance_ko":"뉘앙스나 주의할 점","alternatives":[{"en":..,"ko":..}] (2-3 similar ways),"responses":[{"en":..,"ko":..}] (2-3 ways to answer it, if it is a question/offer; else useful follow-ups),"mistake":{"wrong":"a typical Korean-student error","right":"corrected","why_ko":"왜 틀렸는지"},"examples":[{"en":..,"ko":..}] (3)}
 4. {"type":"words","say":..,"items":[{"en":..,"ko":"뜻","ex":"short example sentence"}]} — 8-10 words.
-5. {"type":"grammar","say":..,"title_ko":"문법 이름","form_ko":"형태 (규칙을 단계별로, 여러 줄 가능)","meaning_ko":"의미와 쓰임","table":[["헤더1","헤더2",..],["..",".."],..] (a conjugation/comparison table; 3-6 rows),"examples":[{"en":..,"ko":..}] (4),"mistakes":[{"wrong":..,"right":..,"why_ko":..}] (2-3),"exam_tip_ko":"내신 시험에 자주 나오는 포인트 2-3문장"}
+5. One grammar step per grammar point (if two points are separated by " / ", write TWO grammar steps): {"type":"grammar","say":..,"title_ko":"문법 이름","form_ko":"형태 (규칙을 단계별로, 여러 줄 가능)","meaning_ko":"의미와 쓰임","table":[["헤더1","헤더2",..],["..",".."],..] (a conjugation/comparison table; 3-6 rows),"examples":[{"en":..,"ko":..}] (4),"mistakes":[{"wrong":..,"right":..,"why_ko":..}] (2-3),"exam_tip_ko":"내신 시험에 자주 나오는 포인트 2-3문장"}
 6. Four steps {"type":"check","say":..,"q_ko":"문제 지시문","q_en":"English sentence with ___ (or empty)","options":["A","B","C","D"],"answer":0-3,"why_ko":"해설"} — mix grammar and expressions, exam style.
 7. {"type":"drill","say":..,"base_en":"model sentence","base_ko":"뜻","swaps":[{"cue_ko":"이 부분을 바꿔서 말해 보세요: ...","answer":"new full English sentence"}]} — 4 swaps.
 8. {"type":"roleplay","say":..,"situation_ko":"상황 설명","lines":[{"who":"Ellie","en":..,"ko":..},{"who":"You","hint_ko":"학생이 할 말 힌트(한국어)","answer":"model English answer"}]} — 6-8 lines alternating, student speaks 3-4 times using today's expressions/grammar.
