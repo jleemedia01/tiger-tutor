@@ -51,6 +51,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .partner.talk .pname{background:#ffd54a;color:#141a33}
 .lesson .ln.now{background:rgba(255,196,60,.12);border-radius:10px}
 .say{background:#fff;color:#141a33;border-radius:20px 20px 20px 4px;padding:14px 16px;margin-bottom:28px;font-size:18px;line-height:1.4;box-shadow:0 8px 0 rgba(0,0,0,.15);min-height:64px}
+.say.live{min-height:64px}
 .say small{display:block;font:13px "Noto Sans KR";color:#5b6280;margin-top:6px}
 .badge{font-size:13px;opacity:.85;margin-bottom:6px}
 @media(max-width:520px){.char{grid-template-columns:130px minmax(0,1fr)}.say{font-size:16px}}
@@ -356,7 +357,8 @@ async function speak(voiceText,voice){
       const ab=await j;if(id!==speakSeq)return;
       const b=await new Promise((ok,no)=>c.decodeAudioData(ab,ok,no));if(id!==speakSeq)return;
       if(first){first=false;moodUntil=mood!=="idle"?performance.now()+650:0;stat("")}
-      await new Promise(done=>{const s=c.createBufferSource();s.buffer=b;s.connect(an);s.onended=()=>{if(src===s)src=null;done()};src=s;s.start()});
+      const part=parts[jobs.indexOf(j)]||"";
+      await new Promise(done=>{const s=c.createBufferSource();s.buffer=b;s.connect(an);s.onended=()=>{if(src===s)src=null;done()};src=s;s.start();caption(part,b.duration,id)});
       if(id!==speakSeq)return;
     }
     moodUntil=mood!=="idle"?performance.now()+1500:0;
@@ -372,6 +374,16 @@ function add(cls,text,extra,ko,v){const d=document.createElement("div");d.classN
         const on=k.classList.toggle("on");t.textContent=on?"번역 숨기기":"번역"};d.append(t,k)}}
   if(cls==="me"){const r=document.createElement("div");r.className="merow";const a=document.createElement("img");a.className="ava";a.alt="";a.src=img(me,"idle");r.append(d,a);chat.appendChild(r);lastAva=a;r.scrollIntoView({block:"end",behavior:"smooth"});return d}
   chat.appendChild(d);d.scrollIntoView({block:"end",behavior:"smooth"});return d}
+/* 말풍선이 말에 맞춰 문장 단위로 바뀌고 글자가 차례로 나타남 */
+function caption(text,dur,id){const t=String(text).replace(/\[[^\]]*\]\s*/g,"").trim();if(!t)return;
+  const ss=t.match(/[^.!?。]+[.!?。]*["')\]]*\s*/g)||[t];const tot=ss.reduce((a,x)=>a+x.length,0)||1;
+  const t0=performance.now();let acc=0;const plan=ss.map(x=>{const st=acc/tot*dur*1000;acc+=x.length;return{x:x.trim(),st,en:acc/tot*dur*1000}});
+  say.classList.add("live");
+  const step=()=>{if(id!==speakSeq){return}const e=performance.now()-t0;const cur=plan.find(p=>e<p.en)||plan[plan.length-1];
+    const k=Math.max(1,Math.ceil(cur.x.length*Math.min(1,(e-cur.st)/Math.max(200,(cur.en-cur.st)*.8))));
+    const vis=(talker==="partner"&&!pwrap.hidden?$("pname").textContent+": ":"")+cur.x.slice(0,k);if(say.dataset.v!==vis){say.dataset.v=vis;say.textContent=vis}
+    if(e<dur*1000+60)requestAnimationFrame(step);else{say.classList.remove("live")}};
+  requestAnimationFrame(step)}
 function autoSpeak(v){if($("autoV").checked)speak(v)}
 $("autoV").checked=store.get("ellieAuto")==="1";$("autoV").addEventListener("change",e=>store.set("ellieAuto",e.target.checked?"1":"0"));
 function show(text,ko,v){last={text,v:v||text};say.textContent=text;if(ko){const s=document.createElement("small");s.textContent=ko;say.appendChild(s)}}
