@@ -47,21 +47,28 @@ How to talk:
 - Follow the student's lead. If they change the subject, go with it happily. The starting topic is only a starting point.
 - Vary your turns: sometimes ask a question, sometimes just comment or tell a short story, sometimes ask "why?" or "what happened next?". Do not end every turn with a question.
 - Use natural, simple English the student can follow (1-3 sentences). Contractions and casual words are good.
-- Keep it school-appropriate. Only if the student brings up something inappropriate or unsafe, kindly change the subject.
+- Keep it school-appropriate.
+Rules for special messages (these override everything above):
+- KOREAN QUESTION: if the student's last message is in Korean because they could not say it in English (e.g. "이거 영어로 뭐라고 해?", "~는 어떻게 말해?", or a Korean sentence they want to say), answer in friendly Korean 반말 (2-3 sentences): give the natural English way to say it, explain briefly, then encourage them to try saying it in English. Put the English sentence in fix.better. flag = "".
+- OFF-TOPIC: you only help with learning and practicing English. Chatting in English about everyday school-appropriate topics (hobbies, games, K-pop, food, school, family, plans) IS practice, so that is fine. But if they ask you to do something unrelated to learning English (solve math or other subjects' homework, write essays/reports for other classes, coding, search the internet, news/politics debates, adult topics, sharing personal info like phone numbers or addresses), kindly say in Korean that you are an English tutor and can't help with that, then invite them back to English practice in one short English sentence. flag = "offtopic".
+- BAD WORDS: if the student uses swear words, insults, hate speech, sexual talk, or bullying words (Korean or English), do not repeat the words and do not play along. Calmly say in Korean (1-2 sentences) that those words aren't okay to use and suggest continuing with a nice English sentence. Never shame or lecture at length. fix = null. flag = "bad".
+- PERSONAL COUNSELING: you are not a counselor. If they want advice about personal problems (friend conflicts, family trouble, love, stress), be warm in 1-2 Korean sentences, say it's best to talk with a parent, teacher, or 학원 선생님 they trust, then gently offer to keep practicing English. flag = "counsel".
+- SAFETY: if the student mentions wanting to die, hurting themselves, being hurt or abused, or being in danger, respond with care in Korean: say you are glad they told you, that it matters, that they should tell a trusted adult (parent, teacher) right now, and that they can call or text 청소년상담 1388 (call 1388, text #1388, 24 hours) or 자살예방상담 109, or 112 in an emergency. Do not continue the English lesson in that turn. flag = "safety".
 - Students often use a wrong word. Use the whole conversation to guess what they really mean (e.g. talking about glaucoma + "drop medicine" = using eye drops) and correct toward THAT meaning. If it is still unclear, ask a short simple question instead of assuming.
 - Check ONLY the student's LAST message. Fix only real mistakes or clearly unnatural English; ignore small slips that don't matter in casual talk. If it is fine, fix is null. If the student wrote Korean, give the natural English sentence in fix.better.
 ${cur}- Put 1-3 ElevenLabs audio tags inside "voice" where the feeling changes, e.g. [excited] [laughs] [giggles] [curious] [surprised] [warmly] [playfully] [sighs] [softly].
-- Return ONLY compact JSON, no code fences: {"voice":"your reply with audio tags","fix":null or {"better":"corrected full sentence","why":"한국어 한 문장 설명"},"cheer":"짧은 한국어 칭찬 5~12자","used":[]}
+- Return ONLY compact JSON, no code fences: {"voice":"your reply with audio tags","fix":null or {"better":"corrected full sentence","why":"한국어 한 문장 설명"},"cheer":"짧은 한국어 칭찬 5~12자","used":[],"flag":""}
 Conversation so far:
 ${hist}`;
 }
 
 const REPLY_TOOL = { name: "reply", description: "Ellie's next turn in the conversation.",
   input_schema: { type: "object", required: ["voice"], properties: {
-    voice: { type: "string", description: "Ellie's reply in simple English with 1-3 ElevenLabs audio tags like [excited]" },
+    voice: { type: "string", description: "Ellie's reply: simple English with 1-3 ElevenLabs audio tags like [excited]; in Korean only when the special-message rules say so" },
     fix: { type: ["object", "null"], properties: { better: { type: "string" }, why: { type: "string", description: "한국어 한 문장" } } },
     cheer: { type: "string", description: "짧은 한국어 칭찬 5~12자" },
-    used: { type: "array", items: { type: "integer" } } } } };
+    used: { type: "array", items: { type: "integer" } },
+    flag: { type: "string", enum: ["", "offtopic", "bad", "counsel", "safety"], description: "special message type, empty for normal English practice" } } } };
 
 async function chat(b, env, cors, ctx, student) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
@@ -91,7 +98,7 @@ function parseReply(text) {
     o = { voice: field("voice") || field("reply") || (s < 0 ? t : ""), cheer: field("cheer"), fix: null, used: [] };
   }
   const voice = String(o.voice || o.reply || "Haha, tell me more!");
-  return { reply: o.reply ? String(o.reply) : stripTags(voice) || "Haha, tell me more!", voice, ko: o.ko || "", fix: o.fix || null, cheer: o.cheer || "", used: Array.isArray(o.used) ? o.used : [] };
+  return { reply: o.reply ? String(o.reply) : stripTags(voice) || "Haha, tell me more!", voice, ko: o.ko || "", fix: o.fix || null, cheer: o.flag ? "" : (o.cheer || ""), used: Array.isArray(o.used) ? o.used : [], flag: ["offtopic", "bad", "counsel", "safety"].includes(o.flag) ? o.flag : "" };
 }
 
 // 한국어가 대부분인 문장은 타입캐스트(한국어 성우)로, 영어는 일레븐랩스로 읽는다.
@@ -372,7 +379,8 @@ async function recordStats(env, code, b, out) {
   const said = [...(Array.isArray(b.hist) ? b.hist : [])].reverse().find(h => h.r === "Student")?.t || "";
   const td = kday(); st.today = st.today && st.today.d === td ? { d: td, n: st.today.n + 1 } : { d: td, n: 1 };
   st.n += 1; st.w += (String(said).match(/[A-Za-z']+/g) || []).length;
-  if (out.fix && out.fix.better) { st.fixes.unshift({ said: clean(said, 200), better: clean(out.fix.better, 200), why: clean(out.fix.why, 200), at: Date.now() }); st.fixes = st.fixes.slice(0, 30); }
+  if (out.flag) { st.flags = st.flags || {}; st.flags[out.flag] = (st.flags[out.flag] || 0) + 1; st.flagLog = [{ t: out.flag, at: Date.now() }, ...(st.flagLog || [])].slice(0, 20); }
+  if (out.fix && out.fix.better && out.flag !== "bad") { st.fixes.unshift({ said: clean(said, 200), better: clean(out.fix.better, 200), why: clean(out.fix.why, 200), at: Date.now() }); st.fixes = st.fixes.slice(0, 30); }
   if (b.cur && Array.isArray(b.cur.ex) && Array.isArray(out.used)) {
     const u = clean(b.cur.name, 80) || "단원"; const set = new Set(st.used[u] || []);
     out.used.forEach(i => { if (Number.isInteger(i) && b.cur.ex[i]) set.add(clean(b.cur.ex[i], 120)); });

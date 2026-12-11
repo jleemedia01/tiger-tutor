@@ -230,6 +230,10 @@ function stuDetail(x){const st=x.stats||{n:0,w:0,fixes:[],used:{},days:[]};
   else sec("📘 강의 기록",el("p",{className:"note",textContent:"아직 들은 강의가 없어요."}));
   if((st.fixes||[]).length){const ul=el("ul",{className:"fixl"});st.fixes.slice(0,15).forEach(f=>{const li=el("li");li.append(el("s",{textContent:f.said}),el("b",{className:"en",textContent:"→ "+f.better}));if(f.why)li.append(el("div",{className:"note",textContent:f.why}));ul.append(li)});sec("✏️ 최근 교정",ul)}
   const used=Object.entries(st.used||{});if(used.length){const ul=el("ul",{className:"fixl"});used.forEach(([u,a])=>ul.append(el("li",{textContent:`${u}: ${a.join(" / ")}`})));sec("✅ 사용한 목표 표현",ul)}
+  {const fl=st.flags||{};const N={safety:"💛 도움이 필요해 보이는 말",bad:"🚫 욕설·혐오 표현",counsel:"🗣️ 개인 상담 요청",offtopic:"📵 학습과 관계없는 요청"};
+    const ks=Object.keys(N).filter(k=>fl[k]);if(ks.length){const ul=el("ul",{className:"fixl"});
+      ks.forEach(k=>{const last=(st.flagLog||[]).find(y=>y.t===k);ul.append(el("li",{textContent:`${N[k]} ${fl[k]}번${last?` · 마지막 ${ago(last.at)}`:""}`,style:k==="safety"?"border:2px solid #ffc94a":""}))});
+      const box=el("div");box.append(ul,el("p",{className:"note",textContent:"엘리가 정중히 거절하거나 안내한 대화 횟수예요. 대화 내용은 저장하지 않아요. '도움이 필요해 보이는 말'이 있으면 학생과 직접 이야기해 보세요."}));sec("⚠️ 살펴볼 대화",box)}}
   {const sc=x.scores||[];const box=el("div");
     if(sc.length){const ul=el("ul",{className:"fixl"});sc.forEach((y,k)=>{const li=el("li",{className:"row"});li.append(el("span",{style:"flex:1",textContent:`${y.d} · ${y.label}`}),el("b",{textContent:y.v+"점"}));const rm=el("button",{type:"button",textContent:"✕",style:"min-height:32px;padding:0 10px"});rm.onclick=async()=>{await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({score:{code:x.code,del:k}})});loadStu()};li.append(rm);ul.append(li)});box.append(ul)}
     const lb=el("input",{placeholder:"시험 이름 (예: 1학기 중간)"}),v=el("input",{type:"number",min:0,max:100,placeholder:"점수",style:"max-width:110px"}),d=el("input",{type:"date",style:"max-width:170px"}),ad=el("button",{type:"button",className:"blue",textContent:"점수 넣기"});
