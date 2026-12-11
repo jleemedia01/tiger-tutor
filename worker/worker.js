@@ -94,6 +94,7 @@ function parseReply(text) {
 }
 
 // 한국어가 대부분인 문장은 타입캐스트(한국어 성우)로, 영어는 일레븐랩스로 읽는다.
+const TTS_DEBUG_HEADERS = ["x-tts", "x-tts-err"];
 const isKorean = t => { const h = (t.match(/[가-힣]/g) || []).length, a = (t.match(/[A-Za-z]/g) || []).length; return h > 0 && h >= a * 0.5; };
 async function typecast(text, env) {
   const voice = env.TYPECAST_VOICE || "tc_6afe5f98176d7a1ba4cde0d0"; // 희수
@@ -114,8 +115,8 @@ async function tts(b, env, cors) {
   if (!text.trim()) return json({ error: "empty" }, 400, cors);
   if (env.TYPECAST_API_KEY && !b.voice && isKorean(text)) {
     try { const buf = await typecast(text.replace(/\[[^\]]*\]\s*/g, "").trim(), env);
-      return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store" } }); }
-    catch (e) { console.log(String(e)); }
+      return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": "typecast", "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") } }); }
+    catch (e) { console.log(String(e)); cors = { ...cors, "x-tts-err": String(e.message || e).slice(0, 150), "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") }; }
   }
   const voice = /^[A-Za-z0-9]{10,40}$/.test(b.voice || "") ? b.voice : (env.VOICE_ID || "21m00Tcm4TlvDq8ikWAM");
   const call = model => fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_128`, {
