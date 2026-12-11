@@ -42,7 +42,8 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .char{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:14px;align-items:end;max-width:760px;margin:6px auto 0}
 .char #tutor{width:100%;height:auto;display:block;transform-origin:50% 100%;filter:drop-shadow(0 10px 6px rgba(0,0,0,.25))}
 .char{position:relative}
-.partner{position:absolute;left:clamp(88px,26vw,150px);bottom:0;width:clamp(84px,24vw,130px);z-index:3;text-align:center}
+.partner{position:absolute;left:clamp(140px,38vw,210px);bottom:0;width:clamp(130px,34vw,180px);z-index:3;text-align:center}
+.char.duo .say{margin-bottom:clamp(120px,32vw,170px)}
 .partner[hidden]{display:none}
 .partner img{width:100%;height:auto;display:block;transform-origin:50% 100%;filter:drop-shadow(0 8px 6px rgba(0,0,0,.3));animation:pin .4s ease-out}
 @keyframes pin{from{transform:translateY(40%) scale(.8);opacity:0}to{transform:none;opacity:1}}
@@ -257,8 +258,9 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
   .say::after{content:"";display:block}
   .char #tutor{width:min(100%,400px);max-height:calc(100vh - 34vh - 120px);object-fit:contain;object-position:bottom;margin-top:4px;cursor:pointer}
   .mini-t{display:none!important}
-  .char .partner{left:auto;right:6px;bottom:0;width:48%}
-  .char.duo #tutor{width:60%;align-self:flex-start}
+  .char .partner{left:auto;right:-6px;bottom:0;width:56%}
+  .char.duo #tutor{width:50%;align-self:flex-start;margin-left:4px}
+  .char.duo .say{margin-bottom:6px}
   .pname{font-size:16px;bottom:10px}
   .bar{left:calc(max((100vw - 1760px)/2,0px) + max(2vw,20px) + clamp(280px,22vw,360px) + 28px);right:calc(max((100vw - 1760px)/2,0px) + max(2vw,20px) + clamp(300px,26vw,460px) + 28px)}
 }
