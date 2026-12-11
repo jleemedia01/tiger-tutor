@@ -66,6 +66,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
     <label for="title">학원·반 이름</label>
     <input id="title" placeholder="예: 가산 타이거영어 중2반">
     <p class="note">순서대로 단원을 만들고, 이번 주에 하는 단원에 <b>이번 주 진도</b>를 눌러 두세요. 학생 화면에 이 단원이 먼저 열려요.</p>
+    <div class="row" style="margin:12px 0"><select id="stdLvl" style="width:auto"><option value="1">중1</option><option value="2" selected>중2</option><option value="3">중3</option></select><button type="button" class="blue" id="stdLoad">기본 교육과정 8단원 불러오기</button></div>
+    <p class="note" id="stdMsg">중학교 영어 교육과정 기준 단원(표현·문법·단어)을 넣어 드려요. 불러온 뒤 우리 학원 교재에 맞게 고치거나 지우면 돼요.</p>
     <div id="units"></div>
     <button id="add">＋ 단원 추가</button>
   </div>
@@ -74,6 +76,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 <div class="bar hidden" id="bar"><div class="row"><span id="stat">저장 안 된 변경 없음</span><button class="main" id="save">저장</button></div></div>
 
 <script src="config.js?v=3"></script>
+<script src="curriculum.js?v=1"></script>
 <script>
 {
 const APIS=(window.ELLIE_APIS||[window.ELLIE_API]).filter(Boolean).map(x=>x.replace(/\/$/,""));let API=APIS[0]||"";
@@ -123,6 +126,9 @@ function render(){
     const wd=el("textarea",{className:"en",value:(u.words||[]).join(", "),placeholder:"plan, weekend, visit, museum …"});wd.oninput=()=>{u.words=lines(wd.value).slice(0,40);mark()};
     const g2=el("div",{className:"cols"});g2.append(el("div",{},...field("목표 표현 (최대 12개)",ex)),el("div",{},...field("핵심 단어",wd)));card.append(g2);
     const tx=el("textarea",{className:"en",value:u.text||"",placeholder:"교재의 대화문이나 본문을 붙여 넣으세요. 엘리가 이 내용을 바탕으로 대화해요.",style:"min-height:130px"});tx.oninput=()=>{u.text=tx.value.slice(0,6000);mark()};
+    const gr=el("input",{value:u.grammar||"",placeholder:"예: 현재완료 (경험) have + p.p."});gr.oninput=()=>{u.grammar=gr.value.slice(0,120);mark()};
+    const ge=el("input",{className:"en",value:u.gex||"",placeholder:"예: Have you ever tried kimchi?"});ge.oninput=()=>{u.gex=ge.value.slice(0,160);mark()};
+    const g3=el("div",{className:"cols"});g3.append(el("div",{},...field("문법",gr)),el("div",{},...field("문법 예문",ge)));card.append(g3);
     card.append(...field("교재 본문·대화문",tx));
     const msg=el("p",{className:"note"});
     const photo=el("label",{className:"photo",style:"margin:0"});const pb=el("span",{textContent:"📷 교재 사진으로 채우기",style:"display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:var(--blue);color:#fff;font-weight:700;font-size:15px"});
@@ -166,6 +172,11 @@ $("sAdd").onclick=async()=>{const name=$("sName").value.trim();if(!name){$("sMsg
   $("sAdd").disabled=true;try{const r=await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({add:{name,lvl:+$("sLvl").value,code:$("sCode").value.trim()}})});if(r.status===400){$("sMsg").textContent="그 코드는 쓸 수 없어요 (이미 있거나, 영문·숫자 4~12자가 아님).";$("sAdd").disabled=false;return}if(!r.ok)throw 0;$("sName").value="";$("sCode").value="";await loadStu()}catch(e){$("sMsg").textContent="코드를 만들지 못했어요. 다시 눌러 주세요."}$("sAdd").disabled=false};
 $("sName").addEventListener("keydown",e=>{if(e.key==="Enter")$("sAdd").click()});
 
+$("stdLoad").onclick=()=>{const l=$("stdLvl").value;const list=(window.TT_CURRICULUM||{})[l]||[];if(!list.length)return;
+  if(C.units.length===1&&!C.units[0].ex.length&&!(C.units[0].text||"").trim())C.units=[];
+  list.forEach(x=>C.units.push({id:uid(),name:x.name,lvl:+l,ex:[...x.ex],words:[...x.words],text:"",grammar:x.grammar,gex:x.gex}));
+  if(!C.units.some(u=>u.id===C.current))C.current=C.units[0].id;
+  mark();render();$("stdMsg").textContent=`중${l} 8단원을 넣었어요. 확인하고 아래 저장을 눌러 주세요.`};
 $("add").onclick=()=>{C.units.push({id:uid(),name:`${C.units.length+1}단원`,lvl:0,ex:[],words:[],text:""});mark();render();$("units").lastChild.scrollIntoView({behavior:"smooth"})};
 
 function shrink(file){return new Promise((ok,no)=>{const img=new Image();img.onload=()=>{const m=1600,s=Math.min(1,m/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);ok(c.toDataURL("image/jpeg",.85))};img.onerror=no;img.src=URL.createObjectURL(file)})}

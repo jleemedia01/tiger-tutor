@@ -18,7 +18,7 @@ function buildPrompt(b) {
   const hist = (Array.isArray(b.hist) ? b.hist : []).slice(-24)
     .map(h => `${h.r === "Ellie" ? "Ellie" : "Student"}: ${String(h.t || "").slice(0, 600)}`).join("\n");
   let cur = "";
-  if (b.cur && ((Array.isArray(b.cur.ex) && b.cur.ex.length) || b.cur.text)) {
+  if (b.cur && ((Array.isArray(b.cur.ex) && b.cur.ex.length) || b.cur.text || b.cur.grammar)) {
     const ex = (Array.isArray(b.cur.ex) ? b.cur.ex : []).slice(0, 12).map(x => String(x).slice(0, 120));
     const unused = (Array.isArray(b.unused) ? b.unused : []).filter(i => Number.isInteger(i) && i >= 0 && i < ex.length);
     cur = `- This week's lesson is "${String(b.cur.name || "").slice(0, 80)}". Target expressions:
@@ -26,6 +26,8 @@ ${ex.map((x, i) => `  [${i}] ${x}`).join("\n")}
   Weave these in naturally: use them yourself as models, and ask things whose natural answer uses a target expression the student has NOT used yet (not used yet: ${unused.length ? unused.join(", ") : "all used, so praise and keep chatting"}). Never turn it into a drill; it should still feel like a friendly chat.
 - In "used", list the indexes of target expressions the student's LAST message used correctly (small variations are fine).
 `;
+    const gram = clean(b.cur.grammar, 120);
+    if (gram) cur += `- This unit's grammar point: ${gram}${b.cur.gex ? ` (e.g. "${clean(b.cur.gex, 160)}")` : ""}. Use it naturally in your own sentences, and when the student uses it wrongly, correct it in "fix".\n`;
     const words = (Array.isArray(b.cur.words) ? b.cur.words : []).slice(0, 40).map(x => String(x).slice(0, 60)).filter(Boolean);
     if (words.length) cur += `- This unit's key words (use some of them naturally): ${words.join(", ")}\n`;
     const text = String(b.cur.text || "").slice(0, 4000).trim();
@@ -114,6 +116,8 @@ function sanitizeCurriculum(c) {
     ex: (Array.isArray(u.ex) ? u.ex : []).map(x => clean(x, 120).trim()).filter(Boolean).slice(0, 12),
     words: (Array.isArray(u.words) ? u.words : []).map(x => clean(x, 60).trim()).filter(Boolean).slice(0, 40),
     text: clean(u.text, 6000),
+    grammar: clean(u.grammar, 120),
+    gex: clean(u.gex, 160),
   }));
   const current = units.some(u => u.id === c?.current) ? c.current : (units[0]?.id || "");
   return { title: clean(c?.title, 60), units, current, updated: new Date().toISOString() };
@@ -153,18 +157,19 @@ async function claudeJSON(env, prompt, max) {
 }
 async function lesson(b, env, cors) {
   const u = b.unit || {}; const lvl = [1, 2, 3].includes(+b.lvl) ? +b.lvl : 2;
-  const unit = { name: clean(u.name, 80), ex: (u.ex || []).slice(0, 12).map(x => clean(x, 120)), words: (u.words || []).slice(0, 30).map(x => clean(x, 60)), text: clean(u.text, 3000) };
-  if (!unit.ex.length && !unit.text) return json({ error: "empty" }, 400, cors);
-  const key = "lesson:" + await sha(JSON.stringify([lvl, unit, 1]));
+  const unit = { name: clean(u.name, 80), ex: (u.ex || []).slice(0, 12).map(x => clean(x, 120)), words: (u.words || []).slice(0, 30).map(x => clean(x, 60)), text: clean(u.text, 3000), grammar: clean(u.grammar, 120), gex: clean(u.gex, 160) };
+  if (!unit.ex.length && !unit.text && !unit.grammar) return json({ error: "empty" }, 400, cors);
+  const key = "lesson:" + await sha(JSON.stringify([lvl, unit, 2]));
   if (env.DATA && !b.fresh) { const c = await env.DATA.get(key, "json"); if (c) return json(c, 200, cors); }
   const prompt = `You are Ellie, a cheerful tiger English teacher. Make a short speaking lesson (about 5 minutes) for a Korean middle school student (grade ${lvl}, 중${lvl}) for this unit from their academy.
 Unit: ${unit.name}
 Target expressions: ${unit.ex.join(" | ") || "(take 3-5 key expressions from the material)"}
 Key words: ${unit.words.join(", ") || "-"}
+Grammar point: ${unit.grammar || "-"}${unit.gex ? ` (example: ${unit.gex})` : ""}
 ${unit.text ? `Lesson material (use its topic and situations; do not copy long parts):
 ${unit.text}` : ""}
 
-Lesson flow: 1 short warm intro, then for EACH target expression: an "explain" step (meaning and when to use it, in Korean) followed by a "repeat" step with a natural example sentence using it; then 2-4 "quiz" steps where the student must say an English sentence from a Korean prompt; finish with one "explain" step that invites them to chat with you using today's expressions.
+Lesson flow: 1 short warm intro, then for EACH target expression: an "explain" step (meaning and when to use it, in Korean) followed by a "repeat" step with a natural example sentence using it; then, if there is a grammar point, an "explain" step that teaches it simply in Korean (rule + one example in "en"), a "repeat" step with another example, and 1-2 "quiz" steps that need the grammar; then 2-4 more "quiz" steps where the student must say an English sentence from a Korean prompt; finish with one "explain" step that invites them to chat with you using today's expressions.
 Rules: English sentences short and natural for the level (max 12 words), filling ~ blanks with real words. Korean explanations friendly 존댓말, 1-2 short sentences. "say" is what Ellie says aloud in English (short, warm, may include one ElevenLabs tag like [excited] or [warmly]).
 Return ONLY JSON:
 {"title":"Korean lesson title","steps":[
@@ -173,7 +178,7 @@ Return ONLY JSON:
  {"type":"quiz","ko":"Korean: say this in English","answer":"model English answer","accept":["other correct answers"],"say":"English prompt line"}
 ]}`;
   let o;
-  try { o = await claudeJSON(env, prompt, 3000); } catch (e) { return json({ error: "lesson", detail: String(e.message || e) }, 502, cors); }
+  try { o = await claudeJSON(env, prompt, 4000); } catch (e) { return json({ error: "lesson", detail: String(e.message || e) }, 502, cors); }
   const steps = (Array.isArray(o.steps) ? o.steps : []).slice(0, 24).map(x => ({ type: ["explain", "repeat", "quiz"].includes(x.type) ? x.type : "explain",
     ko: clean(x.ko, 300), en: clean(x.en, 160), answer: clean(x.answer, 160), accept: (x.accept || []).slice(0, 6).map(a => clean(a, 160)), say: clean(x.say, 300) }));
   if (!steps.length) return json({ error: "lesson_empty" }, 502, cors);

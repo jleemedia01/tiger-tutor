@@ -159,6 +159,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 <div class="bar"><form id="f"><button type="button" id="mic" aria-label="말하기">🎤</button><input id="inp" class="en" placeholder="영어로 말하거나 써 보세요" autocomplete="off" enterkeyhint="send"><button id="send">보내기</button></form></div>
 
 <script src="config.js?v=3"></script>
+<script src="curriculum.js?v=1"></script>
 <script>
 {
 const APIS=(window.ELLIE_APIS||[window.ELLIE_API]).filter(Boolean).map(x=>x.replace(/\/$/,""));let API=APIS[0]||"";
@@ -172,10 +173,7 @@ const T=[
  {k:"음식 주문",en:"ordering food at a restaurant",open:"Hi, welcome! What would you like to order today?",ko:"어서 오세요! 오늘 뭐 주문하시겠어요?",v:"[cheerfully] Hi, welcome! What would you like to order today?"},
  {k:"나의 꿈",en:"my dream job (speaking test practice)",open:"What do you want to be in the future? Why?",ko:"나중에 뭐가 되고 싶어? 왜?",v:"[curious] What do you want to be in the future? Why?"},
  {k:"학교 생활",en:"school life and favorite subjects",open:"What's your favorite subject at school?",ko:"학교에서 제일 좋아하는 과목이 뭐야?",v:"[playfully] What's your favorite subject at school?"}];
-const U={
- 1:[["1단원 반가워, 친구들",["Nice to meet you.","This is my friend ~.","How are you doing?"]],["2단원 좋아하는 것",["What's your favorite ~?","I like ~ because ~.","How about you?"]],["3단원 나의 하루",["What time do you ~?","I usually ~.","On weekends, I ~."]],["4단원 같이 하자",["Let's ~.","How about ~ing?","Sounds good!"]]],
- 2:[["1단원 계획 말하기",["I'm going to ~.","What are you planning to do?","That sounds fun!"]],["2단원 걱정과 조언",["What's wrong?","I'm worried about ~.","You should ~."]],["3단원 경험 말하기",["Have you ever ~?","I've never ~.","It was ~."]],["4단원 비교하기",["Which do you prefer, A or B?","I prefer ~.","~ is better than ~."]]],
- 3:[["1단원 의견 말하기",["What do you think about ~?","In my opinion, ~.","I agree with you."]],["2단원 꿈과 희망",["I hope to ~.","I want to be ~ because ~.","I'm looking forward to ~."]],["3단원 바람과 가정",["I wish I could ~.","If I were ~, I would ~.","That would be great."]],["4단원 설명하기",["It's used for ~.","It's made of ~.","Can you explain how ~?"]]]};
+const STD=window.TT_CURRICULUM||{1:[],2:[],3:[]};
 const $=id=>document.getElementById(id);
 const chat=$("chat"),say=$("say"),inp=$("inp"),tutor=$("tutor");
 const ANI=[["tiger","호랑이"],["fox","여우"],["bear","곰"],["cat","고양이"],["frog","개구리"],["panda","판다"],["penguin","펭귄"],["rabbit","토끼"]];
@@ -259,22 +257,22 @@ $("topics").addEventListener("click",e=>{
 });
 
 /* ---------- 진도 ---------- */
-function chips(){lessonVisible&&lessonVisible();const c=$("chips");c.textContent="";if(cur)cur.ex.forEach((x,i)=>{const s=document.createElement("span");s.className="chip en"+(usedSet.has(i)?" done":"");s.textContent=(usedSet.has(i)?"✓ ":"")+x;c.appendChild(s)});report()}
+function chips(){lessonVisible&&lessonVisible();const c=$("chips");c.textContent="";if(cur&&cur.grammar){const g=document.createElement("span");g.className="chip";g.style.borderStyle="solid";g.textContent="📐 "+cur.grammar;c.appendChild(g)}if(cur)cur.ex.forEach((x,i)=>{const s=document.createElement("span");s.className="chip en"+(usedSet.has(i)?" done":"");s.textContent=(usedSet.has(i)?"✓ ":"")+x;c.appendChild(s)});report()}
 let TU=[],TCUR="";
 function units(keep){const u=$("unit"),l=$("lvl").value;u.textContent="";
   const add=(v,t)=>{const o=document.createElement("option");o.value=v;o.textContent=t;u.appendChild(o)};
   add("","진도 없이 자유롭게");
   const mine=TU.filter(x=>!x.lvl||String(x.lvl)===l);
   if(mine.length)mine.forEach(x=>add("t:"+x.id,x.name+(x.id===TCUR?" (이번 주)":"")));
-  else{U[l].forEach((x,i)=>add("e:"+i,x[0]+" (예시)"));add("custom","직접 입력 (선생님용)")}
+  else{(STD[l]||[]).forEach((x,i)=>add("e:"+i,x.name));add("custom","직접 입력 (선생님용)")}
   const pick=keep&&[...u.options].some(o=>o.value===keep)?keep:(mine.some(x=>x.id===TCUR)?"t:"+TCUR:"");
   u.value=pick;$("custom").classList.remove("on");setUnit(pick)}
 function setUnit(v){usedSet=new Set();$("custom").classList.toggle("on",v==="custom");
   if(v==="custom"){try{const s=JSON.parse(store.get("ellieCur")||"null");if(s){$("cName").value=s.name;$("cEx").value=s.ex.join("\n")}}catch(_){}cur=null}
-  else if(v.startsWith("t:")){const x=TU.find(y=>"t:"+y.id===v);cur=x?{name:x.name,ex:x.ex||[],words:x.words||[],text:x.text||""}:null}
-  else if(v.startsWith("e:")){const x=U[$("lvl").value][+v.slice(2)];cur={name:x[0],ex:x[1]}}
+  else if(v.startsWith("t:")){const x=TU.find(y=>"t:"+y.id===v);cur=x?{name:x.name,ex:x.ex||[],words:x.words||[],text:x.text||"",grammar:x.grammar||"",gex:x.gex||""}:null}
+  else if(v.startsWith("e:")){const x=STD[$("lvl").value][+v.slice(2)];cur={name:x.name,ex:x.ex,words:x.words,grammar:x.grammar,gex:x.gex}}
   else cur=null;
-  $("curNote").textContent=TU.length?"선생님이 넣은 우리 학원 진도예요. 엘리가 대화 속에서 이 표현을 쓰도록 이끌어요. 쓴 표현은 색이 채워집니다.":"학년별 단원은 예시입니다. 단원을 고르면 엘리가 대화 속에서 그 표현을 쓰도록 자연스럽게 이끌어요.";
+  $("curNote").textContent=TU.length?"선생님이 넣은 우리 학원 진도예요. 엘리가 대화 속에서 이 표현을 쓰도록 이끌어요. 쓴 표현은 색이 채워집니다.":"중학교 영어 교육과정 기준 단원이에요. 단원을 고르면 엘리가 대화 속에서 그 표현과 문법을 쓰도록 이끌고, 📘 강의도 들을 수 있어요.";
   chips()}
 $("lvl").addEventListener("change",()=>units());
 $("unit").addEventListener("change",e=>setUnit(e.target.value));
