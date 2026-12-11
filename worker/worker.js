@@ -149,9 +149,9 @@ async function claudeJSON(env, prompt, max, model, noTool) {
   const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({ model: model || env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: max,
-      ...(noTool ? {} : { tools: [{ name: "answer", description: "Return the requested JSON object.", input_schema: { type: "object", additionalProperties: true } }],
-      tool_choice: { type: "tool", name: "answer" } }),
-      messages: [{ role: "user", content: prompt + (noTool ? "\n\nOutput only the JSON object, no other text." : "\n\nReturn it by calling the answer tool with exactly that JSON object as input.") }] }) });
+      ...(noTool === true ? {} : { tools: [{ name: "answer", description: "Return the requested JSON object.", input_schema: { type: "object", additionalProperties: true } }],
+      tool_choice: noTool === "auto" ? { type: "auto" } : { type: "tool", name: "answer" } }),
+      messages: [{ role: "user", content: prompt + (noTool === true ? "\n\nOutput only the JSON object, no other text." : "\n\nReturn it by calling the answer tool with exactly that JSON object as input.") }] }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error("claude " + r.status + " " + String(j.error && j.error.message || "").slice(0, 160));
   if (j.stop_reason === "max_tokens") throw new Error("too long (max_tokens)");
@@ -204,11 +204,11 @@ Return the whole lesson as ONE JSON object: {"title":"Korean lesson title","step
     return (Array.isArray(st) ? st : []).filter(x => x && LESSON_TYPES.includes(x.type)).slice(0, 40).map(x => deepClean(x)); };
   const M = env.LESSON_MODEL || "claude-fable-5-2", M2 = "claude-sonnet-5-5";
   let o = null, steps = [], why = "", used = "";
-  for (const [model, noTool] of [[M, false], [M2, false], [M2, true], [null, true]]) {
-    try { o = await claudeJSON(env, prompt, 16000, model, noTool); steps = getSteps(o); used = model || "haiku"; if (steps.length >= 5) break; why = "few steps: " + steps.length + " keys: " + Object.keys(o || {}).join(","); }
+  for (const [model, noTool] of [[M, "auto"], [M2, "auto"], [M2, true], [null, false]]) {
+    try { o = await claudeJSON(env, prompt, 20000, model, noTool); steps = getSteps(o); used = model || "haiku"; if (steps.length >= 5) break; why = "few steps: " + steps.length + " keys: " + Object.keys(o || {}).join(","); }
     catch (e) { why += " | " + (model || "haiku") + ": " + String(e.message || e).slice(0, 120); }
   }
-  if (steps.length < 5) return json({ error: "lesson_empty", detail: why.slice(0, 200) }, 502, cors);
+  if (steps.length < 5) return json({ error: "lesson_empty", detail: why.slice(0, 600) }, 502, cors);
   const out = { v: 3, title: clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name, steps, m: used };
   if (env.DATA) await env.DATA.put(key, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 120 });
   return json(out, 200, cors);
