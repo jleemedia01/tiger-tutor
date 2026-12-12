@@ -309,6 +309,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 .lesson .lbtn{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .lesson button{border:0;border-radius:12px;min-height:44px;padding:0 14px;font:700 15px "Noto Sans KR",sans-serif;background:var(--bg);color:var(--ink);border:2px solid var(--line)}
 .mcq{display:flex;flex-direction:column;gap:6px;margin:6px 0}.mcq button{text-align:left;justify-content:flex-start;white-space:normal;line-height:1.4;padding:10px 14px}.mcq button.right{border-color:#2fb36b!important;background:rgba(47,179,107,.18)!important}.mcq button.wrong{border-color:#e5484d!important;opacity:.6;text-decoration:line-through}
+.prac{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 8px;padding:8px 10px;border-radius:14px;background:#2a1d2e;border:1px solid rgba(255,122,89,.7);font-size:14px;word-break:keep-all}.prac[hidden]{display:none}.prac .pt{font-weight:800;color:#ffb39e}.prac .pd{display:flex;gap:4px;margin-right:auto}.prac .pd i{width:9px;height:9px;border-radius:50%;background:#3a4270}.prac .pd i.ok{background:#4ade80}.prac .pd i.now{background:#ff7a59}.prac button{background:transparent;color:#fff;border:1px solid #4a5080;border-radius:10px;padding:5px 9px;font-size:13px;font-weight:700}
 .nextguide{margin:-4px 0 12px 4px;max-width:88%;padding:10px 14px;border-radius:14px;background:rgba(255,122,89,.12);border:1px dashed rgba(255,122,89,.6);font-size:15px;line-height:1.55;word-break:keep-all}
 .lesson button.go{background:var(--coral);color:#fff;border-color:var(--coral)}.lesson button.rec{background:var(--blue);color:#fff;border-color:var(--blue)}.lesson button.rec.on{background:#e0245e;border-color:#e0245e}
 .lesson .lslw{position:relative;margin-top:10px}
@@ -400,14 +401,14 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
     <p class="note" style="text-align:center">비밀번호를 잊었으면 선생님께 초기화를 부탁하세요.</p>
   </form>
 </div>
-<div class="bar"><form id="f"><button type="button" id="mic" aria-label="말하기">🎤</button><input id="inp" class="en" placeholder="영어로 말하거나 써 보세요" autocomplete="off" enterkeyhint="send"><button id="send">보내기</button></form></div>
+<div class="bar"><div id="prac" class="prac" hidden></div><form id="f"><button type="button" id="mic" aria-label="말하기">🎤</button><input id="inp" class="en" placeholder="영어로 말하거나 써 보세요" autocomplete="off" enterkeyhint="send"><button id="send">보내기</button></form></div>
 
 <script src="config.js?v=3"></script>
 <script src="curriculum.js?v=1"></script>
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261213013045";
+const APPV="20261213020500";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -670,6 +671,25 @@ function report(){$("nS").textContent=st.s;$("nW").textContent=st.w;$("nF").text
   const box=$("fixList");box.textContent="";if(!st.fixes.length){box.textContent="아직 고친 표현이 없어요.";return}
   const ul=document.createElement("ul");st.fixes.forEach(f=>{const li=document.createElement("li");const b=document.createElement("b");b.className="en";b.textContent=f.better;li.append(b," — "+f.why);ul.appendChild(li)});box.appendChild(ul)}
 
+/* ---------- 강의 뒤 대화 연습 ---------- */
+let prac=null,lastNav=null;
+function guide(t){const g=document.createElement("div");g.className="nextguide";g.textContent=t;chat.appendChild(g);g.scrollIntoView({block:"end",behavior:"smooth"});return g}
+function hintTxt(s){return s&&s.hints&&s.hints.length?" 💡 "+K("이렇게 대답할 수 있어요: ","이렇게 대답하면 돼: ")+s.hints.join(" / "):""}
+function pracBar(){const b=$("prac");if(!prac){b.hidden=true;b.textContent="";return}
+  const qs=prac.steps.length,s=prac.steps[prac.k];b.hidden=false;b.textContent="";
+  const t=document.createElement("span");t.className="pt";t.textContent=s.mission?"✍️ 마지막 미션":`🎯 대화 연습 ${prac.k+1}/${prac.steps.filter(x=>!x.mission).length}`;
+  const dots=document.createElement("span");dots.className="pd";prac.steps.forEach((x,j)=>{const d=document.createElement("i");if(j<prac.k)d.className="ok";else if(j===prac.k)d.className="now";dots.appendChild(d)});
+  const mk=(l,fn)=>{const x=document.createElement("button");x.type="button";x.textContent=l;x.onclick=fn;return x};
+  b.append(t,dots,mk("💡 힌트",()=>{const c=prac&&prac.steps[prac.k];if(!c)return;guide(c.mission?c.ko+K(" — 세 문장을 한 번에 써서 보내 주세요."," — 세 문장을 한 번에 써서 보내 줘."):(c.ko?"「"+c.ko+"」 ":"")+(hintTxt(c)||K(" 짧게 한 문장으로 대답해 보세요."," 짧게 한 문장으로 대답해 봐.")))}),
+    mk(qs-1>prac.k?"건너뛰기 ▶":"끝내기 ▶",()=>pracNext(true)),mk("✕",()=>{prac=null;pracBar();guide(K("연습을 멈췄어요. 이제 자유롭게 엘리와 이야기해도 돼요.","연습 멈췄어. 이제 자유롭게 엘리랑 이야기해도 돼!"))}))}
+function pracAsk(){const s=prac.steps[prac.k];pracBar();
+  if(s.mission){const m="Last mission! ✍️ Write 3 sentences in English.";add("ai",m,null,s.ko,m);hist.push({r:"Ellie",t:m});guide("🎯 "+s.ko+K(" 세 문장을 한 번에 써서 보내 주세요. 엘리가 고쳐 줄게요."," 세 문장을 한 번에 써서 보내 줘. 엘리가 고쳐 줄게!"));show(m,s.ko,m);autoSpeak(m);return}
+  add("ai",s.q,null,s.ko,s.q);hist.push({r:"Ellie",t:s.q});if(s.hints.length)guide(hintTxt(s).trim());show(s.q,s.ko,s.q);autoSpeak(s.q)}
+function pracNext(ask){if(!prac)return;prac.k++;
+  if(prac.k>=prac.steps.length){let d=prac.done;if(!d)try{d=JSON.parse(store.get("ellieResume")||"null")}catch(e){}if(d&&!d.done)d=null;prac=null;pracBar();
+    const m=K("You did it! 🎉 연습 끝! 정말 잘했어요.","You did it! 🎉 연습 끝! 진짜 잘했어.");add("ai","You did it! 🎉",null,K("해냈어요! 연습 끝!","해냈어! 연습 끝!"),"[excited] You did it!");show("You did it! 🎉",K("연습 끝! 정말 잘했어요.","연습 끝! 진짜 잘했어."),"[excited] You did it!");autoSpeak("[excited] You did it!");
+    if(d)doneCard(d);guide(K("더 이야기하고 싶으면 아래에 자유롭게 써도 돼요.","더 이야기하고 싶으면 아래에 자유롭게 써도 돼!"));return}
+  if(ask||prac.steps[prac.k].mission)pracAsk();else{pracBar();const s=prac.steps[prac.k];if(s.hints.length)guide(hintTxt(s).trim())}}
 /* ---------- 대화 ---------- */
 const RISKY=/죽고싶|죽고시퍼|살기싫|살기시러|자살|자해|죽어버리|죽을래|사라지고싶|없어지고싶|뛰어내리|손목긋|목매|약먹고죽|죽이고싶|죽여버리|때리고싶|맞았어|맞고있|학대|killmyself|wanttodie|suicide|selfharm|hurtmyself/i;
 let helpShown=0;
@@ -685,7 +705,7 @@ $("f").addEventListener("submit",async e=>{
   busy=true;const wait=add("ai","","dots");
   try{
     if(!API)throw new Error("서버 주소가 아직 설정되지 않았어요");
-    const r=await apiFetch("/chat",{method:"POST",headers:headers(),body:JSON.stringify({lvl:$("lvl").value,tone:$("tone").value,topic:topic.en,lesson:chat.querySelector(".lesson:not(.donecard)")?lessonNow:null,hist,cur:talkMode()?null:cur,unused:cur&&!talkMode()?cur.ex.map((x,i)=>usedSet.has(i)?null:i).filter(x=>x!==null):[]})});
+    const r=await apiFetch("/chat",{method:"POST",headers:headers(),body:JSON.stringify({lvl:$("lvl").value,tone:$("tone").value,topic:topic.en,lesson:!prac&&chat.querySelector(".lesson:not(.donecard)")?lessonNow:null,practice:prac?(()=>{const c=prac.steps[prac.k],n=prac.steps[prac.k+1];return{q:c.mission?c.ko:c.q,next:n&&!n.mission?n.q:"",n:prac.k+1,total:prac.steps.length,mission:!!c.mission}})():null,hist,cur:talkMode()?null:cur,unused:cur&&!talkMode()?cur.ex.map((x,i)=>usedSet.has(i)?null:i).filter(x=>x!==null):[]})});
     if(r.status===401){showLogin("다시 로그인해 주세요");throw new Error("다시 로그인해 주세요")}
     if(r.status===429||r.status===403){const e=await r.json().catch(()=>({}));throw new Error(e.detail||"지금은 사용할 수 없어요")}
     if(!r.ok)throw new Error("서버 오류 ("+r.status+")");
@@ -702,6 +722,11 @@ $("f").addEventListener("submit",async e=>{
     chips();
     const reply=String(a.reply||"Tell me more!"),v=String(a.voice||reply),ko=String(a.ko||"");
     add("ai",reply,null,ko,v);hist.push({r:"Ellie",t:reply});show(reply,String(a.cheer||""),v);autoSpeak(v);
+    if(prac&&!askedKo){const c=prac.steps[prac.k],n=prac.steps[prac.k+1];
+      if(c.mission){const ns=text.split(/[.!?\n]+/).filter(x=>(x.match(/[A-Za-z']+/g)||[]).length>=3).length;
+        if(ns>=3)setTimeout(()=>pracNext(false),600);else guide(K(`지금 ${ns}문장이에요. 세 문장이 되게 더 써서 보내 주세요!`,`지금 ${ns}문장이야. 세 문장 되게 더 써서 보내 줘!`))}
+      else if(!n||n.mission)setTimeout(()=>pracNext(false),600);
+      else if(nrm(reply).includes(nrm(n.q).slice(0,24)))pracNext(false);}
   }catch(err){wait.remove();
     if(danger){const m="네 이야기 정말 중요해. 지금 혼자 있지 말고 부모님이나 선생님께 바로 말해 줘. 위에 있는 1388에 전화나 문자를 해도 돼.";add("ai",m);show(m,"")}
     else{add("ai","Oops, I couldn't hear that. Try again!");show("Oops, I couldn't hear that. Try again!",err.message)}stat(err.message)}
@@ -778,10 +803,10 @@ async function tryResume(){if(resumed)return;await Promise.race([meReady,new Pro
 /* 강의를 끝내면 다음 단원으로: 다음에 들어오면 다음 단원이 골라져 있고 바로 시작할 수 있게 */
 function nextUnitVal(v){const opts=[...$("unit").options].map(o=>o.value);const k=opts.indexOf(v);if(k<0)return "";
   const pre=v.split(":")[0]+":";const n=opts.slice(k+1).find(x=>x.startsWith(pre));return n||""}
-function markDone(){try{if(!cur)return;const doneName=cur.name,prevUnit=$("unit").value,nx=nextUnitVal(prevUnit);
+function markDone(){try{if(!cur)return null;const doneName=cur.name,prevUnit=$("unit").value,nx=nextUnitVal(prevUnit);
   const o=$("unit").options[[...$("unit").options].findIndex(x=>x.value===nx)];
   const r={lvl:$("lvl").value,book:$("book").value,unit:nx||prevUnit,name:nx&&o?o.textContent.replace(/ \(이번 주\)$/,""):doneName,i:0,t:Date.now(),done:doneName,prevUnit,last:!nx};
-  store.set("ellieResume",JSON.stringify(r));syncResume(r);flushResume()}catch(e){}}
+  store.set("ellieResume",JSON.stringify(r));syncResume(r);flushResume();return r}catch(e){return null}}
 function doneCard(r){units(r.unit);const d=document.createElement("div");d.className="lesson donecard";
   const t=document.createElement("p");t.style.margin="0 0 10px";t.textContent=r.last?`🎉 「${r.done}」 강의까지 모두 끝냈어요! 이 교과서의 마지막 단원이에요.`:`🎉 「${r.done}」 강의를 끝냈어요! 이제 「${r.name}」 차례예요.`;d.append(t);
   const row=document.createElement("div");row.className="lbtn";
@@ -1029,23 +1054,28 @@ function runLesson(L,start){reportNow&&reportNow();
         if(tries)body.append(E("p","",`오늘 연습 ${tries}번 중 ${score}번 성공!`))}
     })[st.type]?.();
     if(st.teach_ko){const t=E("div","teach");t.append(E("b","","👩‍🏫 엘리 선생님 설명"),B("🔊 다시 듣기","",()=>speak(st.teach_ko,undefined,"ko")),E("p","",st.teach_ko));body.prepend(t)}
-    const nav=E("div","lbtn");
+    const nav=E("div","lbtn");lastNav=nav;
     if(i>0)nav.append(B("◀ 이전","",()=>{i--;render();toTop()}));
     nav.append(i<N-1?B("다음 ▶","go",()=>{i++;render();toTop()}):B("엘리와 대화로 연습하기 ▶","go",finish));
     box.append(nav);box.scrollIntoView({block:"start",behavior:"smooth"});
     if(st.say)show(plain(st.say),st.teach_ko?"":"",st.say);
     if(st.teach_ko)speak(st.teach_ko,undefined,"ko");else if(st.say)speak(st.say);
   }
-  function finish(){markDone();report();hidePartner();box.querySelector(".lbtn:last-child")?.remove();
+  function finish(){const done=markDone();report();hidePartner();lastNav?.remove();
     topic=T[0];hist=[];
-    /* 강의에서 배운 질문으로 엘리가 바로 첫 질문을 던짐 → 학생은 대답만 하면 됨 */
-    const exs=L.steps.filter(x=>x.type==="expression");let q="",qko="",hints=[];
-    for(const e of exs){const c=[...(e.examples||[]).map(x=>[x.en,x.ko]),[e.en,e.meaning_ko]].find(x=>x&&x[0]&&/\?\s*$/.test(x[0])&&!/~/.test(x[0]));if(c){q=c[0];qko=c[1]||"";hints=(e.responses||[]).map(x=>x.en).filter(x=>x&&!/~/.test(x)).slice(0,2);break}}
-    if(!q){q="What did you learn today? Tell me one sentence!";qko="오늘 뭐 배웠어? 한 문장으로 말해 줘!"}
-    const say="Great job today! Now let's use it. "+q,open="[excited] "+say;
-    const ko=K("오늘 정말 잘했어요! 이제 배운 표현으로 대화해 봐요. ","오늘 정말 잘했어! 이제 배운 표현으로 대화해 보자. ")+(qko?"「"+qko+"」 ":"")+K("엘리 질문에 영어로 대답해 보세요. 🎤를 누르거나 아래에 써도 돼요.","엘리 질문에 영어로 대답해 봐. 🎤를 누르거나 아래에 써도 돼!")+(hints.length?" 💡 "+K("이렇게 대답할 수 있어요: ","이렇게 대답하면 돼: ")+hints.join(" / "):"");
-    add("ai",say,null,(qko?qko:""),open);hist.push({r:"Ellie",t:say});
-    {const g=document.createElement("div");g.className="nextguide";g.textContent=ko.replace(/「[^」]*」 /,"");chat.appendChild(g);g.scrollIntoView({block:"end",behavior:"smooth"})}show(say,qko,open);speak(open)}
+    /* 강의에서 배운 질문 2~3개 + 오늘의 미션 → 엘리가 하나씩 묻고, 아래 띠에 몇 번째인지 보여 줌 */
+    const steps=[],seen=new Set();
+    for(const e of L.steps.filter(x=>x.type==="expression")){
+      const c=[...(e.examples||[]).map(x=>[x.en,x.ko]),[e.en,e.meaning_ko]].find(x=>x&&x[0]&&/\?\s*$/.test(x[0])&&!/~/.test(x[0])&&!seen.has(x[0]));
+      if(c){seen.add(c[0]);steps.push({q:c[0],ko:c[1]||"",hints:(e.responses||[]).map(x=>x.en).filter(x=>x&&!/~/.test(x)).slice(0,2)})}
+      if(steps.length>=3)break}
+    if(!steps.length)steps.push({q:"What did you learn today? Tell me one sentence!",ko:"오늘 뭐 배웠어? 한 문장으로 말해 줘!",hints:[]});
+    const ms=L.steps.find(x=>x.mission_ko)?.mission_ko;if(ms)steps.push({mission:true,q:"Last mission! Write 3 sentences in English.",ko:ms,hints:[]});
+    prac={steps,k:0,done};pracBar();
+    const s0=steps[0],say="Great job today! Now let's use it. "+s0.q,open="[excited] "+say;
+    add("ai",say,null,s0.ko,open);hist.push({r:"Ellie",t:say});
+    guide(K("오늘 정말 잘했어요! 이제 엘리가 질문 "+steps.filter(x=>!x.mission).length+"개를 할게요. 하나씩 영어로 대답해 보세요. 🎤를 누르거나 아래에 써도 돼요.","오늘 정말 잘했어! 이제 엘리가 질문 "+steps.filter(x=>!x.mission).length+"개를 할게. 하나씩 영어로 대답해 봐. 🎤를 누르거나 아래에 써도 돼!")+hintTxt(s0));
+    show(say,s0.ko,open);speak(open)}
   render();
 }
 
