@@ -71,10 +71,15 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
   .ebar .et .em{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .ebar .et small{display:block;font-weight:400;font-size:12.5px;color:#5b6280;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* 맨 위 큰 화면도: 말하는 쪽이 크게 */
+  .char.duo>div:not(.partner){grid-column:1/-1;grid-row:1}.char.duo #tutor{grid-row:2}
+  .stage .char.duo .say{margin-bottom:14px;border-radius:20px}
+  .stage .char.duo{grid-template-rows:auto minmax(210px,auto)}
+  .char.duo .say::after{content:"";position:absolute;bottom:-13px;left:18%;border:13px solid transparent;border-top-color:#fff;border-bottom:0;transition:left .25s}
+  .char.duo.pt .say::after{left:58%}
   .char #tutor,.char .partner{transition:width .25s,opacity .25s}
   .char.duo:not(.pt) .partner{width:clamp(96px,26vw,140px);opacity:.8}
   .char.duo.pt #tutor{width:66%;opacity:.8;margin-left:auto}
-  .char.duo.pt .partner{left:clamp(120px,34vw,190px);width:clamp(140px,38vw,190px)}
+  .char.duo.pt .partner{left:clamp(120px,34vw,190px);width:clamp(130px,38vw,165px)}
   .mini-t,.mini-p{display:none!important}
 }
 </style>
@@ -104,7 +109,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .say{background:#fff;color:#141a33;border-radius:20px 20px 20px 4px;padding:14px 16px;margin-bottom:28px;font-size:18px;line-height:1.4;box-shadow:0 8px 0 rgba(0,0,0,.15);min-height:64px}
 .say.live{min-height:64px}
 .say small{display:block;font:13px "Noto Sans KR";color:#5b6280;margin-top:6px}
-.badge{font-size:13px;opacity:.85;margin-bottom:6px}
+.badge{display:none}
 @media(max-width:520px){.char{grid-template-columns:130px minmax(0,1fr)}.say{font-size:16px}}
 </style>
 <section class="stage">
@@ -404,6 +409,9 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
   .mini-t,.mini-p{display:none!important}
   .char .partner{left:auto;right:-6px;bottom:0;width:56%}
   .char.duo #tutor{width:50%;align-self:flex-start;margin-left:4px}
+  .char.duo .say{position:relative;overflow:visible;max-height:none;border-radius:20px;margin-bottom:14px}
+  .char.duo .say::after{content:"";position:absolute;bottom:-13px;left:22%;border:13px solid transparent;border-top-color:#fff;border-bottom:0;transition:left .25s}
+  .char.duo.pt .say::after{left:68%}
   /* 대화 단계: 말하는 쪽이 크게, 듣는 쪽은 작고 조금 흐리게 */
   .char #tutor,.char .partner{transition:width .25s,opacity .25s}
   .char.duo:not(.pt) .partner{width:36%;opacity:.8}
@@ -438,7 +446,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261213023200";
+const APPV="20261213023800";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -606,7 +614,7 @@ function caption(text,dur,id){const t=String(text).replace(/\[[^\]]*\]\s*/g,"").
   say.classList.add("live");
   const step=()=>{if(id!==speakSeq){return}if(paused){requestAnimationFrame(step);return}const e=performance.now()-t0-(pauseAcc-a0);const cur=plan.find(p=>e<p.en)||plan[plan.length-1];
     const k=Math.max(1,Math.ceil(cur.x.length*Math.min(1,(e-cur.st)/Math.max(200,(cur.en-cur.st)*.8))));
-    const vis=(talker==="partner"&&!pwrap.hidden?$("pname").textContent+": ":"")+cur.x.slice(0,k);if(say.dataset.v!==vis){say.dataset.v=vis;say.textContent=vis}
+    const vis=cur.x.slice(0,k);if(say.dataset.v!==vis){say.dataset.v=vis;say.textContent=vis}
     if(e<dur*1000+60)requestAnimationFrame(step);else{say.classList.remove("live")}};
   requestAnimationFrame(step)}
 function autoSpeak(v){if($("autoV").checked)speak(v)}
