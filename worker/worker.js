@@ -513,7 +513,8 @@ export default {
       if (!me.pin) {
         const np = String(b.newPin || "");
         // 처음 비밀번호를 정할 때는 학원 코드를 한 번 확인해요 (이름만 아는 다른 사람이 먼저 정하지 못하게)
-        const okCode = byCode || String(b.firstCode || "").replace(/\s+/g, "").toUpperCase() === (A ? A.access : ACC);
+        const fc = String(b.firstCode || "").replace(/\s+/g, "").toUpperCase();
+        const okCode = byCode || (!!fc && (A ? [A.access, A.teacher] : [ACC, TCH]).includes(fc)); // 학원(학생 공용) 코드 또는 선생님 코드
         if (!np) return json({ need: "set", name: me.name, code: !byCode }, 200, cors);
         if (!okCode) return json({ error: "code", detail: "학원 코드가 맞지 않아요. 선생님께 받은 학원 코드를 넣어 주세요", need: "set", code: true }, 401, cors);
         if (np.length < 4 || np.length > 20) return json({ error: "pin", detail: "비밀번호는 4~20자로 정해 주세요" }, 400, cors);
