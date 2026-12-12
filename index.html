@@ -421,7 +421,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261213021500";
+const APPV="20261213021900";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -572,13 +572,16 @@ async function speak(voiceText,voice,lang){
 
 /* ---------- 화면 ---------- */
 $("topics").innerHTML=[...new Set(T.map(t=>t.g))].map(g=>`<div class="tg"><div class="tgl">${g}</div><div class="tgb">`+T.map((t,i)=>t.g===g?`<button type="button" data-i="${i}" aria-pressed="false">${t.k}</button>`:"").join("")+`</div></div>`).join("");
+/* 새 말풍선이 아래 입력창(과 연습 띠)에 가리지 않게, 그 위까지 화면을 올림 */
+function seeEnd(el){if(!el)return;requestAnimationFrame(()=>{const bh=(document.querySelector(".bar")?.offsetHeight||80)+14;
+  const r=el.getBoundingClientRect(),y=scrollY+r.bottom-(innerHeight-bh);if(y>scrollY+2)window.scrollTo({top:y,behavior:"smooth"})})}
 function add(cls,text,extra,ko,v){const d=document.createElement("div");d.className="msg "+cls+(cls==="ai"?" en":"");d.textContent=text;if(extra)d.classList.add(extra);
   if(cls==="ai"&&text){const b=document.createElement("button");b.type="button";b.className="play";b.setAttribute("aria-label","다시 듣기");b.textContent="🔊";b.onclick=()=>speak(v||text);d.appendChild(b);
     {const k=document.createElement("div");k.className="ko";if(ko)k.textContent=ko;const t=document.createElement("button");t.type="button";t.className="tr";t.textContent="번역";
       t.onclick=async()=>{if(!k.textContent){t.textContent="번역 중…";try{const r=await apiFetch("/translate",{method:"POST",headers:headers(),body:JSON.stringify({text})});k.textContent=r.ok?(await r.json()).ko||"":""}catch(e){}if(!k.textContent){t.textContent="번역";return}}
         const on=k.classList.toggle("on");t.textContent=on?"번역 숨기기":"번역"};d.append(t,k)}}
-  if(cls==="me"){const r=document.createElement("div");r.className="merow";const a=document.createElement("img");a.className="ava";a.alt="";a.src=img(me,"idle");r.append(d,a);chat.appendChild(r);lastAva=a;r.scrollIntoView({block:"end",behavior:"smooth"});return d}
-  chat.appendChild(d);d.scrollIntoView({block:"end",behavior:"smooth"});return d}
+  if(cls==="me"){const r=document.createElement("div");r.className="merow";const a=document.createElement("img");a.className="ava";a.alt="";a.src=img(me,"idle");r.append(d,a);chat.appendChild(r);lastAva=a;seeEnd(r);return d}
+  chat.appendChild(d);seeEnd(d);return d}
 /* 말풍선이 말에 맞춰 문장 단위로 바뀌고 글자가 차례로 나타남 */
 function caption(text,dur,id){const t=String(text).replace(/\[[^\]]*\]\s*/g,"").trim();if(!t)return;
   const ss=t.match(/[^.!?。]+[.!?。]*["')\]]*\s*/g)||[t];const tot=ss.reduce((a,x)=>a+x.length,0)||1;
@@ -692,7 +695,7 @@ function report(){$("nS").textContent=st.s;$("nW").textContent=st.w;$("nF").text
 
 /* ---------- 강의 뒤 대화 연습 ---------- */
 let prac=null,lastNav=null;
-function guide(t){const g=document.createElement("div");g.className="nextguide";g.textContent=t;chat.appendChild(g);g.scrollIntoView({block:"end",behavior:"smooth"});return g}
+function guide(t){const g=document.createElement("div");g.className="nextguide";g.textContent=t;chat.appendChild(g);seeEnd(g);return g}
 function hintTxt(s){return s&&s.hints&&s.hints.length?" 💡 "+K("이렇게 대답할 수 있어요: ","이렇게 대답하면 돼: ")+s.hints.join(" / "):""}
 function pracBar(){const b=$("prac");if(!prac){b.hidden=true;b.textContent="";return}
   const qs=prac.steps.length,s=prac.steps[prac.k];b.hidden=false;b.textContent="";
@@ -713,7 +716,7 @@ function pracNext(ask){if(!prac)return;prac.k++;
 const RISKY=/죽고싶|죽고시퍼|살기싫|살기시러|자살|자해|죽어버리|죽을래|사라지고싶|없어지고싶|뛰어내리|손목긋|목매|약먹고죽|죽이고싶|죽여버리|때리고싶|맞았어|맞고있|학대|killmyself|wanttodie|suicide|selfharm|hurtmyself/i;
 let helpShown=0;
 function helpCard(){if(Date.now()-helpShown<60000)return;helpShown=Date.now();const h=document.createElement("div");h.className="fix help";
-  h.innerHTML='<b>💛 혼자 견디지 않아도 돼요</b>지금 많이 힘들다면 바로 이야기해 주세요. 청소년상담 <a href="tel:1388">1388</a> (문자 #1388, 24시간) · 자살예방상담 <a href="tel:109">109</a> · 긴급할 땐 <a href="tel:112">112</a><br>부모님이나 선생님께도 꼭 말해 주세요.';chat.appendChild(h);h.scrollIntoView({block:"end",behavior:"smooth"})}
+  h.innerHTML='<b>💛 혼자 견디지 않아도 돼요</b>지금 많이 힘들다면 바로 이야기해 주세요. 청소년상담 <a href="tel:1388">1388</a> (문자 #1388, 24시간) · 자살예방상담 <a href="tel:109">109</a> · 긴급할 땐 <a href="tel:112">112</a><br>부모님이나 선생님께도 꼭 말해 주세요.';chat.appendChild(h);seeEnd(h)}
 $("f").addEventListener("submit",async e=>{
   e.preventDefault();audioCtx();
   const text=inp.value.trim();if(!text||busy)return;
