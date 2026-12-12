@@ -52,6 +52,18 @@ h1,h2{font-family:Jua,"Noto Sans KR",sans-serif;font-weight:400;line-height:1.1;
 button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
 .en{font-family:Nunito,system-ui,sans-serif;font-weight:600}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* ── 스크롤하면 위에 붙는 작은 엘리 띠 (되돌리기: git tag before-ellie-bar) ── */
+.ebar{display:none}
+@media (max-width:1279px){
+  .ebar{display:flex;position:fixed;left:0;right:0;top:0;z-index:30;align-items:center;gap:10px;padding:calc(6px + env(safe-area-inset-top)) max(4vw,12px) 6px;background:linear-gradient(90deg,var(--blue),var(--deep));color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.3);transform:translateY(-110%);transition:transform .22s;cursor:pointer}
+  .ebar.on{transform:none}
+  .ebar img{width:44px;height:44px;flex:none;object-fit:cover;object-position:50% 8%;border-radius:50%;background:rgba(255,255,255,.18)}
+  .ebar img.ep{display:none}.ebar.duo img.ep{display:block;margin-left:-22px;border:2px solid var(--deep)}
+  .ebar .et{flex:1;min-width:0;font-size:15px;line-height:1.35;font-weight:700;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:keep-all}
+  .ebar .et small{display:block;font-weight:400;font-size:12.5px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mini-t,.mini-p{display:none!important}
+}
 </style>
 </head>
 <body>
@@ -386,7 +398,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 @media (min-width:1500px){body{max-width:1760px}}
 
 </style>
-<img id="miniT" class="mini-t hide" src="img/tiger-idle.webp?v=6" alt="엘리"><div id="miniP" class="mini-p" hidden><img alt=""><span></span></div>
+<div id="ebar" class="ebar" role="button" aria-label="엘리 화면 크게 보기"><img id="ebT" alt="엘리"><img id="ebP" class="ep" alt=""><div class="et" id="ebTx"></div></div><img id="miniT" class="mini-t hide" src="img/tiger-idle.webp?v=6" alt="엘리"><div id="miniP" class="mini-p" hidden><img alt=""><span></span></div>
 <div id="login" class="login" hidden>
   <form class="lbox" id="lform" autocomplete="off">
     <img src="img/tiger-cheer.webp?v=6" alt="" class="limg">
@@ -409,7 +421,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261213020900";
+const APPV="20261213021500";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -470,7 +482,13 @@ let me=null;try{me=localStorage.getItem("ttMe")}catch(e){}if(!ANI.some(x=>x[0]==
 let lastAva=null;
 const miniT=$("miniT");
 function pose(p){const u=img("tiger",p);if(!tutor.src.endsWith(u)){tutor.src=u;miniT.src=u}}
-try{new IntersectionObserver(es=>es.forEach(e=>miniT.classList.toggle("hide",e.isIntersecting))).observe(tutor)}catch(e){miniT.classList.remove("hide")}
+try{new IntersectionObserver(es=>es.forEach(e=>{miniT.classList.toggle("hide",e.isIntersecting);$("ebar").classList.toggle("on",!e.isIntersecting)})).observe(tutor)}catch(e){miniT.classList.remove("hide")}
+/* 위 띠: 큰 말풍선 내용·엘리 얼굴·대화 친구를 그대로 따라감 */
+function ebSync(){const b=$("ebar"),tx=$("ebTx");const main=[...say.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join("").trim(),ko=say.querySelector("small")?.textContent||"";
+  tx.textContent=main;if(ko){const k=document.createElement("small");k.textContent=ko;tx.appendChild(k)}
+  $("ebT").src=tutor.src;const pw=$("pwrap"),pv=!pw.hidden;b.classList.toggle("duo",pv);if(pv){const pi=pw.querySelector("img");if(pi&&$("ebP").src!==pi.src)$("ebP").src=pi.src}}
+try{new MutationObserver(ebSync).observe(say,{childList:true,characterData:true,subtree:true});new MutationObserver(ebSync).observe($("pwrap"),{attributes:true,subtree:true,attributeFilter:["hidden","src"]})}catch(e){}
+$("ebar").addEventListener("click",()=>window.scrollTo({top:0,behavior:"smooth"}));
 miniT.addEventListener("click",()=>speak(last.v));
 function frame(now,level){
   if(now<moodUntil&&mood!=="idle")return mood;
