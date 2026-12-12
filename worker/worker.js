@@ -266,7 +266,7 @@ Steps, in this exact order:
 6. Four steps {"type":"check","say":..,"q_ko":"문제 지시문","q_en":"English sentence with ___ (or empty)","options":["A","B","C","D"],"answer":0-3,"why_ko":"해설"} — mix grammar and expressions, exam style.
 7. {"type":"drill","say":..,"base_en":"model sentence","base_ko":"뜻","swaps":[{"cue_ko":"이 부분을 바꿔서 말해 보세요: ...","answer":"new full English sentence"}]} — 4 swaps.
 8. {"type":"roleplay","say":..,"situation_ko":"상황 설명","lines":[{"who":"Ellie","en":..,"ko":..},{"who":"You","hint_ko":"학생이 할 말 힌트(한국어)","answer":"model English answer"}]} — 6-8 lines alternating, student speaks 3-4 times using today's expressions/grammar.
-9. Four steps {"type":"quiz","say":..,"ko":"이 말을 영어로 해 보세요: ...","answer":..,"accept":[other correct answers]}
+9. Four steps {"type":"quiz","say":..,"ko":"${ban ? "이 말을 영어로 해 봐" : "이 말을 영어로 해 보세요"}: ...","answer":..,"accept":[other correct answers]}
 10. {"type":"summary","say":..,"points_ko":["핵심 정리 4-5개"],"key_en":["오늘의 핵심 문장 3-5개"],"mission_ko":"오늘의 미션 (예: 오늘 표현으로 일기 3문장 쓰기)"}
 
 Return the whole lesson as ONE JSON object: {"title":"Korean lesson title","steps":[...]}`;
