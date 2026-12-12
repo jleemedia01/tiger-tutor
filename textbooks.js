@@ -252,4 +252,11 @@
       U("7. Fact, Opinion, or Fake", "의견 묻기 / 이의 제기하기", "간접화법 / 접속사 if (~인지)"),
       U("8. Make Peace with Others", "화냄 표현하기 / 화냄에 응대하기", "부정대명사 / 동사 + 목적어 + to부정사")] }
   };
+  // 본문 소재 요약 (본문을 옮기지 않고 무엇에 관한 글인지만 우리말로 정리) → 엘리가 비슷한 주제의 새 읽기 글을 써요
+  const STORY = {
+    "m2-visang-hwang": {
+      "7. A Taste of the World": "여러 나라 학생들이 차례로 자기 나라의 '함께 모여 나누는' 음식 전통을 소개하는 글이에요. 한국 학생은 겨울이 오기 전 가족이 할머니 댁에 모여 김치를 많이 담그는 김장을 소개하고, 함께 모이는 것 자체가 소중하다고 말해요. 아제르바이잔 학생은 결혼식에서 신부 어깨 위에 크고 얇은 빵(플랫브레드)을 올려 행운을 비는 풍습, 밀가루·소금·물로만 만드는 빵을 특별한 날엔 크게 만들어 마을 사람 모두가 함께 돕는다는 이야기를 해요."
+    }
+  };
+  for (const [id, m] of Object.entries(STORY)) { const bk = window.TT_TEXTBOOKS[id]; if (bk) bk.units.forEach(u => { if (m[u.name]) u.story = m[u.name]; }); }
 })();

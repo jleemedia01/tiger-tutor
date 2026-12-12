@@ -233,12 +233,12 @@ function deepClean(v, depth = 0) {
   if (typeof v === "object") { const o = {}; for (const [k, x] of Object.entries(v).slice(0, 30)) o[clean(k, 30)] = deepClean(x, depth + 1); return o; }
   return null;
 }
-const LESSON_TYPES = ["intro", "dialogue", "expression", "words", "grammar", "check", "drill", "roleplay", "quiz", "summary"];
+const LESSON_TYPES = ["intro", "dialogue", "reading", "expression", "words", "grammar", "check", "drill", "roleplay", "quiz", "summary"];
 async function lesson(b, env, cors) {
   const u = b.unit || {}; const lvl = [1, 2, 3].includes(+b.lvl) ? +b.lvl : 2;
-  const unit = { name: clean(u.name, 80), ex: (u.ex || []).slice(0, 12).map(x => clean(x, 120)), words: (u.words || []).slice(0, 30).map(x => clean(x, 60)), text: clean(u.text, 3000), grammar: clean(u.grammar, 120), gex: clean(u.gex, 160), func: clean(u.func, 160), book: clean(u.book, 60) };
+  const unit = { name: clean(u.name, 80), ex: (u.ex || []).slice(0, 12).map(x => clean(x, 120)), words: (u.words || []).slice(0, 30).map(x => clean(x, 60)), text: clean(u.text, 3000), grammar: clean(u.grammar, 120), gex: clean(u.gex, 160), func: clean(u.func, 160), book: clean(u.book, 60), story: clean(u.story, 800) };
   if (!unit.ex.length && !unit.text && !unit.grammar) return json({ error: "empty" }, 400, cors);
-  const key = "lesson:" + await sha(JSON.stringify([lvl, unit, 4]));
+  const key = "lesson:" + await sha(JSON.stringify([lvl, unit, 5]));
   if (env.DATA && !b.fresh) { const c = await env.DATA.get(key, "json"); if (c) return json(c, 200, cors); }
   const prompt = `You are a top Korean middle school English teacher with 20 years at a hakwon (학원). Write a COMPLETE, RICH 15-20 minute lesson for grade ${lvl} (중${lvl}) students, taught in an app by "Ellie", a cheerful tiger teacher. Students should feel they really learned something: explanations as clear, detailed and exam-aware as a great 학원 강사, not childish, not thin.
 
@@ -246,14 +246,15 @@ ${unit.book ? `Textbook: ${unit.book} 중${lvl} 영어 교과서 (2022 개정). 
 ${unit.func ? `Communicative functions (의사소통 기능): ${unit.func}\n` : ""}Target expressions: ${unit.ex.join(" | ") || (unit.func ? "(write 4 key expressions that perform the communicative functions above, the kind a Korean 중학교 exam asks about: e.g. 2 for each function)" : "(choose 3-4 key expressions from the material)")}
 Grammar point(s): ${unit.grammar || "(choose the main grammar point that fits)"}${unit.gex ? ` — e.g. ${unit.gex}` : ""}
 Key words: ${unit.words.join(", ") || "(choose 8-10 useful words)"}
-${unit.text ? `The academy's own lesson material (base situations and vocabulary on it; do not copy long passages):\n${unit.text}\n` : ""}
+${unit.story ? `What the textbook's reading passage (본문) is about, summarized in Korean: ${unit.story}\n` : ""}${unit.text ? `The academy's own lesson material (base situations and vocabulary on it; do not copy long passages):\n${unit.text}\n` : ""}
 Write ALL Korean in friendly 존댓말. Fill every "~" blank with real words. English must be natural and level-appropriate.
 "say" on every step = what Ellie says aloud in English to open the step (1-2 short sentences, warm; may start with one ElevenLabs tag like [excited] or [warmly]).
-"teach_ko" on every step = what Ellie says ALOUD in Korean, exactly like a warm, skilled 학원 선생님 talking to the class (존댓말, spoken style: "자, 여러분~", "여기서 중요한 건요,", "시험에 진짜 잘 나와요!"). It is read by a voice engine, so write natural speech, not a list: no bullets, no symbols like → / ~ / ( ), no tables. English words and example sentences may appear inside the Korean. Length: expression and grammar steps 5-8 sentences that really TEACH (what it means, how it is built, when to use it, a common mistake and why, an exam tip); intro, dialogue, words, summary 3-4 sentences; check, drill, roleplay, quiz 1-2 sentences telling the students what to do. Max 600 characters.
+"teach_ko" on every step = what Ellie says ALOUD in Korean, exactly like a warm, skilled 학원 선생님 talking to the class (존댓말, spoken style: "자, 여러분~", "여기서 중요한 건요,", "시험에 진짜 잘 나와요!"). It is read by a voice engine, so write natural speech, not a list: no bullets, no symbols like → / ~ / ( ), no tables. English words and example sentences may appear inside the Korean. Length: expression and grammar steps 5-8 sentences that really TEACH (what it means, how it is built, when to use it, a common mistake and why, an exam tip); intro, dialogue, reading, words, summary 3-4 sentences; check, drill, roleplay, quiz 1-2 sentences telling the students what to do. Max 600 characters.
 
 Steps, in this exact order:
 1. {"type":"intro","say":..,"title_ko":"오늘의 수업 제목","goals_ko":["오늘 배울 것 1","2","3"],"situation_ko":"이 표현들이 실제로 쓰이는 상황 2-3문장"}
 2. {"type":"dialogue","say":..,"partner":"a friend's English first name","lines":[{"who":"Ellie" or the partner name,"en":..,"ko":..}]} — 8-10 lines of a natural conversation that uses EVERY target expression and the grammar point.
+2b. {"type":"reading","say":..,"title_en":"English title of the passage","title_ko":"제목 뜻","lines":[{"en":..,"ko":..}],"qs":[{"q_ko":"내용 확인 질문 (한국어)","a_ko":"답 (한국어)"}]} — an ORIGINAL reading passage like a textbook 본문: 10-14 sentences at 중${lvl} level, using the grammar point(s) at least 3 times naturally. ${unit.story || unit.text ? "Cover the SAME topic, situations and kind of characters as the reading described above so students recognize it, but write every sentence yourself in your own words, use different character names, and never reproduce the textbook text." : "Choose a topic that fits the unit."} 3 questions in "qs".
 3. One step per target expression: {"type":"expression","say":..,"en":"the expression","meaning_ko":"뜻","when_ko":"언제·누구에게 쓰는지 2-3문장","nuance_ko":"뉘앙스나 주의할 점","alternatives":[{"en":..,"ko":..}] (2-3 similar ways),"responses":[{"en":..,"ko":..}] (2-3 ways to answer it, if it is a question/offer; else useful follow-ups),"mistake":{"wrong":"a typical Korean-student error","right":"corrected","why_ko":"왜 틀렸는지"},"examples":[{"en":..,"ko":..}] (3)}
 4. {"type":"words","say":..,"items":[{"en":..,"ko":"뜻","ex":"short example sentence"}]} — 8-10 words.
 5. One grammar step per grammar point (if two points are separated by " / ", write TWO grammar steps): {"type":"grammar","say":..,"title_ko":"문법 이름","form_ko":"형태 (규칙을 단계별로, 여러 줄 가능)","meaning_ko":"의미와 쓰임","table":[["헤더1","헤더2",..],["..",".."],..] (a conjugation/comparison table; 3-6 rows),"examples":[{"en":..,"ko":..}] (4),"mistakes":[{"wrong":..,"right":..,"why_ko":..}] (2-3),"exam_tip_ko":"내신 시험에 자주 나오는 포인트 2-3문장"}
@@ -274,7 +275,7 @@ Return the whole lesson as ONE JSON object: {"title":"Korean lesson title","step
     catch (e) { why += " | " + (model || "haiku") + ": " + String(e.message || e).slice(0, 120); }
   }
   if (steps.length < 5) return json({ error: "lesson_empty", detail: why.slice(0, 600) }, 502, cors);
-  const out = { v: 4, title: clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name, steps, m: used, w: why.slice(0, 300) };
+  const out = { v: 5, title: clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name, steps, m: used, w: why.slice(0, 300) };
   if (env.DATA) await env.DATA.put(key, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 120 });
   const res = json(out, 200, cors); res.headers.set("x-lesson", "new"); return res;
 }
