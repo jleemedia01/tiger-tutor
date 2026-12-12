@@ -395,7 +395,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261212221706";
+const APPV="20261212222418";
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
 
@@ -897,9 +897,7 @@ function runLesson(L){reportNow&&reportNow();
     const pb=E("div","bar2");const fill=E("i");fill.style.width=((i+1)/N*100)+"%";pb.append(fill);box.append(pb);
     const body=E("div");box.append(body);
     ({
-      intro(){body.append(E("h4","","오늘 배울 것"));const ul=E("ul");(st.goals_ko||[]).forEach(g=>ul.append(E("li","",g)));body.append(ul);if(st.situation_ko)body.append(E("h4","","이럴 때 써요"),E("p","",st.situation_ko));
-        const rd=[(st.goals_ko||[]).length?"오늘 배울 건 "+st.goals_ko.join(", ")+".":"",st.situation_ko||""].filter(Boolean).join(" ");
-        if(rd){const bt=E("div","lbtn");bt.append(B("🔊 엘리가 읽어 주기","",()=>speak(rd,undefined,"ko")));body.append(bt)}},
+      intro(){body.append(E("h4","","오늘 배울 것"));const ul=E("ul");(st.goals_ko||[]).forEach(g=>ul.append(E("li","",g)));body.append(ul);if(st.situation_ko)body.append(E("h4","","이럴 때 써요"),E("p","",st.situation_ko));},
       dialogue(){const lines=st.lines||[];const showKo={v:true};
         showPartner(st.partner||lines.map(l=>l.who).find(w=>w&&w!=="Ellie")||"Friend");
         const list=E("div");const draw=()=>{list.textContent="";lines.forEach(l=>list.append(line(l.en,showKo.v?l.ko:"",l.who,l.who==="Ellie"?null:PARTNER_VOICE)))};draw();
