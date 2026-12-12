@@ -1,0 +1,16 @@
+name: test
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 화면 파일 문법 검사
+        run: node tests/pages.test.mjs
+      - name: 서버 기능 테스트
+        run: node tests/worker.test.mjs

@@ -1,0 +1,137 @@
+// 타이거튜터 서버(worker.js) 자동 테스트 — 진짜 AI·음성 서버는 부르지 않고 가짜 응답으로 확인
+// 실행: node tests/worker.test.mjs   (Node 20 이상)
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const kv = new Map();
+const DATA = {
+  get: async (k, t) => { const v = kv.get(k); return v == null ? null : (t === "json" ? JSON.parse(v) : v); },
+  put: async (k, v) => { kv.set(k, typeof v === "string" ? v : v); },
+  delete: async k => kv.delete(k),
+  list: async () => ({ keys: [] }),
+};
+
+// 가짜 Anthropic: 강의 만들기 요청엔 설명이 빠진 강의를, 설명 채우기 요청엔 설명을 돌려줌
+let aiCalls = 0;
+globalThis.fetch = async (url, opt) => {
+  aiCalls++;
+  const body = JSON.parse(opt.body);
+  const p = body.messages[0].content;
+  if (p.includes("For each lesson step")) {
+    const items = [...p.matchAll(/"i":(\d+)/g)].map(m => ({ i: +m[1], teach_ko: "설명 " + m[1] }));
+    return new Response(JSON.stringify({ content: [{ type: "tool_use", input: { items } }] }), { status: 200 });
+  }
+  const steps = [
+    { type: "expression", en: "May I ~?" }, { type: "intro", goals_ko: ["허락 구하기"] },
+    { type: "words", items: [] }, { type: "check", q_ko: "x", options: ["a", "b"], answer: 0 },
+    { type: "reading", title_en: "R", lines: [{ en: "Hi.", ko: "안녕" }], qs: [{ q_ko: "q", options: ["1", "2", "3", "4"], answer: 2, a_ko: "답" }] },
+    { type: "summary", points_ko: ["정리"] },
+  ];
+  return new Response(JSON.stringify({ content: [{ type: "tool_use", input: { title: "테스트 강의", steps } }] }), { status: 200 });
+};
+
+const w = (await import(path.join(here, "..", "worker", "worker.js"))).default;
+const env = { DATA, ACCESS_CODE: "MAINAC", TEACHER_CODE: "TIGER2027", ADMIN_CODE: "ADM1", ANTHROPIC_API_KEY: "x" };
+const call = async (p, body, code) => {
+  const r = await w.fetch(new Request("https://x" + p, {
+    method: body ? "POST" : "GET",
+    headers: { "content-type": "application/json", origin: "https://tiger.jleemedia.co.kr", ...(code ? { "X-Access-Code": code } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  }), env, { waitUntil() {} });
+  return [r.status, await r.json().catch(() => null)];
+};
+
+let passed = 0;
+const t = async (name, fn) => { try { await fn(); passed++; console.log("✓", name); } catch (e) { console.error("✗", name, "\n ", e.message); process.exitCode = 1; } };
+
+// ---------- 학원·코드 ----------
+let acad;
+await t("운영자: 학원 추가", async () => {
+  const [s, d] = await call("/admin", { add: { name: "제이리학원" } }, "ADM1");
+  assert.equal(s, 200); acad = d.academies.find(x => x.name === "제이리학원"); assert.ok(acad);
+});
+await t("운영자: 학원 코드를 쉬운 말로 바꾸기", async () => {
+  const [s, d] = await call("/admin", { update: { id: acad.id, access: "jlee", teacher: "jleeT" } }, "ADM1");
+  assert.equal(s, 200); assert.equal(d.academies.find(x => x.id === acad.id).access, "JLEE");
+});
+await t("운영자: 이미 쓰는 코드·잘못된 코드는 거절", async () => {
+  assert.equal((await call("/admin", { update: { id: acad.id, access: "tiger2027" } }, "ADM1"))[0], 400);
+  assert.equal((await call("/admin", { update: { id: acad.id, access: "j!" } }, "ADM1"))[0], 400);
+});
+
+// ---------- 로그인 ----------
+await t("선생님: 학생 등록", async () => {
+  assert.equal((await call("/students", { add: { name: "홍 길동" } }, "JLEET"))[0], 200);
+  assert.equal((await call("/students", { add: { name: "김철수" } }, "JLEET"))[0], 200);
+});
+await t("학생: 학원 코드+이름 첫 로그인 → 비밀번호 정하기", async () => {
+  const [, d] = await call("/login", { academy: "j lee", student: "홍길동" });
+  assert.equal(d.need, "set");
+  assert.equal((await call("/login", { academy: "JLEE", student: "홍길동", newPin: "1234" }))[0], 200);
+  const [s2, d2] = await call("/login", { academy: "JLEE", student: "홍길동", pin: "1234" });
+  assert.equal(s2, 200); assert.match(d2.token, /^S[A-Z0-9]{24}$/);
+});
+await t("학생: 학원 이름으로 첫 로그인은 학원 코드(또는 선생님 코드) 한 번 확인", async () => {
+  const [, d] = await call("/login", { academy: "제이리 학원", student: "김철수" });
+  assert.equal(d.need, "set"); assert.equal(d.code, true);
+  assert.equal((await call("/login", { academy: "제이리학원", student: "김철수", newPin: "abcd" }))[0], 401);
+  assert.equal((await call("/login", { academy: "제이리학원", student: "김철수", newPin: "abcd", firstCode: "jleet" }))[0], 200);
+  assert.equal((await call("/login", { academy: "제이리학원", student: "김철수", pin: "abcd" }))[1].role, "student");
+});
+await t("학생: 틀린 비밀번호·없는 학원·없는 이름은 거절", async () => {
+  assert.equal((await call("/login", { academy: "JLEE", student: "홍길동", pin: "9999" }))[0], 401);
+  assert.equal((await call("/login", { academy: "없는학원", student: "김철수", pin: "abcd" }))[0], 401);
+  assert.equal((await call("/login", { academy: "JLEE", student: "없는애" }))[0], 401);
+});
+await t("학생: 같은 이름이 둘이면 이름 로그인 막기", async () => {
+  await call("/students", { add: { name: "홍길동" } }, "JLEET");
+  const [s, d] = await call("/login", { academy: "JLEE", student: "홍길동", pin: "1234" });
+  assert.equal(s, 401); assert.match(d.detail, /같은 이름/);
+});
+await t("학생 코드 그대로는 서버를 못 씀 (세션 토큰만)", async () => {
+  const [, d] = await call("/students", null, "JLEET"); const code = d.students[0].code;
+  assert.equal((await call("/me", null, code))[0], 401);
+});
+let tok;
+await t("테스트 계정: 테스트/테스트/0000", async () => {
+  await call("/students", { add: { name: "테스트" } }, "TIGER2027");
+  const [s, d] = await call("/login", { academy: "테스트", student: "테스트", pin: "0000" });
+  assert.equal(s, 200); tok = d.token;
+  assert.equal((await call("/login", { academy: "테스트", student: "테스트", pin: "1111" }))[0], 401);
+});
+
+// ---------- 이어 보기 ----------
+await t("이어 보기: 서버에 저장·불러오기·지우기", async () => {
+  assert.equal((await call("/me", null, tok))[1].resume, null);
+  await call("/progress", { resume: { lvl: "2", book: "m2-visang-hwang", unit: "b:6", name: "7과", i: 4, done: "6과", prevUnit: "b:5" } }, tok);
+  const r = (await call("/me", null, tok))[1].resume; assert.equal(r.i, 4); assert.equal(r.done, "6과");
+  await call("/progress", { resume: null }, tok);
+  assert.equal((await call("/me", null, tok))[1].resume, null);
+});
+
+// ---------- 강의 ----------
+await t("강의: 도입이 맨 앞, 모든 단계에 엘리 설명", async () => {
+  const [s, d] = await call("/lesson", { lvl: 2, tone: "ban", unit: { name: "8과", grammar: "g", ex: ["May I ~?"] } }, tok);
+  assert.equal(s, 200);
+  assert.equal(d.steps[0].type, "intro");
+  for (const st of d.steps) assert.ok(String(st.teach_ko || "").trim(), "설명 빠짐: " + st.type);
+  assert.match(d.steps[0].teach_ko, /얘들아/); // 반말
+});
+await t("강의: 두 번째 열 때는 저장된 강의 (AI 다시 안 부름)", async () => {
+  const before = aiCalls;
+  const [s] = await call("/lesson", { lvl: 2, tone: "ban", unit: { name: "8과", grammar: "g", ex: ["May I ~?"] } }, tok);
+  assert.equal(s, 200); assert.equal(aiCalls, before);
+});
+
+// ---------- KV 한도 초과 대비 ----------
+await t("저장 한도 초과여도 강의는 열림 (캐시 저장 실패 무시)", async () => {
+  const realPut = DATA.put; DATA.put = async k => { if (!String(k).startsWith("sess:")) throw new Error("429 limit"); return realPut(k); };
+  try {
+    const [s] = await call("/lesson", { lvl: 1, tone: "jon", unit: { name: "1과", grammar: "g", ex: ["Hi"] } }, tok);
+    assert.equal(s, 200);
+  } finally { DATA.put = realPut; }
+});
+
+console.log(`\n${passed}개 통과${process.exitCode ? " (실패 있음)" : ""}`);

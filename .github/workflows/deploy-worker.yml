@@ -3,7 +3,7 @@ name: Deploy Tiger Tutor API (Cloudflare Worker)
 on:
   push:
     branches: [main]
-    paths: ["worker/**", ".github/workflows/deploy-worker.yml"]
+    paths: ["worker/**", "tests/worker.test.mjs", ".github/workflows/deploy-worker.yml"]
   workflow_dispatch:
 
 # 배포가 겹치면 서버 설정(KV 연결)이 빠진 버전이 올라갈 수 있어서, 한 번에 하나씩 차례로
@@ -25,6 +25,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+
+      - name: 서버 기능 테스트 (실패하면 배포 안 함)
+        run: node ../tests/worker.test.mjs
 
       - name: 키가 모두 등록됐는지 확인
         env:
