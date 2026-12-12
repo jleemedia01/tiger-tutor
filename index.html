@@ -311,6 +311,16 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 .mcq{display:flex;flex-direction:column;gap:6px;margin:6px 0}.mcq button{text-align:left;justify-content:flex-start;white-space:normal;line-height:1.4;padding:10px 14px}.mcq button.right{border-color:#2fb36b!important;background:rgba(47,179,107,.18)!important}.mcq button.wrong{border-color:#e5484d!important;opacity:.6;text-decoration:line-through}
 .nextguide{margin:-4px 0 12px 4px;max-width:88%;padding:10px 14px;border-radius:14px;background:rgba(255,122,89,.12);border:1px dashed rgba(255,122,89,.6);font-size:15px;line-height:1.55;word-break:keep-all}
 .lesson button.go{background:var(--coral);color:#fff;border-color:var(--coral)}.lesson button.rec{background:var(--blue);color:#fff;border-color:var(--blue)}.lesson button.rec.on{background:#e0245e;border-color:#e0245e}
+.lesson .lslw{position:relative;margin-top:10px}
+.lesson .lslide{-webkit-appearance:none;appearance:none;width:100%;height:28px;background:transparent;margin:0;touch-action:pan-y}
+.lesson .lslide::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--coral) var(--p),var(--line) var(--p))}
+.lesson .lslide::-moz-range-track{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--coral) var(--p),var(--line) var(--p))}
+.lesson .lslide::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#fff;border:3px solid var(--coral);margin-top:-8px;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.lesson .lslide::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:#fff;border:3px solid var(--coral)}
+.lesson .ltip{position:absolute;right:0;top:-18px;font-size:12px;opacity:.75}
+.lesson .lpages{display:flex;gap:6px;overflow-x:auto;padding:6px 0 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.lesson .lpages::-webkit-scrollbar{display:none}
+.lesson .lpages button{flex:none;min-height:32px;padding:0 10px;border-radius:999px;font-size:13px;white-space:nowrap}
+.lesson .lpages button.on{background:var(--coral);border-color:var(--coral);color:#fff}
 .lesson .bar2{height:6px;background:var(--line);border-radius:3px;margin-top:8px;overflow:hidden}.lesson .bar2 i{display:block;height:100%;background:var(--coral)}
 #lessonBtn{display:none;margin-top:10px;width:100%;min-height:54px;align-items:center;justify-content:center;gap:6px;font-size:17px;line-height:1.2}
 .lesson .teach{background:rgba(255,196,60,.13);border:1.5px solid rgba(255,196,60,.5);border-radius:14px;padding:10px 12px;margin:8px 0 12px}
@@ -397,7 +407,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261213003839";
+const APPV="20261213004349";
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
 const K=(jon,ban)=>{const t=document.getElementById("tone");return t&&t.value==="ban"?ban:jon};
@@ -949,7 +959,14 @@ function runLesson(L,start){reportNow&&reportNow();
     const top=E("div","lt");top.append(E("span","",`📘 ${L.title}`),E("span","",`${TAG[st.type]||""} · ${i+1}/${N}`));box.append(top);
     if(st.type==="summary"){const pb2=B("🖨️ 오늘 배운 내용 학습지 (인쇄·PDF)","go",()=>printNote(L,score,tries));pb2.style.cssText="width:100%;margin:8px 0";box.append(pb2)}
     else{const pb3=B("🖨️ 학습지 인쇄","",()=>printNote(L,score,tries));pb3.style.cssText="margin:6px 0 0;min-height:36px;padding:0 12px;font-size:14px";box.append(pb3)}
-    const pb=E("div","bar2");const fill=E("i");fill.style.width=((i+1)/N*100)+"%";pb.append(fill);box.append(pb);
+    /* 진도 막대: 끌거나 눌러서 원하는 단계로 이동 + 단계 목록 */
+    const sl=document.createElement("input");sl.type="range";sl.min=1;sl.max=N;sl.step=1;sl.value=i+1;sl.className="lslide";sl.setAttribute("aria-label","강의 단계 이동");
+    sl.style.setProperty("--p",(N>1?i/(N-1)*100:100)+"%");
+    const tip=E("span","ltip");const showTip=()=>{const k=+sl.value-1;tip.textContent=`${k+1}/${N} · ${TAG[L.steps[k].type]||""}`;sl.style.setProperty("--p",(N>1?(+sl.value-1)/(N-1)*100:100)+"%")};
+    sl.addEventListener("input",showTip);sl.addEventListener("change",()=>{const k=+sl.value-1;if(k!==i){i=k;render();toTop()}});
+    const sw=E("div","lslw");sw.append(sl,tip);box.append(sw);
+    const pg=E("div","lpages");L.steps.forEach((x,k)=>{const c=B(`${k+1} ${TAG[x.type]||""}`,k===i?"on":"",()=>{if(k!==i){i=k;render();toTop()}});pg.append(c)});box.append(pg);
+    setTimeout(()=>{const on=pg.querySelector(".on");if(on)pg.scrollLeft=on.offsetLeft-pg.clientWidth/2+on.clientWidth/2},0);
     const body=E("div");box.append(body);
     ({
       intro(){body.append(E("h4","","오늘 배울 것"));const ul=E("ul");(st.goals_ko||[]).forEach(g=>ul.append(E("li","",g)));body.append(ul);if(st.situation_ko)body.append(E("h4","","이럴 때 써요"),E("p","",st.situation_ko));},
