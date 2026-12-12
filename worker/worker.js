@@ -442,8 +442,19 @@ async function progress(env, code, b) {
   return delta;
 }
 
+/* KV 쓰기 한도(무료 플랜 하루 1,000번)를 넘어도 앱이 멈추지 않게: 캐시·통계 쓰기 실패는 조용히 넘김 */
+function safeKV(env) {
+  if (!env.DATA || env.DATA.__safe) return env;
+  const D = env.DATA, put = D.put.bind(D), del = D.delete.bind(D);
+  const W = Object.create(D); W.__safe = true;
+  W.get = D.get.bind(D); W.list = D.list.bind(D); W.getWithMetadata = D.getWithMetadata ? D.getWithMetadata.bind(D) : undefined;
+  W.put = async (k, v, o) => { try { return await put(k, v, o); } catch (e) { if (String(k).startsWith("sess:")) throw e; console.log("kv put skipped", k, String(e).slice(0, 80)); } };
+  W.delete = async k => { try { return await del(k); } catch (e) { console.log("kv delete skipped", k); } };
+  return { ...env, DATA: W };
+}
 export default {
   async fetch(req, env, ctx) {
+    env = safeKV(env);
     const origin = req.headers.get("Origin") || "";
     const allowed = [...new Set([...DEFAULT_ORIGINS, ...String(env.ALLOWED_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean)])];
     const ok = allowed.includes(origin);
@@ -508,7 +519,8 @@ export default {
       }
       await env.DATA.put(sKey(lid), JSON.stringify(st));
       let tk = "S"; const rnd = crypto.getRandomValues(new Uint8Array(24)); for (const x of rnd) tk += ALPH[x % ALPH.length];
-      await env.DATA.put("sess:" + tk, JSON.stringify({ code: sc, aid: lid }), { expirationTtl: 60 * 60 * 24 * 180 });
+      try { await env.DATA.put("sess:" + tk, JSON.stringify({ code: sc, aid: lid }), { expirationTtl: 60 * 60 * 24 * 180 }); }
+      catch { return json({ error: "busy", detail: "오늘 로그인 처리량이 많아요. 잠시 후 다시 해 주세요 (선생님께 알려 주세요)" }, 503, cors); }
       return json({ token: tk, name: me.name, lvl: me.lvl || 0, role: "student" }, 200, cors);
     }
 
