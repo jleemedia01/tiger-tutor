@@ -61,7 +61,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:760px;margin:0 auto}
 .top h1{font-size:30px}
 .topr{display:flex;align-items:center;gap:8px}.autov{display:flex;align-items:center;gap:4px;font-size:14px;background:rgba(255,255,255,.18);border-radius:12px;padding:0 10px;min-height:44px;cursor:pointer;white-space:nowrap}.autov input{width:18px;height:18px}
-.tonesw{display:flex;gap:6px;flex:1}.tonesw button{flex:1;min-height:40px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font:700 14px "Noto Sans KR",sans-serif;color:var(--ink)}.tonesw button[aria-checked=true]{border-color:var(--coral);background:#fff3ef;color:var(--coral)}
+.tonesw{display:flex;gap:6px;flex:1}.tonesw button{flex:1;min-height:40px;border-radius:12px;border:1.5px solid var(--line);background:transparent;font:700 14px "Noto Sans KR",sans-serif;color:inherit;opacity:.75}.tonesw button[aria-checked=true]{border-color:var(--coral);background:rgba(255,122,89,.16);color:var(--coral);opacity:1}
 .top select{font-size:16px;border:0;border-radius:12px;padding:8px 10px;background:#fff;color:#141a33;min-height:44px}
 .char{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:14px;align-items:end;max-width:760px;margin:6px auto 0}
 .char #tutor{width:100%;height:auto;display:block;transform-origin:50% 100%;filter:drop-shadow(0 10px 6px rgba(0,0,0,.25))}
@@ -397,7 +397,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261212232657";
+const APPV="20261212233045";
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
 const K=(jon,ban)=>{const t=document.getElementById("tone");return t&&t.value==="ban"?ban:jon};
 const toneKo=x=>K(x,String(x||"").replace(/해 보세요/g,"해 봐").replace(/말해 보세요/g,"말해 봐").replace(/써 보세요/g,"써 봐").replace(/골라 보세요/g,"골라 봐"));
