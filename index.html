@@ -215,7 +215,14 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 .mini-p.talk span{background:#ffd54a;color:#141a33}
 .lesson h3{font:400 22px/1.25 Jua,sans-serif;margin:10px 0 6px}
 #pnote{position:fixed;inset:0;z-index:999;overflow:auto;background:#fff;color:#111;-webkit-overflow-scrolling:touch}
-#pnote.pdfing{position:static;inset:auto;overflow:visible;width:720px}#pnote.pdfing .pbar{display:none}#pnote.pdfing .doc{width:720px;max-width:none;margin:0;border-radius:0;box-shadow:none}#pnote.pdfing section{break-inside:auto}
+#pnote.pdfing{position:static;inset:auto;overflow:visible;width:720px}#pnote.pdfing .pbar,#pnote.pdfing .inkbar{display:none!important}#pnote.pdfing .doc{width:720px;max-width:none;margin:0;border-radius:0;box-shadow:none}#pnote.pdfing section{break-inside:auto}
+#pnote .doc{position:relative}#pnote canvas.ink{position:absolute;left:0;top:0;z-index:3;pointer-events:none;touch-action:pan-x pan-y}
+#pnote.inking canvas.ink{pointer-events:auto}#pnote.inking .doc{width:720px;max-width:none}
+#pnote .inkbar{position:sticky;top:69px;z-index:5;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;background:#fff;border-bottom:1px solid #dde;font:600 14px "Noto Sans KR",sans-serif}
+#pnote .inkbar[hidden]{display:none}#pnote .inkbar button{min-height:38px;padding:0 10px;border-radius:10px;border:1.5px solid #dde;background:#fff;font:inherit;color:#222;display:flex;align-items:center;gap:5px}
+#pnote .inkbar button[aria-pressed=true]{border-color:#2f5bff;background:#eef2ff}#pnote .inkbar i{width:14px;height:14px;border-radius:50%;display:inline-block}
+#pnote .inkbar .fing{display:flex;align-items:center;gap:4px;margin-left:auto;font-weight:500;color:#555}
+@media print{#pnote .inkbar{display:none}}
 #pnote .pbar{position:sticky;top:0;display:flex;gap:8px;padding:10px 12px;background:#f2f4fb;border-bottom:1px solid #dde}
 #pnote .pbar button{flex:1;min-height:48px;border-radius:12px;border:0;font:700 16px "Noto Sans KR",sans-serif;background:#2f5bff;color:#fff}
 #pnote .pbar button.g{flex:0 0 auto;padding:0 16px;background:#e4e7f2;color:#222}
@@ -745,21 +752,54 @@ async function judge(said,answer,accept,ko,strict){
   if(strict){const extra=norm(said).split(" ").filter(w=>w&&!STOP.has(w)&&!new Set(norm(answer).split(" ")).has(w));
     const allMiss=missing(answer,said);return{ok:false,tip:(top.m.length?`'${top.m.join(", ")}'이(가) 빠졌어요.`:allMiss.length?`'${allMiss.join(", ")}'까지 빠짐없이 말해 보세요.`:"")+(extra.length?` 대신 '${extra.join(", ")}'(이)라고 들렸어요.`:"")+" 문장을 그대로 따라 말해 보세요."}}
   try{const r=await apiFetch("/check",{method:"POST",headers:headers(),body:JSON.stringify({said,answer,ko})});const d=r.ok?await r.json():{};return{ok:!!d.ok,tip:d.tip||""}}catch(e){return{ok:false,tip:""}}}
+/* 학습지 필기: 애플 펜슬(스타일러스)은 바로 쓰이고, 손가락은 스크롤 (원하면 손가락으로도 쓰기) */
+function inkToggle(o){const doc=o.querySelector(".doc"),bar=o.querySelector(".inkbar"),btn=document.getElementById("pInk");
+  if(!o._ink){const cv=document.createElement("canvas");cv.className="ink";doc.appendChild(cv);
+    const I=o._ink={cv,strokes:[],tool:{k:"pen",c:"#1d2340"},finger:false,on:false,cur:null};
+    const ctx2=cv.getContext("2d");
+    const size=()=>{const r=window.devicePixelRatio||1,w=doc.clientWidth,h=doc.scrollHeight;cv.style.width=w+"px";cv.style.height=h+"px";cv.width=Math.round(w*r);cv.height=Math.round(h*r);draw()};
+    const line=(st)=>{const p=st.p;if(!p.length)return;ctx2.save();ctx2.lineCap=ctx2.lineJoin="round";
+      if(st.k==="hl"){ctx2.globalAlpha=.35;ctx2.strokeStyle=st.c;ctx2.lineWidth=16;ctx2.beginPath();ctx2.moveTo(p[0][0],p[0][1]);p.forEach(q=>ctx2.lineTo(q[0],q[1]));ctx2.stroke()}
+      else{ctx2.strokeStyle=st.c;for(let i=1;i<p.length;i++){ctx2.lineWidth=1.2+2.6*(p[i][2]||.5);ctx2.beginPath();ctx2.moveTo(p[i-1][0],p[i-1][1]);ctx2.lineTo(p[i][0],p[i][1]);ctx2.stroke()}
+        if(p.length===1){ctx2.fillStyle=st.c;ctx2.beginPath();ctx2.arc(p[0][0],p[0][1],1.6,0,7);ctx2.fill()}}
+      ctx2.restore()};
+    const draw=()=>{const r=window.devicePixelRatio||1;ctx2.setTransform(r,0,0,r,0,0);ctx2.clearRect(0,0,cv.width,cv.height);I.strokes.forEach(line)};I.draw=draw;I.size=size;
+    const pt=e=>{const b=cv.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top,e.pressure&&e.pointerType==="pen"?e.pressure:.5]};
+    const ok=e=>I.on&&(e.pointerType==="pen"||e.pointerType==="mouse"||(e.pointerType==="touch"&&I.finger));
+    const erase=q=>{const n=I.strokes.length;I.strokes=I.strokes.filter(st=>!st.p.some(a=>Math.hypot(a[0]-q[0],a[1]-q[1])<14));if(I.strokes.length!==n)draw()};
+    cv.addEventListener("pointerdown",e=>{if(!ok(e))return;e.preventDefault();cv.setPointerCapture(e.pointerId);const q=pt(e);
+      if(I.tool.k==="er"){I.cur={er:1};erase(q);return}I.cur={k:I.tool.k,c:I.tool.c,p:[q]};I.strokes.push(I.cur);line(I.cur)});
+    cv.addEventListener("pointermove",e=>{if(!I.cur||!ok(e))return;e.preventDefault();const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];
+      for(const ev of evs){const q=pt(ev);if(I.cur.er){erase(q);continue}const P=I.cur.p,l=P[P.length-1];P.push(q);
+        if(I.cur.k==="pen"){const r=window.devicePixelRatio||1;ctx2.setTransform(r,0,0,r,0,0);ctx2.lineCap="round";ctx2.strokeStyle=I.cur.c;ctx2.lineWidth=1.2+2.6*q[2];ctx2.beginPath();ctx2.moveTo(l[0],l[1]);ctx2.lineTo(q[0],q[1]);ctx2.stroke()}}
+      if(I.cur.k==="hl")draw()});
+    const end=()=>{I.cur=null};cv.addEventListener("pointerup",end);cv.addEventListener("pointercancel",end);
+    /* 펜슬이 닿으면 스크롤 대신 필기 (iOS) */
+    cv.addEventListener("touchstart",e=>{if(!I.on)return;const t=e.touches[0];if((t&&t.touchType==="stylus")||I.finger)e.preventDefault()},{passive:false});
+    cv.addEventListener("touchmove",e=>{if(!I.on)return;const t=e.touches[0];if((t&&t.touchType==="stylus")||I.finger)e.preventDefault()},{passive:false});
+    bar.addEventListener("click",e=>{const x=e.target.closest("button");if(!x)return;
+      if(x.dataset.a==="undo"){I.strokes.pop();draw();return}
+      if(x.dataset.a==="clear"){if(I.strokes.length&&confirm("필기를 모두 지울까요?")){I.strokes=[];draw()}return}
+      I.tool={k:x.dataset.k,c:x.dataset.c};bar.querySelectorAll("button[data-k]").forEach(y=>y.setAttribute("aria-pressed",y===x))});
+    bar.querySelector("#pFinger").onchange=ev=>{I.finger=ev.target.checked;cv.style.touchAction=I.finger?"none":"pan-x pan-y"};
+    new ResizeObserver(()=>{if(cv.width&&Math.abs(cv.clientHeight-doc.scrollHeight)<2&&cv.clientWidth===doc.clientWidth)return;size()}).observe(doc);
+  }
+  const I=o._ink;I.on=!I.on;o.classList.toggle("inking",I.on);bar.hidden=!I.on;btn.textContent=I.on?"✋ 필기 끝":"✏️ 필기";btn.setAttribute("aria-pressed",I.on);I.size()}
 /* 인쇄: PC는 바로 인쇄, 휴대폰(특히 아이폰)은 인쇄가 막히는 경우가 많아 PDF 파일로 만들어 공유·저장 */
 const isMob=()=>/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform));
-async function notePrint(o,L){
-  if(!isMob()){window.print();return}
+async function notePrint(o,L){const inked=o._ink&&o._ink.strokes.length;
+  if(!isMob()&&!inked){window.print();return}
   const btn=document.getElementById("pPrint");const t0=btn.textContent;btn.disabled=true;btn.textContent="PDF 만드는 중…";
   try{if(!window.html2pdf)await new Promise((ok,no)=>{const sc=document.createElement("script");sc.src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)});
-    o.classList.add("pdfing");
+    const sy=o.scrollTop;o.scrollTop=0;window.scrollTo(0,0);o.classList.add("pdfing");if(inked)o._ink.size();
     const name=("타이거튜터 학습지 "+String(L.title||"").replace(/[\\/:*?"<>|]/g,"").slice(0,30)).trim()+".pdf";
-    const blob=await html2pdf().set({margin:[8,8,8,8],filename:name,image:{type:"jpeg",quality:.92},html2canvas:{scale:2,useCORS:true,windowWidth:720},jsPDF:{unit:"mm",format:"a4"},pagebreak:{mode:["css","legacy"],avoid:[".card",".pair",".bub",".q","table","h2"]}}).from(o).outputPdf("blob");
+    const blob=await html2pdf().set({margin:[8,8,8,8],filename:name,image:{type:"jpeg",quality:.92},html2canvas:{scale:2,useCORS:true,windowWidth:window.innerWidth,scrollX:0,scrollY:0},jsPDF:{unit:"mm",format:"a4"},pagebreak:inked?{mode:[]}:{mode:["css","legacy"],avoid:[".card",".pair",".bub",".q","table","h2"]}}).from(o).outputPdf("blob");
     o.classList.remove("pdfing");
     const f=new File([blob],name,{type:"application/pdf"});
     if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:name});return}catch(e){if(e&&e.name==="AbortError")return}}
     const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)
   }catch(e){try{window.print()}catch(_){}}
-  finally{o.classList.remove("pdfing");btn.disabled=false;btn.textContent=t0}}
+  finally{o.classList.remove("pdfing");if(o._ink)o._ink.size();btn.disabled=false;btn.textContent=t0}}
 function printNote(L,score,tries){
   document.getElementById("pnote")?.remove();
   const esc=v=>String(v??"").replace(/\[[^\]]*\]\s*/g,"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -801,8 +841,9 @@ function printNote(L,score,tries){
     if(sm.mission_ko)c+=`<div class="card mission"><h4 style="margin:0 0 4px">🎯 오늘의 미션</h4><div>${esc(sm.mission_ko)}</div></div>`;
     h+=sec("📌","수업 정리","#d6336c","#ffe3ec",c)}
   h+=`<div class="ft"><img src="${img("tiger","thumb")}" alt="">타이거튜터 · 엘리 선생님과 함께한 수업 노트</div></div>`;
-  const o=document.createElement("div");o.id="pnote";o.innerHTML=`<div class="pbar"><button type="button" id="pPrint">${isMob()?"📄 PDF로 저장·공유":"🖨️ 인쇄 / PDF로 저장"}</button><button type="button" class="g" id="pClose">닫기</button></div><div class="doc">${h}</div>`;
-  document.body.appendChild(o);document.getElementById("pClose").onclick=()=>o.remove();document.getElementById("pPrint").onclick=()=>notePrint(o,L);
+  const o=document.createElement("div");o.id="pnote";o.innerHTML=`<div class="pbar"><button type="button" id="pPrint">${isMob()?"📄 PDF로 저장·공유":"🖨️ 인쇄 / PDF로 저장"}</button><button type="button" class="g" id="pInk">✏️ 필기</button><button type="button" class="g" id="pClose">닫기</button></div><div class="inkbar" hidden><button type="button" data-k="pen" data-c="#1d2340" aria-pressed="true"><i style="background:#1d2340"></i>검정</button><button type="button" data-k="pen" data-c="#e03131"><i style="background:#e03131"></i>빨강</button><button type="button" data-k="pen" data-c="#2f5bff"><i style="background:#2f5bff"></i>파랑</button><button type="button" data-k="hl" data-c="#ffd43b"><i style="background:#ffd43b"></i>형광펜</button><button type="button" data-k="er">🧽 지우개</button><button type="button" data-a="undo">↶</button><button type="button" data-a="clear">전체 지우기</button><label class="fing"><input type="checkbox" id="pFinger">손가락으로도 쓰기</label></div><div class="doc">${h}</div>`;
+  document.body.appendChild(o);document.getElementById("pClose").onclick=()=>{if(o._ink&&o._ink.strokes.length&&!confirm("필기한 내용은 저장되지 않아요. 닫을까요? (먼저 PDF로 저장하면 필기도 함께 저장돼요)"))return;o.remove()};
+  document.getElementById("pInk").onclick=()=>inkToggle(o);document.getElementById("pPrint").onclick=()=>notePrint(o,L);
 }
 let reportNow=null;document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&reportNow)reportNow()});
 function runLesson(L){reportNow&&reportNow();
