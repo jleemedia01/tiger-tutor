@@ -278,7 +278,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 #pnote .bub.r{justify-self:end;background:#fff1e6}#pnote .bub small{display:block;font:800 12px Nunito;color:#2f5bff}#pnote .bub.r small{color:#e8590c}
 #pnote .q{break-inside:avoid;margin:10px 0}#pnote .q .blank{border-bottom:1.5px dashed #b8bfd6;height:30px}
 #pnote .ans{margin-top:12px;font-size:13px;color:#7a8199;border-top:1px dashed #d5d9e8;padding-top:8px}
-#pnote .ck .opt{display:inline-block;background:#e7f8ee;color:#0f7a43;border-radius:8px;padding:0 8px;font-weight:800}
+#pnote .q .opts{display:flex;flex-wrap:wrap;gap:4px 16px;margin:6px 0 2px 18px}#pnote .ck .opt{display:inline-block;background:#e7f8ee;color:#0f7a43;border-radius:8px;padding:0 8px;font-weight:800}
 #pnote .teach{background:#fffaf0;border:1.5px dashed #f2c46d;border-radius:14px;padding:10px 14px;margin:10px 0;font-size:14.5px;color:#4a4f66;break-inside:avoid}
 #pnote .mission{background:linear-gradient(120deg,#fff4d6,#ffe3ec);border:0}
 #pnote .ft{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:28px;color:#9aa0b8;font-size:12.5px}#pnote .ft img{width:28px}
@@ -308,6 +308,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 .lesson .lres{font-size:14px;margin-top:6px}.lesson .ok{color:#14915a;font-weight:700}.lesson .no{color:var(--coral);font-weight:700}
 .lesson .lbtn{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .lesson button{border:0;border-radius:12px;min-height:44px;padding:0 14px;font:700 15px "Noto Sans KR",sans-serif;background:var(--bg);color:var(--ink);border:2px solid var(--line)}
+.mcq{display:flex;flex-direction:column;gap:6px;margin:6px 0}.mcq button{text-align:left;justify-content:flex-start;white-space:normal;line-height:1.4;padding:10px 14px}.mcq button.right{border-color:#2fb36b!important;background:rgba(47,179,107,.18)!important}.mcq button.wrong{border-color:#e5484d!important;opacity:.6;text-decoration:line-through}
 .nextguide{margin:-4px 0 12px 4px;max-width:88%;padding:10px 14px;border-radius:14px;background:rgba(255,122,89,.12);border:1px dashed rgba(255,122,89,.6);font-size:15px;line-height:1.55;word-break:keep-all}
 .lesson button.go{background:var(--coral);color:#fff;border-color:var(--coral)}.lesson button.rec{background:var(--blue);color:#fff;border-color:var(--blue)}.lesson button.rec.on{background:#e0245e;border-color:#e0245e}
 .lesson .bar2{height:6px;background:var(--line);border-radius:3px;margin-top:8px;overflow:hidden}.lesson .bar2 i{display:block;height:100%;background:var(--coral)}
@@ -396,7 +397,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261212225908";
+const APPV="20261212232657";
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
 const K=(jon,ban)=>{const t=document.getElementById("tone");return t&&t.value==="ban"?ban:jon};
 const toneKo=x=>K(x,String(x||"").replace(/해 보세요/g,"해 봐").replace(/말해 보세요/g,"말해 봐").replace(/써 보세요/g,"써 봐").replace(/골라 보세요/g,"골라 봐"));
@@ -896,7 +897,7 @@ function printNote(L,score,tries){
     h+=sec("📐","문법 · "+esc(g.title_ko),"#6d4bea","#efeaff",c)});
   const wd=S("words").flatMap(w=>w.items||[]);if(wd.length)h+=sec("📒","단어","#0f9f58","#ddf6e8",`<div class="wg">${wd.map(w=>`<div><span class="en">${esc(w.en)}</span><span class="kr">${esc(w.ko)}</span></div>`).join("")}</div>`);
   const dl=S("dialogue")[0];if(dl&&(dl.lines||[]).length){const first=dl.lines[0].who;h+=sec("🗣️","모델 대화","#e8590c","#ffe8d9",`<div class="dlg">${dl.lines.map(l=>`<div class="bub${l.who===first?"":" r"}"><small>${esc(l.who)}</small><span class="en">${esc(l.en)}</span><div class="kr">${esc(l.ko)}</div></div>`).join("")}</div>`)}
-  const rd=S("reading")[0];if(rd&&(rd.lines||[]).length)h+=sec("📖","읽기 본문 · "+esc(rd.title_en||""),"#7048e8","#efeaff",`<div class="exs">${rd.lines.map(pair).join("")}</div>${(rd.qs||[]).length?`<h3>내용 확인</h3>${rd.qs.map((q,k)=>`<div class="q"><b>${k+1}.</b> ${esc(q.q_ko)}<div class="blank"></div></div>`).join("")}<div class="ans">정답 · ${rd.qs.map((q,k)=>`${k+1}) ${esc(q.a_ko)}`).join(" &nbsp; ")}</div>`:""}`);
+  const rd=S("reading")[0];if(rd&&(rd.lines||[]).length)h+=sec("📖","읽기 본문 · "+esc(rd.title_en||""),"#7048e8","#efeaff",`<div class="exs">${rd.lines.map(pair).join("")}</div>${(rd.qs||[]).length?`<h3>내용 확인</h3>${rd.qs.map((q,k)=>`<div class="q"><b>${k+1}.</b> ${esc(q.q_ko)}${Array.isArray(q.options)&&q.options.length>1?`<div class="opts">${q.options.map((o,n)=>`<span>${"①②③④⑤"[n]} ${esc(o)}</span>`).join("")}</div>`:`<div class="blank"></div>`}</div>`).join("")}<div class="ans">정답 · ${rd.qs.map((q,k)=>`${k+1}) ${Array.isArray(q.options)&&q.options.length>1?"①②③④⑤"[+q.answer]+" ":""}${esc(q.a_ko||"")}`).join(" &nbsp; ")}</div>`:""}`);
   const dr=S("drill");if(dr.length)h+=sec("🔁","바꿔 말하기","#0b7285","#d9f3f7",dr.map(d=>`<div class="card"><div class="mini" style="margin-bottom:8px"><h4 style="color:#0b7285">기본 문장</h4>${pair({en:d.base_en,ko:d.base_ko})}</div>${(d.swaps||[]).map((w,k)=>`<div class="q"><b>${k+1}.</b> ${esc(w.cue_ko)}<div class="blank"></div></div>`).join("")}<div class="ans">정답 · ${(d.swaps||[]).map((w,k)=>`${k+1}) <span class="en" style="font-weight:700;color:#5b6280">${esc(w.answer)}</span>`).join(" &nbsp; ")}</div></div>`).join(""));
   const rp=null;if(rp&&(rp.lines||[]).length)h+=sec("🎭","역할극","#c2255c","#ffe3ec",`${rp.situation_ko?`<p class="txt">📍 ${esc(rp.situation_ko)}</p>`:""}<div class="dlg">${rp.lines.map(l=>l.who==="You"?`<div class="bub r"><small>나 (You)</small><div class="kr">💬 ${esc(l.hint_ko)}</div><div class="blank" style="border-bottom:1.5px dashed #e0b8a0;height:26px"></div><div class="kr" style="font-size:12.5px">예시: <span class="en" style="font-weight:700;color:#5b6280">${esc(l.answer)}</span></div></div>`:`<div class="bub"><small>${esc(l.who)}</small><span class="en">${esc(l.en)}</span><div class="kr">${esc(l.ko)}</div></div>`).join("")}</div>`);
   const ck=S("check");if(ck.length)h+=sec("✅","확인 문제","#0f9f58","#ddf6e8",ck.map((c,k)=>`<div class="card ck"><b>${k+1}.</b> ${esc(c.q_ko)}${c.q_en?`<div class="en">${esc(c.q_en)}</div>`:""}${(c.options||[]).length?`<div style="margin-top:4px">${c.options.map((o,j)=>`<span style="margin-right:14px">${"①②③④⑤"[j]||""} <span class="en" style="font-weight:600">${esc(o)}</span></span>`).join("")}</div>`:""}<div style="margin-top:6px">정답 <span class="opt en">${esc((c.options||[])[+c.answer]||"")}</span> <span class="kr">${esc(c.why_ko)}</span></div></div>`).join(""));
@@ -972,7 +973,13 @@ function runLesson(L,start){reportNow&&reportNow();
         dlgReset=()=>{playing=0;pbtn.textContent="▶ 본문 전체 듣기";[...list.children].forEach(c=>c.classList.remove("now"))};
         const bt=E("div","lbtn");bt.append(pbtn,B("해석 숨기기/보기","",()=>{showKo.v=!showKo.v;draw()}));
         body.append(E("h3","en",st.title_en||"Reading"));if(st.title_ko)body.append(E("p","",st.title_ko));body.append(bt,list);
-        if((st.qs||[]).length){body.append(E("h4","","내용 확인"));st.qs.forEach((q,k)=>{const d=E("div","task");const a=E("p","lres");const sb=B("답 보기","",()=>{a.textContent="답: "+(q.a_ko||"");sb.remove()});d.append(E("p","",`${k+1}. ${q.q_ko||""}`),sb,a);body.append(d)})}
+        if((st.qs||[]).length){body.append(E("h4","","내용 확인"));st.qs.forEach((q,k)=>{const d=E("div","task");const a=E("p","lres");d.append(E("p","",`${k+1}. ${q.q_ko||""}`));
+          if(Array.isArray(q.options)&&q.options.length>1){const ops=E("div","mcq");let done=false;
+            q.options.forEach((o,n)=>{const b=B(`${"①②③④⑤"[n]||n+1} ${o}`,"",()=>{if(done)return;const ok=n===+q.answer;
+              if(ok){done=true;b.classList.add("right");[...ops.children].forEach(x=>x.disabled=true);a.textContent="✓ "+K("정답이에요!","정답!")+(q.a_ko?" "+q.a_ko:"")}
+              else{b.classList.add("wrong");b.disabled=true;a.textContent="✗ "+K("다시 골라 보세요","다시 골라 봐")}cheerFx(ok)});ops.append(b)});d.append(ops,a)}
+          else{const sb=B("답 보기","",()=>{a.textContent="답: "+(q.a_ko||"");sb.remove()});d.append(sb,a)}
+          body.append(d)})}
         body.append(E("p","",""));const nt=E("p","");nt.style.cssText="font-size:12.5px;color:#8a90a8";nt.textContent=cur&&cur.story?"※ 교과서 본문과 같은 주제로 엘리가 새로 쓴 글이에요.":"※ 단원 주제에 맞춰 엘리가 새로 쓴 글이에요.";body.append(nt)},
       expression(){body.append(E("div","big en",st.en||""),E("p","",st.meaning_ko||""));
         if(st.when_ko)body.append(E("h4","","언제 쓰나요?"),E("p","",st.when_ko));
