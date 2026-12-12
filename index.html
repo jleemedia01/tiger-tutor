@@ -308,6 +308,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 .lesson .lres{font-size:14px;margin-top:6px}.lesson .ok{color:#14915a;font-weight:700}.lesson .no{color:var(--coral);font-weight:700}
 .lesson .lbtn{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .lesson button{border:0;border-radius:12px;min-height:44px;padding:0 14px;font:700 15px "Noto Sans KR",sans-serif;background:var(--bg);color:var(--ink);border:2px solid var(--line)}
+.nextguide{margin:-4px 0 12px 4px;max-width:88%;padding:10px 14px;border-radius:14px;background:rgba(255,122,89,.12);border:1px dashed rgba(255,122,89,.6);font-size:15px;line-height:1.55;word-break:keep-all}
 .lesson button.go{background:var(--coral);color:#fff;border-color:var(--coral)}.lesson button.rec{background:var(--blue);color:#fff;border-color:var(--blue)}.lesson button.rec.on{background:#e0245e;border-color:#e0245e}
 .lesson .bar2{height:6px;background:var(--line);border-radius:3px;margin-top:8px;overflow:hidden}.lesson .bar2 i{display:block;height:100%;background:var(--coral)}
 #lessonBtn{display:none;margin-top:10px;width:100%;min-height:54px;align-items:center;justify-content:center;gap:6px;font-size:17px;line-height:1.2}
@@ -395,7 +396,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261212224444";
+const APPV="20261212225357";
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
 const K=(jon,ban)=>{const t=document.getElementById("tone");return t&&t.value==="ban"?ban:jon};
 const toneKo=x=>K(x,String(x||"").replace(/해 보세요/g,"해 봐").replace(/말해 보세요/g,"말해 봐").replace(/써 보세요/g,"써 봐").replace(/골라 보세요/g,"골라 봐"));
@@ -1006,8 +1007,15 @@ function runLesson(L,start){reportNow&&reportNow();
     if(st.teach_ko)speak(st.teach_ko,undefined,"ko");else if(st.say)speak(st.say);
   }
   function finish(){markDone();report();hidePartner();box.querySelector(".lbtn:last-child")?.remove();
-    topic=T[0];hist=[];const open="[excited] Great job today! Now let's chat. Try to use today's expressions!";
-    add("ai","Great job today! Now let's chat. Try to use today's expressions!",null,"오늘 정말 잘했어! 이제 대화해 보자. 오늘 배운 표현을 써 봐!",open);hist.push({r:"Ellie",t:"Great job today! Now let's chat."});show("Great job today! Now let's chat.","오늘 배운 표현을 써 봐요!",open);speak(open)}
+    topic=T[0];hist=[];
+    /* 강의에서 배운 질문으로 엘리가 바로 첫 질문을 던짐 → 학생은 대답만 하면 됨 */
+    const exs=L.steps.filter(x=>x.type==="expression");let q="",qko="",hints=[];
+    for(const e of exs){const c=[...(e.examples||[]).map(x=>[x.en,x.ko]),[e.en,e.meaning_ko]].find(x=>x&&x[0]&&/\?\s*$/.test(x[0])&&!/~/.test(x[0]));if(c){q=c[0];qko=c[1]||"";hints=(e.responses||[]).map(x=>x.en).filter(x=>x&&!/~/.test(x)).slice(0,2);break}}
+    if(!q){q="What did you learn today? Tell me one sentence!";qko="오늘 뭐 배웠어? 한 문장으로 말해 줘!"}
+    const say="Great job today! Now let's use it. "+q,open="[excited] "+say;
+    const ko=K("오늘 정말 잘했어요! 이제 배운 표현으로 대화해 봐요. ","오늘 정말 잘했어! 이제 배운 표현으로 대화해 보자. ")+(qko?"「"+qko+"」 ":"")+K("엘리 질문에 영어로 대답해 보세요. 🎤를 누르거나 아래에 써도 돼요.","엘리 질문에 영어로 대답해 봐. 🎤를 누르거나 아래에 써도 돼!")+(hints.length?" 💡 "+K("이렇게 대답할 수 있어요: ","이렇게 대답하면 돼: ")+hints.join(" / "):"");
+    add("ai",say,null,(qko?qko:""),open);hist.push({r:"Ellie",t:say});
+    {const g=document.createElement("div");g.className="nextguide";g.textContent=ko.replace(/「[^」]*」 /,"");chat.appendChild(g);g.scrollIntoView({block:"end",behavior:"smooth"})}show(say,qko,open);speak(open)}
   render();
 }
 
