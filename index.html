@@ -395,7 +395,8 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261212223817";
+const APPV="20261212224039";
+let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
 const K=(jon,ban)=>{const t=document.getElementById("tone");return t&&t.value==="ban"?ban:jon};
 const toneKo=x=>K(x,String(x||"").replace(/해 보세요/g,"해 봐").replace(/말해 보세요/g,"말해 봐").replace(/써 보세요/g,"써 봐").replace(/골라 보세요/g,"골라 봐"));
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
@@ -628,12 +629,13 @@ $("lform").addEventListener("submit",async e=>{e.preventDefault();const b=$("lgo
     $("login").hidden=true;pinSet=false;$("lNew").hidden=true;$("lCodeW").hidden=true;$("lCode").value="";$("lPw").value=$("lPw2").value="";b.disabled=false;$("lgo").textContent="시작하기";$("lPwL").textContent="비밀번호";
     whoAmI();loadCur()}catch(err){m.textContent="서버에 연결하지 못했어요";b.disabled=false}});
 $("logout").addEventListener("click",()=>{store.set("ellieCode","");$("code").value="";lastCode="";$("who2").textContent="-";showLogin()});
-async function whoAmI(){const c=$("code").value.trim();if(!API||!c)return;
+async function whoAmI(){const c=$("code").value.trim();if(!API||!c){meReadyRes();return}
   try{const r=await apiFetch("/me",{headers:{"X-Access-Code":c}});
     if(r.status===401){showLogin("다시 로그인해 주세요");return}
     if(r.status===403){const e=await r.json().catch(()=>({}));showLogin(e.detail||"지금은 들어올 수 없어요");return}
     const d=await r.json();$("who2").textContent=d.role==="student"?`${d.name}${d.academy?` · ${d.academy}`:""}`:d.role==="teacher"||d.role==="admin"?"선생님 (체험)":"학원 공용";if(d.role==="student"){show(`Hi ${d.name}! I'm Ellie. Let's chat!`,`${d.name} 학생, 반가워요! 아무 말이나 영어로 걸어 보세요.`,`[excited] Hi! I'm Ellie. Let's chat!`);
-      if(d.lvl&&$("lvl").value!==String(d.lvl)){$("lvl").value=String(d.lvl);books();units()}}}catch(e){}}
+      if(d.lvl&&$("lvl").value!==String(d.lvl)){$("lvl").value=String(d.lvl);books();units()}}
+    srvResume=d.resume||null}catch(e){}finally{meReadyRes()}}
 let codeT=0,lastCode="";function applyCode(){const v=$("code").value.trim().toUpperCase();if(!v||v===lastCode)return;lastCode=v;store.set("ellieCode",v);whoAmI();loadCur()}
 $("code").addEventListener("change",()=>{$("code").value=$("code").value.trim().toUpperCase();applyCode()});
 $("code").addEventListener("input",()=>{clearTimeout(codeT);codeT=setTimeout(applyCode,700)});
@@ -739,9 +741,17 @@ function sim(a,b){a=norm(a).split(" ");b=norm(b).split(" ");if(!a[0]||!b[0])retu
   for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return 1-m[a.length][b.length]/Math.max(a.length,b.length)}
 function missing(target,said){const s=new Set(norm(said).split(" "));return norm(target).split(" ").filter(w=>w&&!s.has(w))}
 /* 마지막으로 보던 강의 위치 기억 → 다시 들어오면 그 단계부터 */
-function saveResume(i){try{if(!cur)return;store.set("ellieResume",JSON.stringify({lvl:$("lvl").value,book:$("book").value,unit:$("unit").value,name:cur.name,i,t:Date.now()}))}catch(e){}}
+let resT=0,resPending=null;
+function syncResume(r){resPending=r;clearTimeout(resT);resT=setTimeout(flushResume,15000)}
+function flushResume(){if(resPending===undefined||!API||!$("code").value.trim())return;const r=resPending;resPending=undefined;clearTimeout(resT);
+  try{apiFetch("/progress",{method:"POST",headers:headers(),keepalive:true,body:JSON.stringify({resume:r})}).catch(()=>{})}catch(e){}}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")flushResume()});
+function saveResume(i){try{if(!cur)return;const r={lvl:$("lvl").value,book:$("book").value,unit:$("unit").value,name:cur.name,i,t:Date.now()};store.set("ellieResume",JSON.stringify(r));syncResume(r)}catch(e){}}
 let resumed=false;
-function tryResume(){if(resumed)return;let r;try{r=JSON.parse(store.get("ellieResume")||"null")}catch(e){}
+async function tryResume(){if(resumed)return;await Promise.race([meReady,new Promise(z=>setTimeout(z,4000))]);if(resumed)return;
+  if(srvResume===undefined&&API&&$("code").value.trim()){try{const q=await apiFetch("/me",{headers:{"X-Access-Code":$("code").value.trim()}});if(q.ok)srvResume=(await q.json()).resume||null}catch(e){}}
+  let r;try{r=JSON.parse(store.get("ellieResume")||"null")}catch(e){}
+  if(srvResume&&(!r||(srvResume.t||0)>(r.t||0)))r=srvResume;
   if(!r||!r.name||Date.now()-r.t>14*864e5)return;resumed=true;
   if(document.body.dataset.mode!=="book")setMode("book");
   if($("lvl").value!==r.lvl){$("lvl").value=r.lvl;books()}
@@ -980,7 +990,7 @@ function runLesson(L,start){reportNow&&reportNow();
     if(st.say)show(plain(st.say),st.teach_ko?"":"",st.say);
     if(st.teach_ko)speak(st.teach_ko,undefined,"ko");else if(st.say)speak(st.say);
   }
-  function finish(){store.set("ellieResume","");report();hidePartner();box.querySelector(".lbtn:last-child")?.remove();
+  function finish(){store.set("ellieResume","");syncResume(null);flushResume();report();hidePartner();box.querySelector(".lbtn:last-child")?.remove();
     topic=T[0];hist=[];const open="[excited] Great job today! Now let's chat. Try to use today's expressions!";
     add("ai","Great job today! Now let's chat. Try to use today's expressions!",null,"오늘 정말 잘했어! 이제 대화해 보자. 오늘 배운 표현을 써 봐!",open);hist.push({r:"Ellie",t:"Great job today! Now let's chat."});show("Great job today! Now let's chat.","오늘 배운 표현을 써 봐요!",open);speak(open)}
   render();
