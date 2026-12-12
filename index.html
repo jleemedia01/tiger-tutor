@@ -206,10 +206,10 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <style>
 .mini-t{position:fixed;left:max(2vw,6px);bottom:calc(78px + env(safe-area-inset-bottom));width:96px;height:auto;z-index:5;pointer-events:auto;cursor:pointer;filter:drop-shadow(0 6px 6px rgba(0,0,0,.25));transform-origin:50% 100%;transition:opacity .2s}
 .mini-t.hide{opacity:0;pointer-events:none}
-.mini-p{position:fixed;left:calc(max(2vw,6px) + 84px);bottom:calc(78px + env(safe-area-inset-bottom));width:96px;z-index:5;pointer-events:none;text-align:center}
+.mini-p{position:fixed;left:calc(max(2vw,6px) + 80px);bottom:calc(78px + env(safe-area-inset-bottom));width:62px;z-index:5;pointer-events:none;text-align:center}
 .mini-p[hidden],.mini-t.hide+.mini-p{display:none}
 .mini-p img{width:100%;height:auto;display:block;transform-origin:50% 100%;filter:drop-shadow(0 6px 6px rgba(0,0,0,.25));animation:pin .35s ease-out;-webkit-mask-image:linear-gradient(#000 78%,transparent 99%);mask-image:linear-gradient(#000 78%,transparent 99%)}
-.mini-p span{position:absolute;left:50%;bottom:2px;transform:translateX(-50%);background:var(--coral);color:#fff;font:800 12px Nunito,sans-serif;border-radius:999px;padding:1px 8px;white-space:nowrap}
+.mini-p span{position:absolute;left:50%;bottom:2px;transform:translateX(-50%);background:var(--coral);color:#fff;font:800 11px Nunito,sans-serif;border-radius:999px;padding:0 6px;white-space:nowrap}
 .mini-p.talk span{background:#ffd54a;color:#141a33}
 .lesson h3{font:400 22px/1.25 Jua,sans-serif;margin:10px 0 6px}
 #pnote{position:fixed;inset:0;z-index:999;overflow:auto;background:#fff;color:#111;-webkit-overflow-scrolling:touch}
@@ -454,7 +454,7 @@ if(!API)stat("서버 주소(config.js)가 아직 비어 있어요");
 
 /* ---------- 소리: Web Audio로 재생하고 소리 크기로 입 움직이기 ---------- */
 let ctx=null,an=null,src=null,buf=new Uint8Array(256),level=0;
-function audioCtx(){if(!ctx){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;ctx=new C();an=ctx.createAnalyser();an.fftSize=512;an.connect(ctx.destination)}if(ctx.state==="suspended")ctx.resume();return ctx}
+function audioCtx(){if(!ctx){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;ctx=new C();an=ctx.createAnalyser();an.fftSize=512;an.connect(ctx.destination)}if(ctx.state==="suspended"&&!paused)ctx.resume();return ctx}
 document.addEventListener("pointerdown",audioCtx,{capture:true});
 document.addEventListener("keydown",audioCtx,{capture:true});
 function anim(){
@@ -490,6 +490,7 @@ async function ttsBuf(t,voice){const r=await apiFetch("/tts",{method:"POST",head
   if(!r.ok)throw new Error(r.status===401?"내 코드를 확인해 주세요":"음성 오류 ("+r.status+")");return r.arrayBuffer()}
 async function speak(voiceText,voice){
   const c=audioCtx();if(!c||!API)return;
+  if(paused&&!speak.dlg){dlgRun++;dlgReset&&dlgReset()}speak.dlg=false;
   stopVoice();const id=speakSeq;talker=voice&&voice===PARTNER_VOICE&&!pwrap.hidden?"partner":"ellie";pwrap.classList.toggle("talk",talker==="partner");miniP.classList.toggle("talk",talker==="partner");
   stat("목소리 준비 중…");
   const parts=splitVoice(String(voiceText||""));const jobs=parts.map(t=>ttsBuf(t,voice));jobs.forEach(j=>j.catch(()=>{}));
@@ -723,7 +724,7 @@ lessonBtn.addEventListener("click",async()=>{
 const VOICE_M="pNInz6obpgDQGcFmaJgB",VOICE_F="EXAVITQu4vr4xnSDxMaL";let PARTNER_VOICE=VOICE_M;
 const miniP=$("miniP"),miniPi=miniP.querySelector("img");
 const GIRLS=/^(mina|minji|sora|yuna|jisu|jiwon|seoyeon|seoyun|hana|sujin|amy|emma|jenny|kate|lucy|sally|anna|mia|lily|sophia|olivia|emily|grace|chloe|ella|sarah|jane|julia|rachel|amelia|ava|bella|coco|penny|ruby|eunji|yeji|nari|haeun|soyeon|jiyoung|alice|betty|daisy|helen|judy|linda|mary|nancy|susan|tina|wendy)$/i;
-let talker="ellie",dlgRun=0,pLvl=0,pHop=0,pSq=0;const partnerImg=$("partner"),pwrap=$("pwrap");let pAni="bear",pFlip=0;
+let dlgReset=null,talker="ellie",dlgRun=0,pLvl=0,pHop=0,pSq=0;const partnerImg=$("partner"),pwrap=$("pwrap");let pAni="bear",pFlip=0;
 function showPartner(name,ani){pAni=ani||pickPartner(name);const c=ANI.find(x=>x[0]===pAni)||[];
   PARTNER_VOICE=(c[4]==="f")?VOICE_F:VOICE_M;partnerImg.src=miniPi.src=img(pAni,"idle");partnerImg.alt=name||"친구";
   $("pname").textContent=miniP.querySelector("span").textContent=name||"친구";pwrap.hidden=false;miniP.hidden=false;document.querySelector(".char").classList.add("duo")}
@@ -828,8 +829,9 @@ function runLesson(L){reportNow&&reportNow();
           if(playing&&playing===dlgRun){setPause(!paused);pbtn.textContent=paused?"▶ 계속 듣기":"⏸ 일시정지";return}
           const my=playing=++dlgRun;pbtn.textContent="⏸ 일시정지";
           for(const [k,l] of lines.entries()){if(my!==dlgRun||!box.isConnected)break;
-            [...list.children].forEach((c,j)=>c.classList.toggle("now",j===k));show(`${l.who}: ${l.en}`,showKo.v?l.ko:"",l.en);await speak(l.en,l.who==="Ellie"?null:PARTNER_VOICE)}
+            [...list.children].forEach((c,j)=>c.classList.toggle("now",j===k));show(`${l.who}: ${l.en}`,showKo.v?l.ko:"",l.en);speak.dlg=true;await speak(l.en,l.who==="Ellie"?null:PARTNER_VOICE)}
           if(playing===my){playing=0;pbtn.textContent="▶ 대화 전체 듣기"}[...list.children].forEach(c=>c.classList.remove("now"))});
+        dlgReset=()=>{playing=0;pbtn.textContent="▶ 대화 전체 듣기";[...list.children].forEach(c=>c.classList.remove("now"))};
         const bt=E("div","lbtn");bt.append(pbtn,B("해석 숨기기/보기","",()=>{showKo.v=!showKo.v;draw()}));
         body.append(E("h4","","엘리와 "+(st.partner||"친구")+"의 대화"),bt,list)},
       expression(){body.append(E("div","big en",st.en||""),E("p","",st.meaning_ko||""));
