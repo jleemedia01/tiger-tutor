@@ -496,14 +496,14 @@ function setPause(on){if(!ctx||paused===on)return;paused=on;
 function stopVoice(){if(paused)setPause(false);try{myPlay&&myPlay.stop()}catch(e){}myPlay=null;speakSeq++;try{if(src){src.onended=null;src.stop()}}catch(e){}src=null}
 function splitVoice(v){if(v.length>220){const ss=v.match(/[^.!?。]+[.!?。]*\s*/g)||[v];const out=[];let cur="";for(const x of ss){if((cur+x).length>(out.length?400:120)&&cur){out.push(cur.trim());cur=""}cur+=x}if(cur.trim())out.push(cur.trim());return out}
   const m=v.match(/^(.{12,}?[.!?])\s+(\S[\s\S]{8,})$/);return m?[m[1],m[2]]:[v]}
-async function ttsBuf(t,voice){const r=await apiFetch("/tts",{method:"POST",headers:headers(),body:JSON.stringify(voice?{text:t,voice}:{text:t})});
+async function ttsBuf(t,voice,lang){const r=await apiFetch("/tts",{method:"POST",headers:headers(),body:JSON.stringify(voice?{text:t,voice}:lang?{text:t,lang}:{text:t})});
   if(!r.ok)throw new Error(r.status===401?"내 코드를 확인해 주세요":"음성 오류 ("+r.status+")");return r.arrayBuffer()}
-async function speak(voiceText,voice){
+async function speak(voiceText,voice,lang){
   const c=audioCtx();if(!c||!API)return;
   if(paused&&!speak.dlg){dlgRun++;dlgReset&&dlgReset()}speak.dlg=false;
   stopVoice();const id=speakSeq;talker=voice&&voice===PARTNER_VOICE&&!pwrap.hidden?"partner":"ellie";pwrap.classList.toggle("talk",talker==="partner");miniP.classList.toggle("talk",talker==="partner");
   stat("목소리 준비 중…");
-  const parts=splitVoice(String(voiceText||""));const jobs=parts.map(t=>ttsBuf(t,voice));jobs.forEach(j=>j.catch(()=>{}));
+  const parts=splitVoice(String(voiceText||""));const jobs=parts.map(t=>ttsBuf(t,voice,lang));jobs.forEach(j=>j.catch(()=>{}));
   mood=moodOf(voiceText);let first=true;
   try{
     for(const j of jobs){
@@ -885,7 +885,7 @@ function runLesson(L){reportNow&&reportNow();
     ({
       intro(){body.append(E("h4","","오늘 배울 것"));const ul=E("ul");(st.goals_ko||[]).forEach(g=>ul.append(E("li","",g)));body.append(ul);if(st.situation_ko)body.append(E("h4","","이럴 때 써요"),E("p","",st.situation_ko));
         const rd=[(st.goals_ko||[]).length?"오늘 배울 건 "+st.goals_ko.join(", ")+".":"",st.situation_ko||""].filter(Boolean).join(" ");
-        if(rd){const bt=E("div","lbtn");bt.append(B("🔊 엘리가 읽어 주기","",()=>speak(rd)));body.append(bt)}},
+        if(rd){const bt=E("div","lbtn");bt.append(B("🔊 엘리가 읽어 주기","",()=>speak(rd,undefined,"ko")));body.append(bt)}},
       dialogue(){const lines=st.lines||[];const showKo={v:true};
         showPartner(st.partner||lines.map(l=>l.who).find(w=>w&&w!=="Ellie")||"Friend");
         const list=E("div");const draw=()=>{list.textContent="";lines.forEach(l=>list.append(line(l.en,showKo.v?l.ko:"",l.who,l.who==="Ellie"?null:PARTNER_VOICE)))};draw();
@@ -937,13 +937,13 @@ function runLesson(L){reportNow&&reportNow();
         if(st.mission_ko){const t=E("div","tip");t.append(E("b","","🎯 오늘의 미션"),E("br"),st.mission_ko);body.append(t)}
         if(tries)body.append(E("p","",`오늘 연습 ${tries}번 중 ${score}번 성공!`))}
     })[st.type]?.();
-    if(st.teach_ko){const t=E("div","teach");t.append(E("b","","👩‍🏫 엘리 선생님 설명"),B("🔊 다시 듣기","",()=>speak(st.teach_ko)),E("p","",st.teach_ko));body.prepend(t)}
+    if(st.teach_ko){const t=E("div","teach");t.append(E("b","","👩‍🏫 엘리 선생님 설명"),B("🔊 다시 듣기","",()=>speak(st.teach_ko,undefined,"ko")),E("p","",st.teach_ko));body.prepend(t)}
     const nav=E("div","lbtn");
     if(i>0)nav.append(B("◀ 이전","",()=>{i--;render();toTop()}));
     nav.append(i<N-1?B("다음 ▶","go",()=>{i++;render();toTop()}):B("엘리와 대화로 연습하기 ▶","go",finish));
     box.append(nav);box.scrollIntoView({block:"start",behavior:"smooth"});
     if(st.say)show(plain(st.say),st.teach_ko?"":"",st.say);
-    if(st.teach_ko)speak(st.teach_ko);else if(st.say)speak(st.say);
+    if(st.teach_ko)speak(st.teach_ko,undefined,"ko");else if(st.say)speak(st.say);
   }
   function finish(){report();hidePartner();box.querySelector(".lbtn:last-child")?.remove();
     topic=T[0];hist=[];const open="[excited] Great job today! Now let's chat. Try to use today's expressions!";

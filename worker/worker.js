@@ -135,7 +135,7 @@ async function typecast(text, env) {
 async function tts(b, env, cors) {
   const text = String(b.text || "").slice(0, 700);
   if (!text.trim()) return json({ error: "empty" }, 400, cors);
-  const ko = !b.voice && isKorean(text);
+  const ko = !b.voice && (b.lang === "ko" || isKorean(text)); // 한국어 설명은 영어 표현이 많이 섞여도 엘리 한국어 목소리로
   if (ko && env.TYPECAST_API_KEY && env.KO_ENGINE === "typecast") {
     try { const buf = await typecast(text.replace(/\[[^\]]*\]\s*/g, "").trim(), env);
       return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": "typecast", "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") } }); }
