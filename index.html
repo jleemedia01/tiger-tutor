@@ -399,6 +399,10 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
   .mini-t,.mini-p{display:none!important}
   .char .partner{left:auto;right:-6px;bottom:0;width:56%}
   .char.duo #tutor{width:50%;align-self:flex-start;margin-left:4px}
+  /* 대화 단계: 말하는 쪽이 크게, 듣는 쪽은 작고 조금 흐리게 */
+  .char #tutor,.char .partner{transition:width .25s,opacity .25s}
+  .char.duo:not(.pt) .partner{width:36%;opacity:.8}
+  .char.duo.pt #tutor{width:32%;opacity:.8;margin-top:auto}.char.duo.pt .partner{width:44%}
   .char.duo .say{margin-bottom:6px}
   .pname{font-size:16px;bottom:10px}
   .bar{left:calc(max((100vw - 1760px)/2,0px) + max(2vw,20px) + clamp(280px,22vw,360px) + 28px);right:calc(max((100vw - 1760px)/2,0px) + max(2vw,20px) + clamp(300px,26vw,460px) + 28px)}
@@ -429,7 +433,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261213022600";
+const APPV="20261213022900";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -561,7 +565,7 @@ function cheerFx(ok){sfx(ok);const arr=ok?PRAISE:RETRY,ph=arr[Math.floor(Math.ra
 async function speak(voiceText,voice,lang){
   const c=audioCtx();if(!c||!API)return;
   if(paused&&!speak.dlg){dlgRun++;dlgReset&&dlgReset()}speak.dlg=false;
-  stopVoice();const id=speakSeq;talker=voice&&voice===PARTNER_VOICE&&!pwrap.hidden?"partner":"ellie";pwrap.classList.toggle("talk",talker==="partner");miniP.classList.toggle("talk",talker==="partner");
+  stopVoice();const id=speakSeq;talker=voice&&voice===PARTNER_VOICE&&!pwrap.hidden?"partner":"ellie";pwrap.classList.toggle("talk",talker==="partner");{const ch=document.querySelector(".char");if(talker==="partner"&&!ch.style.minHeight)ch.style.minHeight=ch.offsetHeight+"px";ch.classList.toggle("pt",talker==="partner")}miniP.classList.toggle("talk",talker==="partner");
   stat("목소리 준비 중…");
   const parts=splitVoice(String(voiceText||""));const jobs=parts.map(t=>ttsBuf(t,voice,lang));jobs.forEach(j=>j.catch(()=>{}));
   mood=moodOf(voiceText);let first=true;
@@ -865,7 +869,7 @@ let dlgReset=null,talker="ellie",dlgRun=0,pLvl=0,pHop=0,pSq=0;const partnerImg=$
 function showPartner(name,ani){pAni=ani||pickPartner(name);const c=ANI.find(x=>x[0]===pAni)||[];
   PARTNER_VOICE=(c[4]==="f")?VOICE_F:VOICE_M;partnerImg.src=miniPi.src=img(pAni,"idle");partnerImg.alt=name||"친구";
   $("pname").textContent=miniP.querySelector("span").textContent=name||"친구";pwrap.hidden=false;miniP.hidden=false;document.querySelector(".char").classList.add("duo")}
-function hidePartner(){pwrap.hidden=true;miniP.hidden=true;pwrap.classList.remove("talk");document.querySelector(".char").classList.remove("duo");talker="ellie"}
+function hidePartner(){pwrap.hidden=true;miniP.hidden=true;pwrap.classList.remove("talk");{const ch=document.querySelector(".char");ch.classList.remove("duo","pt");ch.style.minHeight=""}talker="ellie"}
 function pickPartner(name){const n=String(name||"").trim();const own=ANI.find(x=>x[0]!=="tiger"&&x[0]!==me&&(x[3].toLowerCase()===n.toLowerCase()||x[2]===n));if(own)return own[0];
   const sex=GIRLS.test(n)?"f":"m";const pool=ANI.filter(x=>x[0]!=="tiger"&&x[0]!==me&&x[4]===sex).map(x=>x[0]);let h=0;for(const c of String(name||"x"))h=(h*31+c.charCodeAt(0))>>>0;return pool[h%pool.length]}
 /* 채점: 핵심 단어(내용어)를 하나라도 빠뜨리거나 바꾸면 통과시키지 않음 */
