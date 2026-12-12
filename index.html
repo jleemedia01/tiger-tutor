@@ -217,7 +217,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 #pnote{position:fixed;inset:0;z-index:999;overflow:auto;background:#fff;color:#111;-webkit-overflow-scrolling:touch}
 #pnote.pdfing{position:static;inset:auto;overflow:visible;width:720px}#pnote.pdfing .pbar,#pnote.pdfing .inkbar{display:none!important}#pnote.pdfing .doc{width:720px;max-width:none;margin:0;border-radius:0;box-shadow:none}#pnote.pdfing section{break-inside:auto}
 #pnote .doc{position:relative}#pnote canvas.ink{position:absolute;left:0;top:0;z-index:3;pointer-events:none;touch-action:pan-x pan-y}
-#pnote.inking canvas.ink{pointer-events:auto}#pnote.inking .doc{width:720px;max-width:none}
+#pnote.inking canvas.ink{pointer-events:auto}#pnote{-webkit-text-size-adjust:100%;text-size-adjust:100%}#pnote.pdfing.keepw,#pnote.pdfing.keepw .doc{width:var(--kw)!important;max-width:none}
 #pnote .inkbar{position:sticky;top:69px;z-index:5;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;background:#fff;border-bottom:1px solid #dde;font:600 14px "Noto Sans KR",sans-serif}
 #pnote .inkbar[hidden]{display:none}#pnote .inkbar button{min-height:38px;padding:0 10px;border-radius:10px;border:1.5px solid #dde;background:#fff;font:inherit;color:#222;display:flex;align-items:center;gap:5px}
 #pnote .inkbar button[aria-pressed=true]{border-color:#2f5bff;background:#eef2ff}#pnote .inkbar i{width:14px;height:14px;border-radius:50%;display:inline-block}
@@ -791,15 +791,15 @@ async function notePrint(o,L){const inked=o._ink&&o._ink.strokes.length;
   if(!isMob()&&!inked){window.print();return}
   const btn=document.getElementById("pPrint");const t0=btn.textContent;btn.disabled=true;btn.textContent="PDF 만드는 중…";
   try{if(!window.html2pdf)await new Promise((ok,no)=>{const sc=document.createElement("script");sc.src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)});
-    const sy=o.scrollTop;o.scrollTop=0;window.scrollTo(0,0);o.classList.add("pdfing");if(inked)o._ink.size();
+    const sy=o.scrollTop;o.scrollTop=0;window.scrollTo(0,0);const kw=o.querySelector(".doc").clientWidth;if(inked){o.style.setProperty("--kw",kw+"px");o.classList.add("keepw")}o.classList.add("pdfing");if(inked)o._ink.size();
     const name=("타이거튜터 학습지 "+String(L.title||"").replace(/[\\/:*?"<>|]/g,"").slice(0,30)).trim()+".pdf";
-    const blob=await html2pdf().set({margin:[8,8,8,8],filename:name,image:{type:"jpeg",quality:.92},html2canvas:{scale:2,useCORS:true,windowWidth:window.innerWidth,scrollX:0,scrollY:0},jsPDF:{unit:"mm",format:"a4"},pagebreak:inked?{mode:[]}:{mode:["css","legacy"],avoid:[".card",".pair",".bub",".q","table","h2"]}}).from(o).outputPdf("blob");
+    const blob=await html2pdf().set({margin:inked?[8,8,8,8]:[8,8,8,8],filename:name,image:{type:"jpeg",quality:.92},html2canvas:{scale:2,useCORS:true,windowWidth:window.innerWidth,scrollX:0,scrollY:0},jsPDF:inked?{unit:"px",format:[kw+16,Math.round((kw+16)*1.414)],hotfixes:["px_scaling"]}:{unit:"mm",format:"a4"},pagebreak:inked?{mode:[]}:{mode:["css","legacy"],avoid:[".card",".pair",".bub",".q","table","h2"]}}).from(o).outputPdf("blob");
     o.classList.remove("pdfing");
     const f=new File([blob],name,{type:"application/pdf"});
     if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:name});return}catch(e){if(e&&e.name==="AbortError")return}}
     const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)
   }catch(e){try{window.print()}catch(_){}}
-  finally{o.classList.remove("pdfing");if(o._ink)o._ink.size();btn.disabled=false;btn.textContent=t0}}
+  finally{o.classList.remove("pdfing","keepw");if(o._ink)o._ink.size();btn.disabled=false;btn.textContent=t0}}
 function printNote(L,score,tries){
   document.getElementById("pnote")?.remove();
   const esc=v=>String(v??"").replace(/\[[^\]]*\]\s*/g,"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
