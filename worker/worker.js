@@ -234,7 +234,9 @@ For each lesson step below, write "teach_ko": what Ellie says ALOUD in Korean ($
 Steps: ${JSON.stringify(brief)}
 Return JSON {"items":[{"i":number,"teach_ko":"..."}]}`;
   return prompt; }
+let fillErr = "";
 async function fillTeachAll(env, steps, ban, lvl, title) {
+  fillErr = "";
   // 한 번에 너무 많으면 잘리므로 6단계씩 나눠서 동시에 요청
   const miss = steps.map((x, i) => i).filter(i => steps[i].type !== "intro" && !String(steps[i].teach_ko || "").trim());
   if (!miss.length) return false;
@@ -245,7 +247,7 @@ async function fillTeachAll(env, steps, ban, lvl, title) {
     const prompt = await fillTeach(env, sub, ban, lvl, title);
     for (let t = 0; t < 2; t++) { try { const o = await claudeJSON(env, prompt, 12000, "claude-sonnet-5-5");
       for (const it of (o && o.items) || []) { const s = steps[+it.i]; const tx = String(it.teach_ko || "").trim(); if (s && tx && !String(s.teach_ko || "").trim() && g.includes(+it.i)) { s.teach_ko = tx.slice(0, 900); n++; } }
-      break; } catch (e) { console.log("fillTeach", String(e).slice(0, 120)); } }
+      break; } catch (e) { fillErr = String(e.message || e).slice(0, 160); } }
   }));
   return n > 0;
 }
@@ -281,7 +283,7 @@ async function lesson(b, env, cors) {
   const key = "lesson:" + await sha(JSON.stringify([lvl, unit, 7, ban ? "ban" : "jon"]));
   if (env.DATA && !b.fresh) { const c = await env.DATA.get(key, "json");
     if (c) { const missing = Array.isArray(c.steps) && c.steps.some(x => x.type !== "intro" && !String(x.teach_ko || "").trim());
-      if (missing && !b.nofill) { if (await fillTeachAll(env, c.steps, ban, lvl, c.title || unit.name)) await env.DATA.put(key, JSON.stringify(c), { expirationTtl: 60 * 60 * 24 * 120 }); }
+      if (missing && !b.nofill) { if (await fillTeachAll(env, c.steps, ban, lvl, c.title || unit.name)) await env.DATA.put(key, JSON.stringify(c), { expirationTtl: 60 * 60 * 24 * 120 }); else c.fe = fillErr || "none"; }
       return json(c, 200, cors); } }
   const prompt = `You are a top Korean middle school English teacher with 20 years at a hakwon (학원). Write a COMPLETE, RICH 15-20 minute lesson for grade ${lvl} (중${lvl}) students, taught in an app by "Ellie", a cheerful tiger teacher. Students should feel they really learned something: explanations as clear, detailed and exam-aware as a great 학원 강사, not childish, not thin.
 
