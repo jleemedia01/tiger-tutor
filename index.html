@@ -446,7 +446,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261213023800";
+const APPV="20261213024200";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -1050,7 +1050,7 @@ function runLesson(L,start){reportNow&&reportNow();
           if(playing&&playing===dlgRun){setPause(!paused);pbtn.textContent=paused?"▶ 계속 듣기":"⏸ 일시정지";return}
           const my=playing=++dlgRun;pbtn.textContent="⏸ 일시정지";
           for(const [k,l] of lines.entries()){if(my!==dlgRun||!box.isConnected)break;
-            [...list.children].forEach((c,j)=>c.classList.toggle("now",j===k));show(`${l.who}: ${l.en}`,showKo.v?l.ko:"",l.en);speak.dlg=true;await speak(l.en,l.who==="Ellie"?null:PARTNER_VOICE)}
+            [...list.children].forEach((c,j)=>c.classList.toggle("now",j===k));show(l.en,"",l.en);speak.dlg=true;await speak(l.en,l.who==="Ellie"?null:PARTNER_VOICE)}
           if(playing===my){playing=0;pbtn.textContent="▶ 대화 전체 듣기"}[...list.children].forEach(c=>c.classList.remove("now"))});
         dlgReset=()=>{playing=0;pbtn.textContent="▶ 대화 전체 듣기";[...list.children].forEach(c=>c.classList.remove("now"))};
         const bt=E("div","lbtn");bt.append(pbtn,B("해석 숨기기/보기","",()=>{showKo.v=!showKo.v;draw()}));
@@ -1061,7 +1061,7 @@ function runLesson(L,start){reportNow&&reportNow();
           if(playing&&playing===dlgRun){setPause(!paused);pbtn.textContent=paused?"▶ 계속 듣기":"⏸ 일시정지";return}
           const my=playing=++dlgRun;pbtn.textContent="⏸ 일시정지";
           for(const [k,l] of lines.entries()){if(my!==dlgRun||!box.isConnected)break;
-            [...list.children].forEach((c,j)=>c.classList.toggle("now",j===k));show(l.en,showKo.v?l.ko:"",l.en);speak.dlg=true;await speak(l.en)}
+            [...list.children].forEach((c,j)=>c.classList.toggle("now",j===k));show(l.en,"",l.en);speak.dlg=true;await speak(l.en)}
           if(playing===my){playing=0;pbtn.textContent="▶ 본문 전체 듣기"}[...list.children].forEach(c=>c.classList.remove("now"))});
         dlgReset=()=>{playing=0;pbtn.textContent="▶ 본문 전체 듣기";[...list.children].forEach(c=>c.classList.remove("now"))};
         const bt=E("div","lbtn");bt.append(pbtn,B("해석 숨기기/보기","",()=>{showKo.v=!showKo.v;draw()}));
