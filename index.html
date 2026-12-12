@@ -883,7 +883,9 @@ function runLesson(L){reportNow&&reportNow();
     const pb=E("div","bar2");const fill=E("i");fill.style.width=((i+1)/N*100)+"%";pb.append(fill);box.append(pb);
     const body=E("div");box.append(body);
     ({
-      intro(){body.append(E("h4","","오늘 배울 것"));const ul=E("ul");(st.goals_ko||[]).forEach(g=>ul.append(E("li","",g)));body.append(ul);if(st.situation_ko)body.append(E("h4","","이럴 때 써요"),E("p","",st.situation_ko))},
+      intro(){body.append(E("h4","","오늘 배울 것"));const ul=E("ul");(st.goals_ko||[]).forEach(g=>ul.append(E("li","",g)));body.append(ul);if(st.situation_ko)body.append(E("h4","","이럴 때 써요"),E("p","",st.situation_ko));
+        const rd=[(st.goals_ko||[]).length?"오늘 배울 건 "+st.goals_ko.join(", ")+".":"",st.situation_ko||""].filter(Boolean).join(" ");
+        if(rd){const bt=E("div","lbtn");bt.append(B("🔊 엘리가 읽어 주기","",()=>speak(rd)));body.append(bt)}},
       dialogue(){const lines=st.lines||[];const showKo={v:true};
         showPartner(st.partner||lines.map(l=>l.who).find(w=>w&&w!=="Ellie")||"Friend");
         const list=E("div");const draw=()=>{list.textContent="";lines.forEach(l=>list.append(line(l.en,showKo.v?l.ko:"",l.who,l.who==="Ellie"?null:PARTNER_VOICE)))};draw();
