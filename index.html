@@ -395,7 +395,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261212223450";
+const APPV="20261212223817";
 const K=(jon,ban)=>{const t=document.getElementById("tone");return t&&t.value==="ban"?ban:jon};
 const toneKo=x=>K(x,String(x||"").replace(/해 보세요/g,"해 봐").replace(/말해 보세요/g,"말해 봐").replace(/써 보세요/g,"써 봐").replace(/골라 보세요/g,"골라 봐"));
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
@@ -610,7 +610,8 @@ $("unit").addEventListener("change",e=>{const v=e.target.value;if(v.startsWith("
 async function loadCur(){if(!API||!$("code").value.trim())return;
   try{const r=await apiFetch("/curriculum",{headers:{"X-Access-Code":$("code").value.trim()}});if(!r.ok)return;const d=await r.json();
     TU=Array.isArray(d.units)?d.units.filter(x=>x&&(x.ex&&x.ex.length||x.text||x.grammar||x.func)):[];TCUR=d.current||"";if(d.book&&BOOKS[d.book]&&!store.get("ellieBook"+$("lvl").value)){TBOOK=d.book;books()}
-    if(d.title)$("who").textContent="Ellie · "+d.title;units($("unit").value)}catch(e){}}
+    if(d.title)$("who").textContent="Ellie · "+d.title;units($("unit").value)}catch(e){}
+  setTimeout(tryResume,300)}
 /* ---------- 로그인: 학원 코드 + 학생 코드 + 비밀번호 ---------- */
 let pinSet=false;
 const urlAc=(new URLSearchParams(location.search).get("ac")||"").trim();
@@ -737,7 +738,17 @@ const STOP=new Set("a an the to of in on at for and or but is am are was were be
 function sim(a,b){a=norm(a).split(" ");b=norm(b).split(" ");if(!a[0]||!b[0])return 0;const m=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=1;j<=b.length;j++)m[0][j]=j;
   for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return 1-m[a.length][b.length]/Math.max(a.length,b.length)}
 function missing(target,said){const s=new Set(norm(said).split(" "));return norm(target).split(" ").filter(w=>w&&!s.has(w))}
-lessonBtn.addEventListener("click",async()=>{
+/* 마지막으로 보던 강의 위치 기억 → 다시 들어오면 그 단계부터 */
+function saveResume(i){try{if(!cur)return;store.set("ellieResume",JSON.stringify({lvl:$("lvl").value,book:$("book").value,unit:$("unit").value,name:cur.name,i,t:Date.now()}))}catch(e){}}
+let resumed=false;
+function tryResume(){if(resumed)return;let r;try{r=JSON.parse(store.get("ellieResume")||"null")}catch(e){}
+  if(!r||!r.name||Date.now()-r.t>14*864e5)return;resumed=true;
+  if(document.body.dataset.mode!=="book")setMode("book");
+  if($("lvl").value!==r.lvl){$("lvl").value=r.lvl;books()}
+  if(r.book!=null&&[...$("book").options].some(o=>o.value===r.book)){$("book").value=r.book}
+  units(r.unit);if($("unit").value!==r.unit||!cur||cur.name!==r.name)return;
+  stat("지난번 보던 곳부터 이어서 열게요…");openLesson(r.i)}
+async function openLesson(start){
   if(!cur)return;audioCtx();lessonBtn.disabled=true;lessonBtn.style.display="none";
   const box=$("lload"),fill=$("lfill"),pct=$("lpct"),msg=$("lmsg");box.hidden=false;const t0=Date.now();
   const set=p=>{fill.style.width=p+"%";pct.textContent=Math.floor(p)+"%"};set(0);
@@ -747,9 +758,10 @@ lessonBtn.addEventListener("click",async()=>{
     for(let k=0;k<3;k++){try{r=await apiFetch("/lesson",{method:"POST",headers:headers(),body});if(r.ok||r.status<500)break}catch(e){if(k===2)throw e}
       msg.textContent="연결이 잠깐 끊겼어요. 다시 불러오는 중이에요… (화면을 켜 둔 채로 기다려 주세요)";await new Promise(z=>setTimeout(z,3000))}
     if(!r.ok)throw new Error("강의를 불러오지 못했어요 ("+r.status+"). 다시 눌러 주세요.");const d=await r.json();
-    clearInterval(tick);set(100);await new Promise(z=>setTimeout(z,350));box.hidden=true;runLesson(d)}
+    clearInterval(tick);set(100);await new Promise(z=>setTimeout(z,350));box.hidden=true;runLesson(d,start)}
   catch(e){clearInterval(tick);box.hidden=true;stat(e.message)}
-  lessonBtn.disabled=false;lessonVisible();msg.textContent="처음 여는 단원은 엘리가 강의를 준비하느라 2~3분 걸려요. 화면을 켜 둔 채로 기다려 주세요. 다음부터는 바로 열려요."});
+  lessonBtn.disabled=false;lessonVisible();msg.textContent="처음 여는 단원은 엘리가 강의를 준비하느라 2~3분 걸려요. 화면을 켜 둔 채로 기다려 주세요. 다음부터는 바로 열려요."}
+lessonBtn.addEventListener("click",()=>openLesson(0));
 const VOICE_M="pNInz6obpgDQGcFmaJgB",VOICE_F="EXAVITQu4vr4xnSDxMaL";let PARTNER_VOICE=VOICE_M;
 const miniP=$("miniP"),miniPi=miniP.querySelector("img");
 const GIRLS=/^(mina|minji|sora|yuna|jisu|jiwon|seoyeon|seoyun|hana|sujin|amy|emma|jenny|kate|lucy|sally|anna|mia|lily|sophia|olivia|emily|grace|chloe|ella|sarah|jane|julia|rachel|amelia|ava|bella|coco|penny|ruby|eunji|yeji|nari|haeun|soyeon|jiyoung|alice|betty|daisy|helen|judy|linda|mary|nancy|susan|tina|wendy)$/i;
@@ -871,11 +883,11 @@ function printNote(L,score,tries){
   document.getElementById("pInk").onclick=()=>inkToggle(o);document.getElementById("pPrint").onclick=()=>notePrint(o,L);
 }
 let reportNow=null;document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&reportNow)reportNow()});
-function runLesson(L){reportNow&&reportNow();
+function runLesson(L,start){reportNow&&reportNow();
   chat.querySelector(".empty")?.remove();
   chat.querySelectorAll(".lesson").forEach(x=>x.remove());stopVoice();hidePartner();
   const box=document.createElement("div");box.className="lesson";chat.appendChild(box);
-  const N=L.steps.length;let i=0,score=0,tries=0;
+  const N=L.steps.length;let i=Math.min(Math.max(0,+start||0),N-1),score=0,tries=0;
   const E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
   const B=(label,cls,fn)=>{const b=E("button",cls||"",label);b.type="button";b.onclick=fn;return b};
   const plain=v=>String(v||"").replace(/\[[^\]]*\]\s*/g,"");
@@ -900,7 +912,7 @@ function runLesson(L){reportNow&&reportNow();
   const TAG={intro:"도입",reading:"읽기 본문",dialogue:"모델 대화",expression:"표현",words:"단어",grammar:"문법",check:"확인 문제",drill:"바꿔 말하기",roleplay:"역할극",quiz:"말하기 퀴즈",summary:"정리"};
   function toTop(){const y=box.getBoundingClientRect().top+window.scrollY-12;window.scrollTo(0,Math.max(0,y))}
   function render(){if(i+1>maxStep){maxStep=i+1;dirty=true}if(L.steps[i]&&L.steps[i].type==="summary")report();
-    const st=L.steps[i];box.textContent="";dlgRun++;stopVoice();
+    const st=L.steps[i];box.textContent="";dlgRun++;stopVoice();saveResume(i);
     if(st.type==="roleplay")showPartner("나",me);else if(st.type!=="dialogue")hidePartner();
     const top=E("div","lt");top.append(E("span","",`📘 ${L.title}`),E("span","",`${TAG[st.type]||""} · ${i+1}/${N}`));box.append(top);
     if(st.type==="summary"){const pb2=B("🖨️ 오늘 배운 내용 학습지 (인쇄·PDF)","go",()=>printNote(L,score,tries));pb2.style.cssText="width:100%;margin:8px 0";box.append(pb2)}
@@ -968,7 +980,7 @@ function runLesson(L){reportNow&&reportNow();
     if(st.say)show(plain(st.say),st.teach_ko?"":"",st.say);
     if(st.teach_ko)speak(st.teach_ko,undefined,"ko");else if(st.say)speak(st.say);
   }
-  function finish(){report();hidePartner();box.querySelector(".lbtn:last-child")?.remove();
+  function finish(){store.set("ellieResume","");report();hidePartner();box.querySelector(".lbtn:last-child")?.remove();
     topic=T[0];hist=[];const open="[excited] Great job today! Now let's chat. Try to use today's expressions!";
     add("ai","Great job today! Now let's chat. Try to use today's expressions!",null,"오늘 정말 잘했어! 이제 대화해 보자. 오늘 배운 표현을 써 봐!",open);hist.push({r:"Ellie",t:"Great job today! Now let's chat."});show("Great job today! Now let's chat.","오늘 배운 표현을 써 봐요!",open);speak(open)}
   render();
