@@ -867,7 +867,7 @@ function runLesson(L){reportNow&&reportNow();
         const bt=E("div","lbtn");bt.append(pbtn,B("해석 숨기기/보기","",()=>{showKo.v=!showKo.v;draw()}));
         body.append(E("h3","en",st.title_en||"Reading"));if(st.title_ko)body.append(E("p","",st.title_ko));body.append(bt,list);
         if((st.qs||[]).length){body.append(E("h4","","내용 확인"));st.qs.forEach((q,k)=>{const d=E("div","task");const a=E("p","lres");const sb=B("답 보기","",()=>{a.textContent="답: "+(q.a_ko||"");sb.remove()});d.append(E("p","",`${k+1}. ${q.q_ko||""}`),sb,a);body.append(d)})}
-        body.append(E("p","",""));const nt=E("p","");nt.style.cssText="font-size:12.5px;color:#8a90a8";nt.textContent="※ 교과서 본문과 같은 주제로 엘리가 새로 쓴 글이에요.";body.append(nt)},
+        body.append(E("p","",""));const nt=E("p","");nt.style.cssText="font-size:12.5px;color:#8a90a8";nt.textContent=cur&&cur.story?"※ 교과서 본문과 같은 주제로 엘리가 새로 쓴 글이에요.":"※ 단원 주제에 맞춰 엘리가 새로 쓴 글이에요.";body.append(nt)},
       expression(){body.append(E("div","big en",st.en||""),E("p","",st.meaning_ko||""));
         if(st.when_ko)body.append(E("h4","","언제 쓰나요?"),E("p","",st.when_ko));
         if(st.nuance_ko)body.append(E("h4","","뉘앙스·주의"),E("p","",st.nuance_ko));
