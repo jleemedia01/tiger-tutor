@@ -224,6 +224,19 @@ async function stt(req, env, cors) {
 
 // ---------- 강의 ----------
 async function sha(t) { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(d)].slice(0, 12).map(x => x.toString(16).padStart(2, "0")).join(""); }
+/* 모든 단계에 엘리 선생님 설명(teach_ko)이 있게: 빠진 단계만 모아 한 번 더 써 달라고 함 */
+async function fillTeach(env, steps, ban, lvl, title) {
+  const miss = steps.map((x, i) => ({ x, i })).filter(({ x }) => x.type !== "intro" && !String(x.teach_ko || "").trim());
+  if (!miss.length) return false;
+  const brief = miss.map(({ x, i }) => { const c = { ...x }; delete c.say; return { i, step: JSON.stringify(c).slice(0, 900) }; });
+  const prompt = `You are Ellie, a fun, skilled Korean 학원 English teacher for 중${lvl} students. Lesson: "${title}".
+For each lesson step below, write "teach_ko": what Ellie says ALOUD in Korean (${ban ? "반말, like \"자, 얘들아~\", \"이거 시험에 무조건 나와!\"" : "존댓말, like \"자, 여러분~\", \"시험에 진짜 잘 나와요!\""}), 3-5 sentences: explain the expression/grammar/activity simply, when to use it, a common mistake or 암기 꿀팁, and one light joke or relatable 중학생 example. Keep English examples short. Do not just repeat the step text.
+Steps: ${JSON.stringify(brief)}
+Return JSON {"items":[{"i":number,"teach_ko":"..."}]}`;
+  try { const o = await claudeJSON(env, prompt, 6000, "claude-sonnet-5-5"); let n = 0;
+    for (const it of (o && o.items) || []) { const s = steps[+it.i]; const t = String(it.teach_ko || "").trim(); if (s && t && !s.teach_ko) { s.teach_ko = t.slice(0, 900); n++; } }
+    return n > 0; } catch (e) { return false; }
+}
 async function claudeJSON(env, prompt, max, model, noTool) {
   const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -254,7 +267,9 @@ async function lesson(b, env, cors) {
   const unit = { name: clean(u.name, 80), ex: (u.ex || []).slice(0, 12).map(x => clean(x, 120)), words: (u.words || []).slice(0, 30).map(x => clean(x, 60)), text: clean(u.text, 3000), grammar: clean(u.grammar, 120), gex: clean(u.gex, 160), func: clean(u.func, 160), book: clean(u.book, 60), story: clean(u.story, 800) };
   if (!unit.ex.length && !unit.text && !unit.grammar) return json({ error: "empty" }, 400, cors);
   const key = "lesson:" + await sha(JSON.stringify([lvl, unit, 7, ban ? "ban" : "jon"]));
-  if (env.DATA && !b.fresh) { const c = await env.DATA.get(key, "json"); if (c) return json(c, 200, cors); }
+  if (env.DATA && !b.fresh) { const c = await env.DATA.get(key, "json");
+    if (c) { if (!c.tf && Array.isArray(c.steps)) { await fillTeach(env, c.steps, ban, lvl, c.title || unit.name); c.tf = 1; await env.DATA.put(key, JSON.stringify(c), { expirationTtl: 60 * 60 * 24 * 120 }); }
+      return json(c, 200, cors); } }
   const prompt = `You are a top Korean middle school English teacher with 20 years at a hakwon (학원). Write a COMPLETE, RICH 15-20 minute lesson for grade ${lvl} (중${lvl}) students, taught in an app by "Ellie", a cheerful tiger teacher. Students should feel they really learned something: explanations as clear, detailed and exam-aware as a great 학원 강사, not childish, not thin.
 
 ${unit.book ? `Textbook: ${unit.book} 중${lvl} 영어 교과서 (2022 개정). Match this unit's topic, communicative functions and grammar exactly, but write all dialogues and examples yourself; never reproduce the textbook's own text.\n` : ""}Unit: ${unit.name}
@@ -302,7 +317,8 @@ Return the whole lesson as ONE JSON object: {"title":"Korean lesson title","step
     if (!String(intro.teach_ko || "").trim()) { const g = (intro.goals_ko || []).slice(0, 3).join(", ");
       intro.teach_ko = ban ? `자, 얘들아 안녕! 오늘은 「${t0}」 단원이야.${g ? ` 오늘 배울 건 ${g}.` : ""} 하나씩 따라오면 시험에서도 자신 있게 쓸 수 있어. 그럼 시작해 보자!`
         : `자, 여러분 안녕하세요! 오늘은 「${t0}」 단원이에요.${g ? ` 오늘 배울 건 ${g}예요.` : ""} 하나씩 따라오면 시험에서도 자신 있게 쓸 수 있어요. 그럼 시작해 볼까요?`; } }
-  const out = { v: 5, title: clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name, steps, m: used, w: why.slice(0, 300) };
+  await fillTeach(env, steps, ban, lvl, clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name);
+  const out = { v: 5, tf: 1, title: clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name, steps, m: used, w: why.slice(0, 300) };
   if (env.DATA) await env.DATA.put(key, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 120 });
   const res = json(out, 200, cors); res.headers.set("x-lesson", "new"); return res;
 }
