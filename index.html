@@ -395,7 +395,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261212223240";
+const APPV="20261212223450";
 const K=(jon,ban)=>{const t=document.getElementById("tone");return t&&t.value==="ban"?ban:jon};
 const toneKo=x=>K(x,String(x||"").replace(/해 보세요/g,"해 봐").replace(/말해 보세요/g,"말해 봐").replace(/써 보세요/g,"써 봐").replace(/골라 보세요/g,"골라 봐"));
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
@@ -506,6 +506,15 @@ function splitVoice(v){if(v.length>220){const ss=v.match(/[^.!?。]+[.!?。]*\s*
   const m=v.match(/^(.{12,}?[.!?])\s+(\S[\s\S]{8,})$/);return m?[m[1],m[2]]:[v]}
 async function ttsBuf(t,voice,lang){const r=await apiFetch("/tts",{method:"POST",headers:headers(),body:JSON.stringify(voice?{text:t,voice}:lang?{text:t,lang}:{text:t})});
   if(!r.ok)throw new Error(r.status===401?"내 코드를 확인해 주세요":"음성 오류 ("+r.status+")");return r.arrayBuffer()}
+/* 채점 연출: 효과음(브라우저에서 바로 만들어 비용 없음) + 엘리의 짧은 영어 칭찬/격려 (같은 문장은 서버에 저장돼 재사용) */
+const PRAISE=["Great job!","Awesome!","Perfect!","Excellent!","You nailed it!","Wonderful!"],RETRY=["Almost! Try again.","Nice try! One more time.","So close! Let's try again.","Good try! Say it once more."];
+function sfx(ok){const c=audioCtx();if(!c)return;const t0=c.currentTime+.02,g=c.createGain();g.connect(c.destination);
+  const notes=ok?[[784,0],[988,.09],[1319,.18]]:[[392,0],[311,.16]];
+  notes.forEach(([f,d])=>{const o=c.createOscillator(),e=c.createGain();o.type=ok?"triangle":"sine";o.frequency.setValueAtTime(f,t0+d);
+    if(!ok)o.frequency.exponentialRampToValueAtTime(f*.85,t0+d+.18);
+    e.gain.setValueAtTime(0,t0+d);e.gain.linearRampToValueAtTime(ok?.22:.18,t0+d+.015);e.gain.exponentialRampToValueAtTime(.001,t0+d+(ok?.35:.25));
+    o.connect(e);e.connect(g);o.start(t0+d);o.stop(t0+d+.4)})}
+function cheerFx(ok){sfx(ok);const arr=ok?PRAISE:RETRY,ph=arr[Math.floor(Math.random()*arr.length)];setTimeout(()=>speak(ph),ok?420:380)}
 async function speak(voiceText,voice,lang){
   const c=audioCtx();if(!c||!API)return;
   if(paused&&!speak.dlg){dlgRun++;dlgReset&&dlgReset()}speak.dlg=false;
@@ -881,7 +890,7 @@ function runLesson(L){reportNow&&reportNow();
     const rb=B(label||"🎤 말하기","rec",async()=>{if(R){stopRec();return}
       try{const said=await recordSpeech(rb,"듣고 있어요… 말하고 버튼을 한 번 더 눌러도 돼요");resultEl.textContent="들린 말: "+said+" ";resultEl.append(E("span","","채점 중…"));
         const j=await judge(said,target,accept,ko,strict);resultEl.lastChild.remove();
-        resultEl.append(E("span",j.ok?"ok":"no",j.ok?K("✓ 잘했어요!","✓ 잘했어!"):K("✗ 다시 해 봐요","✗ 다시 해 봐")));if(j.tip)resultEl.append(E("br"),E("span","",j.tip));
+        resultEl.append(E("span",j.ok?"ok":"no",j.ok?K("✓ 잘했어요!","✓ 잘했어!"):K("✗ 다시 해 봐요","✗ 다시 해 봐")));cheerFx(j.ok);if(j.tip)resultEl.append(E("br"),E("span","",j.tip));
         if(!j.ok)resultEl.append(E("br"),E("span","en","모범 답: "+target));mark(j.ok);
         const mine=lastRec;if(mine){const mb=E("div","lbtn");mb.append(B("▶ 내 목소리 듣기","",()=>playMine(mine).catch(()=>stat("녹음을 재생하지 못했어요"))),B("🔁 모범 답과 비교","",async()=>{try{await playMine(mine);const d=myPlay&&myPlay.buffer?myPlay.buffer.duration:2;setTimeout(()=>speak(target),d*1000+400)}catch(e){}}));resultEl.append(mb)}
       }catch(e){resultEl.textContent=e.message}});
