@@ -397,7 +397,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261212233045";
+const APPV="20261212233900";
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
 const K=(jon,ban)=>{const t=document.getElementById("tone");return t&&t.value==="ban"?ban:jon};
 const toneKo=x=>K(x,String(x||"").replace(/해 보세요/g,"해 봐").replace(/말해 보세요/g,"말해 봐").replace(/써 보세요/g,"써 봐").replace(/골라 보세요/g,"골라 봐"));
@@ -942,6 +942,7 @@ function runLesson(L,start){reportNow&&reportNow();
   function toTop(){const y=box.getBoundingClientRect().top+window.scrollY-12;window.scrollTo(0,Math.max(0,y))}
   function render(){if(i+1>maxStep){maxStep=i+1;dirty=true}if(L.steps[i]&&L.steps[i].type==="summary")report();
     const st=L.steps[i];box.textContent="";dlgRun++;stopVoice();saveResume(i);
+    if(st.type==="intro"&&!String(st.teach_ko||"").trim()){const g=(st.goals_ko||[]).slice(0,3).join(", ");st.teach_ko=K(`자, 여러분 안녕하세요! 오늘은 「${L.title}」 단원이에요.${g?` 오늘 배울 건 ${g}예요.`:""} 하나씩 따라오면 시험에서도 자신 있게 쓸 수 있어요. 그럼 시작해 볼까요?`,`자, 얘들아 안녕! 오늘은 「${L.title}」 단원이야.${g?` 오늘 배울 건 ${g}.`:""} 하나씩 따라오면 시험에서도 자신 있게 쓸 수 있어. 그럼 시작해 보자!`)}
     if(st.type==="roleplay")showPartner("나",me);else if(st.type!=="dialogue")hidePartner();
     const top=E("div","lt");top.append(E("span","",`📘 ${L.title}`),E("span","",`${TAG[st.type]||""} · ${i+1}/${N}`));box.append(top);
     if(st.type==="summary"){const pb2=B("🖨️ 오늘 배운 내용 학습지 (인쇄·PDF)","go",()=>printNote(L,score,tries));pb2.style.cssText="width:100%;margin:8px 0";box.append(pb2)}

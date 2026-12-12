@@ -256,7 +256,7 @@ MAKE IT FUN — middle schoolers said the lessons feel stiff. Be the teacher stu
 - Keep the content accurate and exam-ready; fun is the wrapping, not a replacement.
 Write ALL Korean in ${ban ? "friendly 반말 (like a fun, close 학원 쌤 or older sibling: \"~해\", \"~거든\", \"~지?\")" : "friendly, soft 존댓말"}. Fill every "~" blank with real words. English must be natural and level-appropriate.
 "say" on every step = what Ellie says aloud in English to open the step (1-2 short sentences, warm; may start with one ElevenLabs tag like [excited] or [warmly]).
-"teach_ko" on every step = what Ellie says ALOUD in Korean, exactly like a warm, skilled 학원 선생님 talking to the class (${ban ? '반말, spoken style: "자, 얘들아~", "여기서 진짜 중요한 거!", "이거 시험에 무조건 나와!"' : '존댓말, spoken style: "자, 여러분~", "여기서 중요한 건요,", "시험에 진짜 잘 나와요!"'}). It is read by a voice engine, so write natural speech, not a list: no bullets, no symbols like → / ~ / ( ), no tables. English words and example sentences may appear inside the Korean. Length: expression and grammar steps 5-8 sentences that really TEACH (what it means, how it is built, when to use it, a common mistake and why, an exam tip); intro, dialogue, reading, words, summary 3-4 sentences; check, drill, roleplay, quiz 1-2 sentences telling the students what to do. Max 600 characters.
+"teach_ko" is REQUIRED on every step, especially the first intro step (greet the class and say what today's lesson covers) = what Ellie says ALOUD in Korean, exactly like a warm, skilled 학원 선생님 talking to the class (${ban ? '반말, spoken style: "자, 얘들아~", "여기서 진짜 중요한 거!", "이거 시험에 무조건 나와!"' : '존댓말, spoken style: "자, 여러분~", "여기서 중요한 건요,", "시험에 진짜 잘 나와요!"'}). It is read by a voice engine, so write natural speech, not a list: no bullets, no symbols like → / ~ / ( ), no tables. English words and example sentences may appear inside the Korean. Length: expression and grammar steps 5-8 sentences that really TEACH (what it means, how it is built, when to use it, a common mistake and why, an exam tip); intro, dialogue, reading, words, summary 3-4 sentences; check, drill, roleplay, quiz 1-2 sentences telling the students what to do. Max 600 characters.
 
 Steps, in this exact order:
 1. {"type":"intro","say":..,"title_ko":"오늘의 수업 제목","goals_ko":["오늘 배울 것 1","2","3"],"situation_ko":"이 표현들이 실제로 쓰이는 상황 2-3문장"}
@@ -282,6 +282,14 @@ Return the whole lesson as ONE JSON object: {"title":"Korean lesson title","step
     catch (e) { why += " | " + (model || "haiku") + ": " + String(e.message || e).slice(0, 120); }
   }
   if (steps.length < 5) return json({ error: "lesson_empty", detail: why.slice(0, 600) }, 502, cors);
+  // 도입은 늘 엘리 선생님의 '오늘 배울 것' 안내로 시작 (모델이 빠뜨려도 채움)
+  { const t0 = clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name;
+    let intro = steps.find(x => x.type === "intro");
+    if (!intro) { intro = { type: "intro", goals_ko: [] }; steps.unshift(intro); }
+    else if (steps[0] !== intro) { steps.splice(steps.indexOf(intro), 1); steps.unshift(intro); }
+    if (!String(intro.teach_ko || "").trim()) { const g = (intro.goals_ko || []).slice(0, 3).join(", ");
+      intro.teach_ko = ban ? `자, 얘들아 안녕! 오늘은 「${t0}」 단원이야.${g ? ` 오늘 배울 건 ${g}.` : ""} 하나씩 따라오면 시험에서도 자신 있게 쓸 수 있어. 그럼 시작해 보자!`
+        : `자, 여러분 안녕하세요! 오늘은 「${t0}」 단원이에요.${g ? ` 오늘 배울 건 ${g}예요.` : ""} 하나씩 따라오면 시험에서도 자신 있게 쓸 수 있어요. 그럼 시작해 볼까요?`; } }
   const out = { v: 5, title: clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name, steps, m: used, w: why.slice(0, 300) };
   if (env.DATA) await env.DATA.put(key, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 120 });
   const res = json(out, 200, cors); res.headers.set("x-lesson", "new"); return res;
