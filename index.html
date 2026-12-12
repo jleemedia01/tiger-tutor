@@ -453,7 +453,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261213035500";
+const APPV="20261213035900";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -586,6 +586,8 @@ async function speak(voiceText,voice,lang){
   const c=audioCtx();if(!c||!API)return;
   if(paused&&!speak.dlg){dlgRun++;dlgReset&&dlgReset()}speak.dlg=false;
   stopVoice();const id=speakSeq;talker=voice&&voice===PARTNER_VOICE&&!pwrap.hidden?"partner":"ellie";pwrap.classList.toggle("talk",talker==="partner");{const ch=document.querySelector(".char");if(talker==="partner"&&!ch.style.minHeight&&innerWidth>=1280)ch.style.minHeight=ch.offsetHeight+"px";ch.classList.toggle("pt",talker==="partner")}miniP.classList.toggle("talk",talker==="partner");
+  /* 말풍선은 목소리에 맞춰 타이핑되므로, 소리 준비 중엔 비워 둠 (전체 문장이 먼저 번쩍 보이던 문제) */
+  const keep=[...say.childNodes].map(n=>n.cloneNode(true));say.textContent="";say.dataset.v="";
   stat("목소리 준비 중…");
   const parts=splitVoice(String(voiceText||""));const jobs=parts.map(t=>ttsBuf(t,voice,lang));jobs.forEach(j=>j.catch(()=>{}));
   mood=moodOf(voiceText);let first=true;
@@ -599,7 +601,7 @@ async function speak(voiceText,voice,lang){
       if(id!==speakSeq)return;
     }
     moodUntil=mood!=="idle"?performance.now()+1500:0;
-  }catch(e){if(id===speakSeq)stat(e.message||"음성을 불러오지 못했어요")}
+  }catch(e){if(id===speakSeq){stat(e.message||"음성을 불러오지 못했어요");if(!say.textContent)say.replaceChildren(...keep)}}
 }
 
 /* ---------- 화면 ---------- */
