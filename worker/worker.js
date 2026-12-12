@@ -119,6 +119,18 @@ function parseReply(text) {
 
 // 한국어가 대부분인 문장은 타입캐스트(한국어 성우)로, 영어는 일레븐랩스로 읽는다.
 const TTS_DEBUG_HEADERS = ["x-tts", "x-tts-err"];
+/* 한국어 목소리로 읽을 때 영어 기호·자리표시가 엉뚱하게 읽히지 않게 다듬기
+   (예: "not only A but also B" 의 A → 관사 a 로 붙어 "only a"→"anyway"처럼 들림) */
+function speakableKo(t) {
+  return String(t)
+    .replace(/\[[^\]]*\]\s*/g, "")
+    .replace(/(^|[^A-Za-z'])([A-D])(?=$|[^A-Za-z'])/g, (m, p, L) => p + " " + { A: "에이", B: "비", C: "씨", D: "디" }[L] + " ")
+    .replace(/\s*~\s*/g, " ")
+    .replace(/\s*\/\s*/g, ", ")
+    .replace(/\s*&\s*/g, " 그리고 ")
+    .replace(/\s*\+\s*/g, " 더하기 ")
+    .replace(/\s{2,}/g, " ").replace(/\s+([,.!?])/g, "$1").trim();
+}
 const isKorean = t => { const h = (t.match(/[가-힣]/g) || []).length, a = (t.match(/[A-Za-z]/g) || []).length; return h > 0 && h >= a * 0.5; };
 async function typecast(text, env) {
   const voice = env.TYPECAST_VOICE || "tc_6afe5f98176d7a1ba4cde0d0"; // 희수
@@ -139,13 +151,13 @@ async function tts(b, env, cors) {
   if (!text.trim()) return json({ error: "empty" }, 400, cors);
   const ko = !b.voice && (b.lang === "ko" || isKorean(text)); // 한국어 설명은 영어 표현이 많이 섞여도 엘리 한국어 목소리로
   if (ko && env.TYPECAST_API_KEY && env.KO_ENGINE === "typecast") {
-    try { const buf = await typecast(text.replace(/\[[^\]]*\]\s*/g, "").trim(), env);
+    try { const buf = await typecast(speakableKo(text), env);
       return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": "typecast", "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") } }); }
     catch (e) { console.log(String(e)); cors = { ...cors, "x-tts-err": String(e.message || e).slice(0, 150), "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") }; }
   }
   // 한국어 설명: 일레븐랩스 한국인 성우 (Soo - Warm Korean Teacher), 서버에 저장해 재사용
   if (ko) {
-    const kv = env.KO_VOICE_ID || "UmVsCJauYwXB4cGF0OlH", t = text.replace(/\[[^\]]*\]\s*/g, "").trim();
+    const kv = env.KO_VOICE_ID || "UmVsCJauYwXB4cGF0OlH", t = speakableKo(text);
     const ck = "tts:ko:" + await sha(JSON.stringify([kv, t]));
     let buf = env.DATA ? await env.DATA.get(ck, "arrayBuffer") : null; const hitKo = !!buf;
     if (!buf) {
