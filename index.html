@@ -71,20 +71,20 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
   .ebar .et .em{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .ebar .et small{display:block;font-weight:400;font-size:12.5px;color:#5b6280;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* 맨 위 큰 화면도: 말하는 쪽이 크게 */
-  .char.duo>div:not(.partner){grid-column:1/-1;grid-row:1}.char.duo #tutor{grid-row:2}
-  .stage .char.duo .say{margin-bottom:14px;border-radius:20px}
-  .stage .char.duo{grid-template-rows:auto minmax(160px,auto)}
+  /* 모든 단계 같은 모양·같은 높이: 말풍선은 위, 캐릭터는 아래 */
+  .char>div:not(.partner){grid-column:1/-1;grid-row:1}.char #tutor{grid-row:2;width:auto;height:160px;max-width:100%;object-fit:contain;object-position:bottom left}
+  .stage .char .say,.stage .char.duo .say{margin-bottom:14px;border-radius:20px}
+  .stage .char{grid-template-rows:auto minmax(160px,auto)}
   /* 위 화면 크기 고정: 말풍선 높이를 정해 두고, 긴 말은 글자를 줄임 */
-  .stage .say{height:150px;min-height:0;overflow:hidden;box-sizing:border-box}
-  .stage .say.l1{font-size:16px}.stage .say.l2{font-size:14px}
-  .stage .char.duo .say{height:118px}.stage .char.duo .say.l1{font-size:18px}.stage .char.duo .say.l2{font-size:15px}
-  .stage .char.duo .say{font-size:22px;line-height:1.35;padding:14px 18px;min-height:0}
-  .char.duo>div:not(.partner){position:relative}
-  .char.duo>div:not(.partner)::after{content:"";position:absolute;bottom:2px;left:18%;border:13px solid transparent;border-top-color:#fff;border-bottom:0;transition:left .25s;z-index:5}
+  .stage .say{height:118px;min-height:0;overflow:hidden;box-sizing:border-box}
+  .stage .char .say.l1{font-size:18px}.stage .char .say.l2{font-size:15px}
+  .stage .char .say{font-size:22px;line-height:1.35;padding:14px 18px;min-height:0}
+  .char>div:not(.partner){position:relative}
+  .char>div:not(.partner)::after{content:"";position:absolute;bottom:2px;left:18%;border:13px solid transparent;border-top-color:#fff;border-bottom:0;transition:left .25s;z-index:5}
   .char.duo.pt>div:not(.partner)::after{left:58%}
-  .char #tutor,.char .partner{transition:width .25s,opacity .25s}
+  .char #tutor,.char .partner{transition:width .25s,height .25s,opacity .25s}
   .char.duo:not(.pt) .partner{width:clamp(96px,26vw,140px);opacity:.8}
-  .char.duo.pt #tutor{width:66%;opacity:.8;margin-left:auto}
+  .char.duo.pt #tutor{height:105px;opacity:.8;margin-left:12px}
   .char.duo.pt .partner{left:clamp(120px,34vw,190px);width:clamp(120px,34vw,150px)}
   .mini-t,.mini-p{display:none!important}
 }
@@ -452,7 +452,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261213025400";
+const APPV="20261213030000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -619,8 +619,8 @@ function caption(text,dur,id){const t=String(text).replace(/\[[^\]]*\]\s*/g,"").
   const t0=performance.now(),a0=pauseAcc;let acc=0;const plan=ss.map(x=>{const st=acc/tot*dur*1000;acc+=x.length;return{x:x.trim(),st,en:acc/tot*dur*1000}});
   say.classList.add("live");
   const step=()=>{if(id!==speakSeq){return}if(paused){requestAnimationFrame(step);return}const e=performance.now()-t0-(pauseAcc-a0);const cur=plan.find(p=>e<p.en)||plan[plan.length-1];
-    const k=Math.max(1,Math.ceil(cur.x.length*Math.min(1,(e-cur.st)/Math.max(200,(cur.en-cur.st)*.8))));
-    const vis=cur.x.slice(0,k);if(say.dataset.v!==vis){say.dataset.v=vis;say.textContent=vis}
+    const vis=cur.x; /* 한 글자씩 나오면 말과 어긋나 보여서, 문장이 시작될 때 문장 전체를 보여 줌 */
+    if(say.dataset.v!==vis){say.dataset.v=vis;say.textContent=vis;say.classList.toggle("l1",vis.length>55);say.classList.toggle("l2",vis.length>100)}
     if(e<dur*1000+60)requestAnimationFrame(step);else{say.classList.remove("live")}};
   requestAnimationFrame(step)}
 function autoSpeak(v){if($("autoV").checked)speak(v)}
