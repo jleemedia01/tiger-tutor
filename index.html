@@ -394,6 +394,11 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="curriculum.js?v=1"></script>
 <script src="textbooks.js?v=2"></script>
 <script>
+/* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
+const APPV="20261212221706";
+(async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
+  if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
+
 {
 const APIS=(window.ELLIE_APIS||[window.ELLIE_API]).filter(Boolean).map(x=>x.replace(/\/$/,""));let API=APIS[0]||"";
 async function apiFetch(p,o){let last;for(const base of [API,...APIS.filter(x=>x!==API)]){try{const r=await fetch(base+p,o);API=base;return r}catch(e){last=e}}throw last||new Error("no server")}
