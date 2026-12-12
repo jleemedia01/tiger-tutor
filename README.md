@@ -1,5 +1,7 @@
 # 타이거튜터 — 중학생 AI 영어 말하기 튜터
 
+> **작업 규칙·구조·배포·테스트는 [`CLAUDE.md`](CLAUDE.md)가 기준입니다.** 아래는 처음 설치할 때의 기록이에요.
+
 귀여운 호랑이 엘리가 ElevenLabs 감정 음성으로 영어 대화를 해 주는 웹앱입니다.
 
 - 화면: GitHub Pages (`index.html`, `config.js`)

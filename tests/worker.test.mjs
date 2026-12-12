@@ -14,10 +14,10 @@ const DATA = {
 };
 
 // 가짜 Anthropic: 강의 만들기 요청엔 설명이 빠진 강의를, 설명 채우기 요청엔 설명을 돌려줌
-let aiCalls = 0;
+let aiCalls = 0, lastAI = null;
 globalThis.fetch = async (url, opt) => {
   aiCalls++;
-  const body = JSON.parse(opt.body);
+  const body = JSON.parse(opt.body); lastAI = body;
   const p = body.messages[0].content;
   if (p.includes("For each lesson step")) {
     const items = [...p.matchAll(/"i":(\d+)/g)].map(m => ({ i: +m[1], teach_ko: "설명 " + m[1] }));
@@ -33,7 +33,7 @@ globalThis.fetch = async (url, opt) => {
 };
 
 const w = (await import(path.join(here, "..", "worker", "worker.js"))).default;
-const env = { DATA, ACCESS_CODE: "MAINAC", TEACHER_CODE: "TIGER2027", ADMIN_CODE: "ADM1", ANTHROPIC_API_KEY: "x" };
+const env = { DATA, ACCESS_CODE: "MAINAC", TEACHER_CODE: "TCHFAKE1", ADMIN_CODE: "ADM1", ANTHROPIC_API_KEY: "x" };
 const call = async (p, body, code) => {
   const r = await w.fetch(new Request("https://x" + p, {
     method: body ? "POST" : "GET",
@@ -57,7 +57,7 @@ await t("운영자: 학원 코드를 쉬운 말로 바꾸기", async () => {
   assert.equal(s, 200); assert.equal(d.academies.find(x => x.id === acad.id).access, "JLEE");
 });
 await t("운영자: 이미 쓰는 코드·잘못된 코드는 거절", async () => {
-  assert.equal((await call("/admin", { update: { id: acad.id, access: "tiger2027" } }, "ADM1"))[0], 400);
+  assert.equal((await call("/admin", { update: { id: acad.id, access: "tchfake1" } }, "ADM1"))[0], 400);
   assert.equal((await call("/admin", { update: { id: acad.id, access: "j!" } }, "ADM1"))[0], 400);
 });
 
@@ -96,7 +96,7 @@ await t("학생 코드 그대로는 서버를 못 씀 (세션 토큰만)", async
 });
 let tok;
 await t("테스트 계정: 테스트/테스트/0000", async () => {
-  await call("/students", { add: { name: "테스트" } }, "TIGER2027");
+  await call("/students", { add: { name: "테스트" } }, "TCHFAKE1");
   const [s, d] = await call("/login", { academy: "테스트", student: "테스트", pin: "0000" });
   assert.equal(s, 200); tok = d.token;
   assert.equal((await call("/login", { academy: "테스트", student: "테스트", pin: "1111" }))[0], 401);
@@ -145,6 +145,12 @@ await t("매일 백업: 학생·학원 기록만 BACKUP에 저장 (캐시 제외
   assert.ok(Object.keys(snap.data).some(k => k.startsWith("students")));
   assert.ok(!Object.keys(snap.data).some(k => /^(tts:|lesson:|sess:)/.test(k)));
 });
+await t("강의 끝 대화 연습: 엘리에게 다음 질문을 그대로 물으라고 알려 줌", async () => {
+  await call("/chat", { lvl: 2, topic: "School", hist: [{ r: "Ellie", t: "May I borrow your pen?" }, { r: "Student", t: "Sure." }], practice: { q: "May I borrow your pen?", next: "Can I open the window?", n: 1, total: 3 } }, "MAINAC");
+  const all = JSON.stringify(lastAI);
+  assert.ok(all.includes("PRACTICE MODE") && all.includes("Can I open the window?"));
+});
+
 await t("서버 오류는 기록되고 /health 에 개수로 나옴", async () => {
   const waits = []; const ctx = { waitUntil(p) { waits.push(p); } };
   const realGet = DATA.get; DATA.get = async (k, ty) => { if (k === "boom") throw new Error("x"); return realGet(k, ty); };

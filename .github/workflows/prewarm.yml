@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       par: { description: "동시에 만들 개수", default: "6" }
+      tones: { description: "말투 (jon,ban 중 고르기 — 말투마다 비용)", default: "jon" }
 jobs:
   prewarm:
     runs-on: ubuntu-latest
@@ -15,3 +16,4 @@ jobs:
         env:
           ACCESS_CODE: ${{ secrets.ACCESS_CODE }}
           PAR: ${{ github.event.inputs.par }}
+          TONES: ${{ github.event.inputs.tones }}
