@@ -245,7 +245,7 @@ async function fillTeachAll(env, steps, ban, lvl, title) {
   await Promise.all(groups.map(async g => {
     const sub = steps.map((x, i) => g.includes(i) ? x : { ...x, teach_ko: x.teach_ko || "(skip)" });
     const prompt = await fillTeach(env, sub, ban, lvl, title);
-    for (let t = 0; t < 2; t++) { try { const o = await claudeJSON(env, prompt, 12000, "claude-sonnet-5-5");
+    for (let t = 0; t < 2; t++) { try { const o = await claudeJSON(env, prompt, 12000, "claude-sonnet-5-5", "auto");
       for (const it of (o && o.items) || []) { const s = steps[+it.i]; const tx = String(it.teach_ko || "").trim(); if (s && tx && !String(s.teach_ko || "").trim() && g.includes(+it.i)) { s.teach_ko = tx.slice(0, 900); n++; } }
       break; } catch (e) { fillErr = String(e.message || e).slice(0, 160); } }
   }));
