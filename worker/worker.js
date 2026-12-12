@@ -423,7 +423,7 @@ async function progress(env, code, b) {
   const st = (await env.DATA.get(key, "json")) || { n: 0, w: 0, fixes: [], used: {}, days: [] };
   if ("resume" in b) { // 마지막으로 보던 강의 위치 (기기끼리 이어 보기)
     const r = b.resume;
-    if (r && typeof r === "object") st.resume = { lvl: clean(r.lvl, 2), book: clean(r.book, 60), unit: clean(r.unit, 40), name: clean(r.name, 120), i: Math.max(0, Math.min(99, Math.floor(+r.i || 0))), t: Date.now() };
+    if (r && typeof r === "object") st.resume = { lvl: clean(r.lvl, 2), book: clean(r.book, 60), unit: clean(r.unit, 40), name: clean(r.name, 120), i: Math.max(0, Math.min(99, Math.floor(+r.i || 0))), t: Date.now(), done: clean(r.done, 120), prevUnit: clean(r.prevUnit, 40), last: !!r.last };
     else delete st.resume;
   }
   const title = clean(b.title, 120); if (!title) { if ("resume" in b) await env.DATA.put(key, JSON.stringify(st)); return; }

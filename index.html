@@ -395,7 +395,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261212224039";
+const APPV="20261212224444";
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
 const K=(jon,ban)=>{const t=document.getElementById("tone");return t&&t.value==="ban"?ban:jon};
 const toneKo=x=>K(x,String(x||"").replace(/해 보세요/g,"해 봐").replace(/말해 보세요/g,"말해 봐").replace(/써 보세요/g,"써 봐").replace(/골라 보세요/g,"골라 봐"));
@@ -757,7 +757,22 @@ async function tryResume(){if(resumed)return;await Promise.race([meReady,new Pro
   if($("lvl").value!==r.lvl){$("lvl").value=r.lvl;books()}
   if(r.book!=null&&[...$("book").options].some(o=>o.value===r.book)){$("book").value=r.book}
   units(r.unit);if($("unit").value!==r.unit||!cur||cur.name!==r.name)return;
+  if(r.done){doneCard(r);return}
   stat("지난번 보던 곳부터 이어서 열게요…");openLesson(r.i)}
+/* 강의를 끝내면 다음 단원으로: 다음에 들어오면 다음 단원이 골라져 있고 바로 시작할 수 있게 */
+function nextUnitVal(v){const opts=[...$("unit").options].map(o=>o.value);const k=opts.indexOf(v);if(k<0)return "";
+  const pre=v.split(":")[0]+":";const n=opts.slice(k+1).find(x=>x.startsWith(pre));return n||""}
+function markDone(){try{if(!cur)return;const doneName=cur.name,prevUnit=$("unit").value,nx=nextUnitVal(prevUnit);
+  const o=$("unit").options[[...$("unit").options].findIndex(x=>x.value===nx)];
+  const r={lvl:$("lvl").value,book:$("book").value,unit:nx||prevUnit,name:nx&&o?o.textContent.replace(/ \(이번 주\)$/,""):doneName,i:0,t:Date.now(),done:doneName,prevUnit,last:!nx};
+  store.set("ellieResume",JSON.stringify(r));syncResume(r);flushResume()}catch(e){}}
+function doneCard(r){units(r.unit);const d=document.createElement("div");d.className="lesson donecard";
+  const t=document.createElement("p");t.style.margin="0 0 10px";t.textContent=r.last?`🎉 「${r.done}」 강의까지 모두 끝냈어요! 이 교과서의 마지막 단원이에요.`:`🎉 「${r.done}」 강의를 끝냈어요! 이제 「${r.name}」 차례예요.`;d.append(t);
+  const row=document.createElement("div");row.className="lbtn";
+  const mk=(l,cls,fn)=>{const b=document.createElement("button");b.type="button";b.className=cls;b.textContent=l;b.onclick=()=>{d.remove();fn()};return b};
+  if(!r.last)row.append(mk(`▶ ${r.name} 강의 시작`,"go",()=>{units(r.unit);openLesson(0)}));
+  row.append(mk(`↺ ${r.done} 다시 보기`,"",()=>{units(r.prevUnit);openLesson(0)}));
+  d.append(row);chat.querySelector(".empty")?.remove();chat.appendChild(d)}
 async function openLesson(start){
   if(!cur)return;audioCtx();lessonBtn.disabled=true;lessonBtn.style.display="none";
   const box=$("lload"),fill=$("lfill"),pct=$("lpct"),msg=$("lmsg");box.hidden=false;const t0=Date.now();
@@ -990,7 +1005,7 @@ function runLesson(L,start){reportNow&&reportNow();
     if(st.say)show(plain(st.say),st.teach_ko?"":"",st.say);
     if(st.teach_ko)speak(st.teach_ko,undefined,"ko");else if(st.say)speak(st.say);
   }
-  function finish(){store.set("ellieResume","");syncResume(null);flushResume();report();hidePartner();box.querySelector(".lbtn:last-child")?.remove();
+  function finish(){markDone();report();hidePartner();box.querySelector(".lbtn:last-child")?.remove();
     topic=T[0];hist=[];const open="[excited] Great job today! Now let's chat. Try to use today's expressions!";
     add("ai","Great job today! Now let's chat. Try to use today's expressions!",null,"오늘 정말 잘했어! 이제 대화해 보자. 오늘 배운 표현을 써 봐!",open);hist.push({r:"Ellie",t:"Great job today! Now let's chat."});show("Great job today! Now let's chat.","오늘 배운 표현을 써 봐요!",open);speak(open)}
   render();
