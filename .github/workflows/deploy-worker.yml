@@ -52,6 +52,12 @@ jobs:
           if [ -z "$id" ]; then echo "::error::KV 저장소를 만들지 못했어요 (Cloudflare 토큰에 Workers KV 권한 필요)"; exit 1; fi
           printf '\n[[kv_namespaces]]\nbinding = "DATA"\nid = "%s"\n' "$id" >> wrangler.toml
           echo "KV 준비 완료 ($id)"
+          # 매일 백업용 저장소 + 새벽 3시(한국) 백업 예약
+          find_bk() { npx -y wrangler@3 kv namespace list 2>/dev/null | jq -r '[.[] | select(.title|endswith("TIGER_BACKUP"))][0].id // empty'; }
+          bk=$(find_bk)
+          if [ -z "$bk" ]; then npx -y wrangler@3 kv namespace create TIGER_BACKUP; bk=$(find_bk); fi
+          if [ -n "$bk" ]; then printf '\n[[kv_namespaces]]\nbinding = "BACKUP"\nid = "%s"\n' "$bk" >> wrangler.toml; echo "백업 저장소 준비 완료"; fi
+          printf '\n[triggers]\ncrons = ["0 18 * * *"]\n' >> wrangler.toml
 
       - name: 2) 서버에 키 넣기
         env:

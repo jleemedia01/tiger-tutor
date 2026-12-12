@@ -15,7 +15,9 @@
 외부 서비스: Anthropic(대화 Haiku `claude-haiku-5-5`, 강의·문서 Sonnet `claude-sonnet-5-5`), ElevenLabs(영어·한국어 음성 TTS, Scribe 받아쓰기).
 
 ## 작업 규칙 (지난 실수에서 나온 것)
-1. **작업 흐름:** 고치고 → `node tests/pages.test.mjs && node tests/worker.test.mjs` → main에 push. (사용자와 합의된 방식)
+1. **작업 흐름:** 고치고 → `node tests/pages.test.mjs && node tests/worker.test.mjs` →
+   - 큰 변경(로그인·저장 구조·강의 형식·결제 등): 먼저 `staging` 브랜치에 push → 연습 서버(https://tiger-tutor-staging.jleemedia01.workers.dev, 저장소 분리)에서 확인 → main에 반영.
+   - 작은 수정(문구·디자인): main에 바로 push. (사용자와 합의된 방식)
 2. **화면 파일을 고치면 `const APPV="…"` 숫자를 새 시각(YYYYMMDDHHMMSS)으로 바꿀 것.** 휴대폰이 예전 화면을 10분+ 붙잡는 문제를 이 번호로 자동 새로고침한다. git 훅으로 자동화하는 건 막혀 있으니 직접 바꾼다.
 3. **배포 순서(deploy-worker.yml):** 테스트 → 비밀값(secret bulk) → `wrangler deploy` → `/health`에서 `"kv":"ok"` 확인. 비밀값을 배포 뒤에 넣으면 KV 연결이 빠진 버전이 올라간 적이 있다. 순서 바꾸지 말 것.
 4. **Sonnet은 도구 강제 호출(`tool_choice: tool`)을 못 쓴다.** `claudeJSON(env, prompt, max, "claude-sonnet-5-5", "auto")`처럼 `"auto"`로 부를 것.
@@ -25,6 +27,11 @@
 8. KV 쓰기는 `safeKV`로 감싸 실패해도 앱이 멈추지 않는다(세션 `sess:`만 예외). 같은 키를 1초에 여러 번 쓰지 않게 주의(KV 제한).
 9. 학생 화면은 다크 테마 — 흰 배경 버튼 금지(글씨가 안 보임). 한국어 줄바꿈 `word-break:keep-all`.
 10. 말투: 학생이 `존댓말/반말` 선택(`$("tone")`, 화면 문구는 `K(존댓말, 반말)`), 서버엔 `tone:"ban"|"jon"`.
+
+## 감시·백업
+- 매시간 `.github/workflows/monitor.yml`이 화면·서버·KV·오류 수·백업 시각을 확인, 문제면 실패 → GitHub가 저장소 주인에게 메일.
+- 서버 오류(500대·예외)는 `err:YYYYMMDDHH` 키로 시간별 집계, `/health`에 `errors:{hour,day}`.
+- 매일 03:00(한국) Worker cron이 학생·학원·진도·알림 기록을 BACKUP KV(`TIGER_BACKUP`)에 `backup:날짜`로 14일 보관(음성·강의 캐시·세션 제외). 저장소가 공개라서 백업을 GitHub에 올리면 안 된다.
 
 ## 보안·개인정보
 - API 키·비밀번호는 절대 다루지 않는다. 사용자가 GitHub Secrets에 직접 넣는다(`ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `ACCESS_CODE`, `TEACHER_CODE`, `ADMIN_CODE`, `TYPECAST_API_KEY`, Cloudflare 토큰).

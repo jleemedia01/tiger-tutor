@@ -134,4 +134,25 @@ await t("저장 한도 초과여도 강의는 열림 (캐시 저장 실패 무�
   } finally { DATA.put = realPut; }
 });
 
+// ---------- 백업·오류 기록 ----------
+await t("매일 백업: 학생·학원 기록만 BACKUP에 저장 (캐시 제외)", async () => {
+  const bk = new Map();
+  DATA.list = async () => ({ keys: [...kv.keys()].map(name => ({ name })), list_complete: true });
+  env.BACKUP = { get: async (k, t) => { const v = bk.get(k); return v == null ? null : (t === "json" ? JSON.parse(v) : v); }, put: async (k, v) => { bk.set(k, v); } };
+  let waits = []; await w.scheduled({}, env, { waitUntil(p) { waits.push(p); } }); await Promise.all(waits);
+  const latest = JSON.parse(bk.get("latest")); assert.ok(latest.n > 0);
+  const snap = JSON.parse(bk.get("backup:" + latest.day));
+  assert.ok(Object.keys(snap.data).some(k => k.startsWith("students")));
+  assert.ok(!Object.keys(snap.data).some(k => /^(tts:|lesson:|sess:)/.test(k)));
+});
+await t("서버 오류는 기록되고 /health 에 개수로 나옴", async () => {
+  const waits = []; const ctx = { waitUntil(p) { waits.push(p); } };
+  const realGet = DATA.get; DATA.get = async (k, ty) => { if (k === "boom") throw new Error("x"); return realGet(k, ty); };
+  const r = await w.fetch(new Request("https://x/students", { headers: { origin: "https://tiger.jleemedia.co.kr", "X-Access-Code": "JLEET" } }), { ...env, DATA: { ...DATA, get: async () => { throw new Error("db down"); } } }, ctx);
+  await Promise.all(waits); DATA.get = realGet;
+  assert.ok(r.status >= 400);
+  const h = await (await w.fetch(new Request("https://x/health"), env, { waitUntil() {} })).json();
+  assert.ok(h.errors && typeof h.errors.hour === "number");
+});
+
 console.log(`\n${passed}개 통과${process.exitCode ? " (실패 있음)" : ""}`);

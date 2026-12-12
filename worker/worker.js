@@ -526,8 +526,7 @@ function safeKV(env) {
   W.delete = async k => { try { return await del(k); } catch (e) { console.log("kv delete skipped", k); } };
   return { ...env, DATA: W };
 }
-export default {
-  async fetch(req, env, ctx) {
+async function handle(req, env, ctx) {
     env = safeKV(env);
     const origin = req.headers.get("Origin") || "";
     const allowed = [...new Set([...DEFAULT_ORIGINS, ...String(env.ALLOWED_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean)])];
@@ -541,7 +540,8 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { headers: cors });
     const path = new URL(req.url).pathname;
     if (req.method === "GET" && path === "/") return json({ ok: true, name: "tiger-tutor-api" }, 200, cors);
-    if (req.method === "GET" && path === "/health") { let kv = "none"; try { if (env.DATA) { await env.DATA.get("students"); kv = "ok"; } } catch (e) { kv = "err " + String(e.message || e).slice(0, 80); } return json({ kv, bindings: Object.keys(env).filter(k => !/KEY|CODE|TOKEN/.test(k)) }, 200, cors); }
+    if (req.method === "GET" && path === "/health") { let kv = "none"; try { if (env.DATA) { await env.DATA.get("students"); kv = "ok"; } } catch (e) { kv = "err " + String(e.message || e).slice(0, 80); } let errors = null, lastBackup = null; try { if (env.DATA) { const e = await errStats(env); errors = { hour: e.hour, day: e.day }; } if (env.BACKUP) lastBackup = await env.BACKUP.get("latest", "json"); } catch (e) {}
+      return json({ kv, errors, lastBackup, bindings: Object.keys(env).filter(k => !/KEY|CODE|TOKEN/.test(k)) }, 200, cors); }
     if (!ok) return json({ error: "origin" }, 403, cors);
 
     // ---- 학생 로그인: 학원 코드 + 학생 코드 + 비밀번호 → 접속 토큰 ----
@@ -752,5 +752,51 @@ export default {
     if (path === "/lesson") { const r = await lesson(b, env, cors); if (r.headers.get("x-lesson") === "new") count("lesson"); return r; }
     if (path === "/check") { count("check"); return check(b, env, cors); }
     return json({ error: "not found" }, 404, cors);
+}
+
+/* ---------- 오류 기록 (감시용) ---------- */
+// 서버 오류(500대)와 예외를 시간별로 세어 둔다 → /health 에서 보고, 매시간 감시(GitHub Actions)가 많으면 실패 메일
+let errMem = { h: "", n: 0 };
+function hourKey(d = new Date()) { return new Date(d.getTime() + 9 * 3600e3).toISOString().slice(0, 13).replace(/[-T]/g, ""); }
+function noteErr(env, ctx, where, msg) {
+  if (!env.DATA) return; const h = hourKey();
+  if (errMem.h !== h) errMem = { h, n: 0 };
+  if (++errMem.n > 30) return; // 한 시간에 같은 서버에서 30번 넘게는 기록 안 함 (저장 폭주 방지)
+  ctx.waitUntil((async () => { try {
+    const k = "err:" + h; const cur = (await env.DATA.get(k, "json")) || { n: 0, last: [] };
+    cur.n += 1; cur.last = [{ at: Date.now(), where, msg: String(msg || "").slice(0, 160) }, ...cur.last].slice(0, 10);
+    await env.DATA.put(k, JSON.stringify(cur), { expirationTtl: 60 * 60 * 24 * 8 });
+  } catch (e) {} })());
+}
+async function errStats(env) {
+  const now = Date.now(); let hour = 0, day = 0, last = [];
+  for (let i = 0; i < 24; i++) { const c = await env.DATA.get("err:" + hourKey(new Date(now - i * 3600e3)), "json"); if (!c) continue; day += c.n; if (i === 0) hour = c.n; if (last.length < 5) last = last.concat(c.last).slice(0, 5); }
+  return { hour, day, last };
+}
+
+/* ---------- 매일 백업 (새벽 3시) ---------- */
+// 학생·학원·진도·알림 같은 '다시 만들 수 없는' 기록만 BACKUP 저장소에 날짜별로 14일 보관 (음성·강의 캐시는 제외)
+async function backup(env) {
+  if (!env.DATA || !env.BACKUP) return { ok: false, why: "no binding" };
+  const skip = /^(tts:|lesson:|sess:|err:)/; const out = {}; let cursor, n = 0;
+  do { const l = await env.DATA.list({ cursor, limit: 1000 }); cursor = l.list_complete ? null : l.cursor;
+    for (const k of l.keys) { if (skip.test(k.name)) continue; const v = await env.DATA.get(k.name); if (v != null) { out[k.name] = v; n++; } }
+  } while (cursor);
+  const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  await env.BACKUP.put("backup:" + day, JSON.stringify({ at: Date.now(), n, data: out }), { expirationTtl: 60 * 60 * 24 * 14 });
+  await env.BACKUP.put("latest", JSON.stringify({ day, n, at: Date.now() }));
+  return { ok: true, day, n };
+}
+
+export default {
+  async fetch(req, env, ctx) {
+    let res;
+    try { res = await handle(req, env, ctx); }
+    catch (e) { noteErr(env, ctx, new URL(req.url).pathname, e && e.message); return json({ error: "server", detail: "잠시 후 다시 해 주세요" }, 500, { "Access-Control-Allow-Origin": req.headers.get("Origin") || "*" }); }
+    if (res.status >= 500) noteErr(env, ctx, new URL(req.url).pathname, "status " + res.status);
+    return res;
+  },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(backup(env).then(r => { if (!r.ok) noteErr(env, ctx, "backup", r.why); }).catch(e => noteErr(env, ctx, "backup", e && e.message)));
   },
 };

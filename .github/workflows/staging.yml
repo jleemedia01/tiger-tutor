@@ -1,0 +1,77 @@
+name: 연습 서버 배포 (staging)
+# staging 브랜치에 올리면: 테스트 → 연습용 서버(화면+서버 한 곳)에 배포. 실제 학생 서비스와 저장소가 완전히 분리됨
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 테스트
+        run: node tests/pages.test.mjs && node tests/worker.test.mjs
+      - name: 연습 서버 주소 확인
+        id: sub
+        run: |
+          sub=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty')
+          [ -n "$sub" ] || { echo "::error::workers.dev 주소를 찾지 못했어요"; exit 1; }
+          echo "url=https://tiger-tutor-staging.$sub.workers.dev" >> "$GITHUB_OUTPUT"
+      - name: 연습 서버 구성 (화면 파일 + 서버)
+        run: |
+          mkdir -p stg/public
+          cp -r index.html teacher.html admin.html intro.html textbooks.js curriculum.js manifest.webmanifest apple-touch-icon.png img intro voice.html stg/public/ 2>/dev/null || true
+          # 연습 화면은 같은 주소의 연습 서버를 쓰게
+          printf 'window.ELLIE_APIS = [location.origin];\nwindow.ELLIE_API = location.origin;\nwindow.ELLIE_STAGING = true;\n' > stg/public/config.js
+          cp worker/worker.js stg/worker.js
+          find_id() { npx -y wrangler@3 kv namespace list 2>/dev/null | jq -r '[.[] | select(.title|endswith("TIGER_STAGING"))][0].id // empty'; }
+          id=$(find_id); if [ -z "$id" ]; then npx -y wrangler@3 kv namespace create TIGER_STAGING; id=$(find_id); fi
+          [ -n "$id" ] || { echo "::error::연습용 저장소를 만들지 못했어요"; exit 1; }
+          cat > stg/wrangler.toml <<TOML
+          name = "tiger-tutor-staging"
+          main = "worker.js"
+          compatibility_date = "2026-11-01"
+          workers_dev = true
+          [assets]
+          directory = "./public"
+          [vars]
+          ALLOWED_ORIGINS = "${{ steps.sub.outputs.url }}"
+          VOICE_ID = "21m00Tcm4TlvDq8ikWAM"
+          TTS_MODEL = "eleven_v4"
+          CLAUDE_MODEL = "claude-haiku-5-5"
+          STAGING = "1"
+          [[kv_namespaces]]
+          binding = "DATA"
+          id = "$id"
+          TOML
+          sed -i 's/^          //' stg/wrangler.toml
+          cat stg/wrangler.toml
+      - name: 키 넣기
+        working-directory: stg
+        env:
+          A: ${{ secrets.ANTHROPIC_API_KEY }}
+          E: ${{ secrets.ELEVENLABS_API_KEY }}
+          C: ${{ secrets.ACCESS_CODE }}
+          T: ${{ secrets.TEACHER_CODE }}
+          M: ${{ secrets.ADMIN_CODE }}
+        run: |
+          npx -y wrangler@3 deploy
+          jq -n --arg a "$A" --arg e "$E" --arg c "$C" --arg t "${T:-$C}" --arg m "$M" \
+            '{ANTHROPIC_API_KEY:$a, ELEVENLABS_API_KEY:$e, ACCESS_CODE:$c, TEACHER_CODE:$t} + (if $m != "" then {ADMIN_CODE:$m} else {} end)' > "$RUNNER_TEMP/s.json"
+          npx -y wrangler@3 secret bulk "$RUNNER_TEMP/s.json"; rm -f "$RUNNER_TEMP/s.json"
+          npx -y wrangler@3 deploy
+      - name: 확인
+        run: |
+          u="${{ steps.sub.outputs.url }}"; sleep 5
+          curl -s "$u/health" | tee /dev/stderr | jq -e '.kv == "ok"' >/dev/null || { echo "::error::연습 서버 저장소 연결 실패"; exit 1; }
+          echo "::notice title=연습 서버::$u"
+          echo "### 연습 서버: $u" >> "$GITHUB_STEP_SUMMARY"
