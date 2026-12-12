@@ -125,6 +125,7 @@ function speakableKo(t) {
   return String(t)
     .replace(/\[[^\]]*\]\s*/g, "")
     .replace(/(^|[^A-Za-z'])([A-D])(?=$|[^A-Za-z'])/g, (m, p, L) => p + " " + { A: "에이", B: "비", C: "씨", D: "디" }[L] + " ")
+    .replace(/[ㅋㅎㅠㅜ]{2,}/g, "")
     .replace(/\s*~\s*/g, " ")
     .replace(/\s*\/\s*/g, ", ")
     .replace(/\s*&\s*/g, " 그리고 ")
@@ -230,7 +231,7 @@ async function fillTeach(env, steps, ban, lvl, title) {
   if (!miss.length) return "";
   const brief = miss.map(({ x, i }) => { const c = { ...x }; delete c.say; return { i, step: JSON.stringify(c).slice(0, 900) }; });
   const prompt = `You are Ellie, a fun, skilled Korean 학원 English teacher for 중${lvl} students. Lesson: "${title}".
-For each lesson step below, write "teach_ko": what Ellie says ALOUD in Korean (${ban ? "반말, like \"자, 얘들아~\", \"이거 시험에 무조건 나와!\"" : "존댓말, like \"자, 여러분~\", \"시험에 진짜 잘 나와요!\""}), 3-5 sentences: explain the expression/grammar/activity simply, when to use it, a common mistake or 암기 꿀팁, and one light joke or relatable 중학생 example. Keep English examples short. Do not just repeat the step text.
+For each lesson step below, write "teach_ko": what Ellie says ALOUD in Korean (${ban ? "반말, like \"자, 얘들아~\", \"이거 시험에 무조건 나와!\"" : "존댓말, like \"자, 여러분~\", \"시험에 진짜 잘 나와요!\""}), 3-5 sentences: explain the expression/grammar/activity simply, when to use it, a common mistake or 암기 꿀팁, and one light joke or relatable 중학생 example. Keep English examples short. No ㅋㅋ/ㅎㅎ or emoji (it is read aloud). Do not just repeat the step text.
 Steps: ${JSON.stringify(brief)}
 Return JSON {"items":[{"i":number,"teach_ko":"..."}]}`;
   return prompt; }
