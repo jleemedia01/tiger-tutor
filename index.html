@@ -61,6 +61,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:760px;margin:0 auto}
 .top h1{font-size:30px}
 .topr{display:flex;align-items:center;gap:8px}.autov{display:flex;align-items:center;gap:4px;font-size:14px;background:rgba(255,255,255,.18);border-radius:12px;padding:0 10px;min-height:44px;cursor:pointer;white-space:nowrap}.autov input{width:18px;height:18px}
+.tonesw{display:flex;gap:6px;flex:1}.tonesw button{flex:1;min-height:40px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font:700 14px "Noto Sans KR",sans-serif;color:var(--ink)}.tonesw button[aria-checked=true]{border-color:var(--coral);background:#fff3ef;color:var(--coral)}
 .top select{font-size:16px;border:0;border-radius:12px;padding:8px 10px;background:#fff;color:#141a33;min-height:44px}
 .char{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:14px;align-items:end;max-width:760px;margin:6px auto 0}
 .char #tutor{width:100%;height:auto;display:block;transform-origin:50% 100%;filter:drop-shadow(0 10px 6px rgba(0,0,0,.25))}
@@ -153,6 +154,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
     </div>
     <p class="note" id="curNote">학년별 단원은 예시입니다. 단원을 고르면 엘리가 대화 속에서 그 표현을 쓰도록 자연스럽게 이끌어요. 쓴 표현은 색이 채워집니다.</p>
     </div><div class="row voice"><label>내 캐릭터</label></div><div class="pick" id="pick"></div>
+    <div class="row voice"><label>엘리 말투</label><div class="tonesw" role="radiogroup" aria-label="엘리 말투"><button type="button" data-t="jon" role="radio">😊 존댓말</button><button type="button" data-t="ban" role="radio">😎 반말</button></div><input type="hidden" id="tone"></div>
     <div class="row voice"><label>로그인</label><span id="who2" style="flex:1;font-weight:700">-</span><button type="button" id="logout" class="mini" style="min-width:80px;background:var(--line);color:var(--ink)">로그아웃</button><input id="code" type="hidden"><button type="button" id="codeOk" hidden></button><span id="stat" class="note" style="margin:0"></span></div>
   </div>
 </div>
@@ -576,6 +578,8 @@ function setUnit(v){usedSet=new Set();$("custom").classList.toggle("on",v==="cus
   $("curNote").textContent=TU.length?"선생님이 넣은 우리 학원 진도예요. 엘리가 대화 속에서 이 표현을 쓰도록 이끌어요. 쓴 표현은 색이 채워집니다.":"중학교 영어 교육과정 기준 단원이에요. 단원을 고르면 엘리가 대화 속에서 그 표현과 문법을 쓰도록 이끌고, 📘 강의도 들을 수 있어요.";
   chips()}
 $("lvl").addEventListener("change",()=>{books();units()});
+function setTone(t){$("tone").value=t;store.set("ellieTone",t);document.querySelectorAll(".tonesw button").forEach(x=>x.setAttribute("aria-checked",x.dataset.t===t))}
+document.querySelector(".tonesw").addEventListener("click",e=>{const x=e.target.closest("button");if(x)setTone(x.dataset.t)});setTone(store.get("ellieTone")==="ban"?"ban":"jon");
 $("book").addEventListener("change",()=>{store.set("ellieBook"+$("lvl").value,$("book").value);if(chat.querySelector(".lesson")){chat.querySelectorAll(".lesson").forEach(x=>x.remove());stopVoice();hidePartner()}units()});
 $("unit").addEventListener("change",e=>{const v=e.target.value;if(v.startsWith("b:"))store.set("ellieUnit:"+$("book").value,v);
   if(chat.querySelector(".lesson")){chat.querySelectorAll(".lesson").forEach(x=>x.remove());stopVoice();hidePartner()}setUnit(v)});
@@ -640,7 +644,7 @@ $("f").addEventListener("submit",async e=>{
   busy=true;const wait=add("ai","","dots");
   try{
     if(!API)throw new Error("서버 주소가 아직 설정되지 않았어요");
-    const r=await apiFetch("/chat",{method:"POST",headers:headers(),body:JSON.stringify({lvl:$("lvl").value,topic:topic.en,hist,cur:talkMode()?null:cur,unused:cur&&!talkMode()?cur.ex.map((x,i)=>usedSet.has(i)?null:i).filter(x=>x!==null):[]})});
+    const r=await apiFetch("/chat",{method:"POST",headers:headers(),body:JSON.stringify({lvl:$("lvl").value,tone:$("tone").value,topic:topic.en,hist,cur:talkMode()?null:cur,unused:cur&&!talkMode()?cur.ex.map((x,i)=>usedSet.has(i)?null:i).filter(x=>x!==null):[]})});
     if(r.status===401){showLogin("다시 로그인해 주세요");throw new Error("다시 로그인해 주세요")}
     if(r.status===429||r.status===403){const e=await r.json().catch(()=>({}));throw new Error(e.detail||"지금은 사용할 수 없어요")}
     if(!r.ok)throw new Error("서버 오류 ("+r.status+")");
@@ -715,7 +719,7 @@ lessonBtn.addEventListener("click",async()=>{
   const set=p=>{fill.style.width=p+"%";pct.textContent=Math.floor(p)+"%"};set(0);
   const tick=setInterval(()=>{const s=(Date.now()-t0)/1000;set(Math.min(97,100*(1-Math.exp(-s/60))));
     if(s>200)msg.textContent="거의 다 됐어요. 조금만 더 기다려 주세요…"},400);
-  try{const body=JSON.stringify({lvl:$("lvl").value,unit:cur});let r;
+  try{const body=JSON.stringify({lvl:$("lvl").value,tone:$("tone").value,unit:cur});let r;
     for(let k=0;k<3;k++){try{r=await apiFetch("/lesson",{method:"POST",headers:headers(),body});if(r.ok||r.status<500)break}catch(e){if(k===2)throw e}
       msg.textContent="연결이 잠깐 끊겼어요. 다시 불러오는 중이에요… (화면을 켜 둔 채로 기다려 주세요)";await new Promise(z=>setTimeout(z,3000))}
     if(!r.ok)throw new Error("강의를 불러오지 못했어요 ("+r.status+"). 다시 눌러 주세요.");const d=await r.json();

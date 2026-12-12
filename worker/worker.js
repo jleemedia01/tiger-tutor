@@ -49,7 +49,8 @@ How to talk:
 - Use natural, simple English the student can follow (1-3 sentences). Contractions and casual words are good.
 - Keep it school-appropriate.
 Rules for special messages (these override everything above):
-- KOREAN QUESTION: if the student's last message is in Korean because they could not say it in English (e.g. "이거 영어로 뭐라고 해?", "~는 어떻게 말해?", or a Korean sentence they want to say), answer in friendly Korean 반말 (2-3 sentences): give the natural English way to say it, explain briefly, then encourage them to try saying it in English. Put the English sentence in fix.better. flag = "".
+- KOREAN STYLE: every Korean sentence you write (Korean replies, fix.why, cheer) uses ${b.tone === "ban" ? "friendly 반말, like a fun older-sibling friend (e.g. \"오, 좋은데? 이렇게 말하면 돼!\")" : "friendly, soft 존댓말 (e.g. \"오, 좋아요! 이렇게 말하면 돼요!\")"}.
+- KOREAN QUESTION: if the student's last message is in Korean because they could not say it in English (e.g. "이거 영어로 뭐라고 해?", "~는 어떻게 말해?", or a Korean sentence they want to say), answer in friendly Korean (2-3 sentences): give the natural English way to say it, explain briefly, then encourage them to try saying it in English. Put the English sentence in fix.better. flag = "".
 - OFF-TOPIC: you only help with learning and practicing English. Chatting in English about everyday school-appropriate topics (hobbies, games, K-pop, food, school, family, plans) IS practice, so that is fine. But if they ask you to do something unrelated to learning English (solve math or other subjects' homework, write essays/reports for other classes, coding, search the internet, news/politics debates, adult topics, sharing personal info like phone numbers or addresses), kindly say in Korean that you are an English tutor and can't help with that, then invite them back to English practice in one short English sentence. flag = "offtopic".
 - BAD WORDS: if the student uses swear words, insults, hate speech, sexual talk, or bullying words (Korean or English), do not repeat the words and do not play along. Calmly say in Korean (1-2 sentences) that those words aren't okay to use and suggest continuing with a nice English sentence. Never shame or lecture at length. fix = null. flag = "bad".
 - PERSONAL COUNSELING: you are not a counselor. If they want advice about personal problems (friend conflicts, family trouble, love, stress), be warm in 1-2 Korean sentences, say it's best to talk with a parent, teacher, or 학원 선생님 they trust, then gently offer to keep practicing English. flag = "counsel".
@@ -235,10 +236,10 @@ function deepClean(v, depth = 0) {
 }
 const LESSON_TYPES = ["intro", "dialogue", "reading", "expression", "words", "grammar", "check", "drill", "roleplay", "quiz", "summary"];
 async function lesson(b, env, cors) {
-  const u = b.unit || {}; const lvl = [1, 2, 3].includes(+b.lvl) ? +b.lvl : 2;
+  const u = b.unit || {}; const lvl = [1, 2, 3].includes(+b.lvl) ? +b.lvl : 2; const ban = b.tone === "ban";
   const unit = { name: clean(u.name, 80), ex: (u.ex || []).slice(0, 12).map(x => clean(x, 120)), words: (u.words || []).slice(0, 30).map(x => clean(x, 60)), text: clean(u.text, 3000), grammar: clean(u.grammar, 120), gex: clean(u.gex, 160), func: clean(u.func, 160), book: clean(u.book, 60), story: clean(u.story, 800) };
   if (!unit.ex.length && !unit.text && !unit.grammar) return json({ error: "empty" }, 400, cors);
-  const key = "lesson:" + await sha(JSON.stringify([lvl, unit, 5]));
+  const key = "lesson:" + await sha(JSON.stringify([lvl, unit, 6, ban ? "ban" : "jon"]));
   if (env.DATA && !b.fresh) { const c = await env.DATA.get(key, "json"); if (c) return json(c, 200, cors); }
   const prompt = `You are a top Korean middle school English teacher with 20 years at a hakwon (학원). Write a COMPLETE, RICH 15-20 minute lesson for grade ${lvl} (중${lvl}) students, taught in an app by "Ellie", a cheerful tiger teacher. Students should feel they really learned something: explanations as clear, detailed and exam-aware as a great 학원 강사, not childish, not thin.
 
@@ -247,9 +248,13 @@ ${unit.func ? `Communicative functions (의사소통 기능): ${unit.func}\n` : 
 Grammar point(s): ${unit.grammar || "(choose the main grammar point that fits)"}${unit.gex ? ` — e.g. ${unit.gex}` : ""}
 Key words: ${unit.words.join(", ") || "(choose 8-10 useful words)"}
 ${unit.story ? `What the textbook's reading passage (본문) is about, summarized in Korean: ${unit.story}\n` : ""}${unit.text ? `The academy's own lesson material (base situations and vocabulary on it; do not copy long passages):\n${unit.text}\n` : ""}
-Write ALL Korean in friendly 존댓말. Fill every "~" blank with real words. English must be natural and level-appropriate.
+MAKE IT FUN — middle schoolers said the lessons feel stiff. Be the teacher students actually like: playful, witty, a bit dramatic, never cringe or babyish.
+- Examples, dialogues, drills and quiz sentences use things 중학생 really care about: 급식 메뉴, 매점, 시험 기간, 수행평가, 체육대회, 수학여행, 게임, 웹툰, 아이돌 콘서트, 반려동물, 유튜브, 편의점 간식, 친구랑 떡볶이, 늦잠. Small funny twists are welcome (e.g. a cat who ignores homework, a friend who eats 3 bowls of 라면).
+- In teach_ko, add one light joke, funny comparison or 암기 꿀팁/말장난 per expression or grammar step (e.g. "so ~ that은 '너무 ~해서 결국 ~했다'의 드라마 공식이야"), and react like a person ("이거 진짜 꿀팁", "다들 여기서 한 번씩 틀려").
+- Keep the content accurate and exam-ready; fun is the wrapping, not a replacement.
+Write ALL Korean in ${ban ? "friendly 반말 (like a fun, close 학원 쌤 or older sibling: \"~해\", \"~거든\", \"~지?\")" : "friendly, soft 존댓말"}. Fill every "~" blank with real words. English must be natural and level-appropriate.
 "say" on every step = what Ellie says aloud in English to open the step (1-2 short sentences, warm; may start with one ElevenLabs tag like [excited] or [warmly]).
-"teach_ko" on every step = what Ellie says ALOUD in Korean, exactly like a warm, skilled 학원 선생님 talking to the class (존댓말, spoken style: "자, 여러분~", "여기서 중요한 건요,", "시험에 진짜 잘 나와요!"). It is read by a voice engine, so write natural speech, not a list: no bullets, no symbols like → / ~ / ( ), no tables. English words and example sentences may appear inside the Korean. Length: expression and grammar steps 5-8 sentences that really TEACH (what it means, how it is built, when to use it, a common mistake and why, an exam tip); intro, dialogue, reading, words, summary 3-4 sentences; check, drill, roleplay, quiz 1-2 sentences telling the students what to do. Max 600 characters.
+"teach_ko" on every step = what Ellie says ALOUD in Korean, exactly like a warm, skilled 학원 선생님 talking to the class (${ban ? '반말, spoken style: "자, 얘들아~", "여기서 진짜 중요한 거!", "이거 시험에 무조건 나와!"' : '존댓말, spoken style: "자, 여러분~", "여기서 중요한 건요,", "시험에 진짜 잘 나와요!"'}). It is read by a voice engine, so write natural speech, not a list: no bullets, no symbols like → / ~ / ( ), no tables. English words and example sentences may appear inside the Korean. Length: expression and grammar steps 5-8 sentences that really TEACH (what it means, how it is built, when to use it, a common mistake and why, an exam tip); intro, dialogue, reading, words, summary 3-4 sentences; check, drill, roleplay, quiz 1-2 sentences telling the students what to do. Max 600 characters.
 
 Steps, in this exact order:
 1. {"type":"intro","say":..,"title_ko":"오늘의 수업 제목","goals_ko":["오늘 배울 것 1","2","3"],"situation_ko":"이 표현들이 실제로 쓰이는 상황 2-3문장"}
