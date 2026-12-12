@@ -396,7 +396,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261212225357";
+const APPV="20261212225908";
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
 const K=(jon,ban)=>{const t=document.getElementById("tone");return t&&t.value==="ban"?ban:jon};
 const toneKo=x=>K(x,String(x||"").replace(/해 보세요/g,"해 봐").replace(/말해 보세요/g,"말해 봐").replace(/써 보세요/g,"써 봐").replace(/골라 보세요/g,"골라 봐"));
@@ -679,7 +679,9 @@ $("f").addEventListener("submit",async e=>{
     const a=await r.json();wait.remove();
     const askedKo=/[가-힣]/.test(text)&&!/[a-zA-Z]{3,}/.test(text);
     if(a.flag==="safety")helpCard();
-    if(a.fix&&a.fix.better&&a.flag!=="bad"){const f=document.createElement("div");f.className="fix";const b=document.createElement("b");b.textContent=String(a.fix.better);f.append(askedKo?"💡 영어로는 이렇게 말해요":"✏️ 이렇게 말하면 더 자연스러워요",b,String(a.fix.why||""));chat.appendChild(f);st.fixes.push({better:String(a.fix.better),why:String(a.fix.why||"")})}
+    const nrm=x=>String(x||"").toLowerCase().replace(/[^a-z0-9가-힣]+/g,"");
+    if(a.fix&&a.fix.better&&nrm(a.fix.better)===nrm(text))a.fix=null; /* 마침표·대소문자만 다르면 고칠 것 없음 */
+    if(a.fix&&a.fix.better&&a.flag!=="bad"){const f=document.createElement("div");f.className="fix";const b=document.createElement("b");b.textContent=String(a.fix.better);f.append(askedKo?K("💡 영어로는 이렇게 말해요","💡 영어로는 이렇게 말해"):K("✏️ 이렇게 말하면 더 자연스러워요","✏️ 이렇게 말하면 더 자연스러워"),b,String(a.fix.why||""));chat.appendChild(f);st.fixes.push({better:String(a.fix.better),why:String(a.fix.why||"")})}
     else if(a.cheer){const c=document.createElement("div");c.className="cheer";c.textContent=String(a.cheer);chat.appendChild(c)}
     const before=usedSet.size;
     if(cur&&Array.isArray(a.used))a.used.forEach(i=>{if(Number.isInteger(i)&&i>=0&&i<cur.ex.length)usedSet.add(i)});
