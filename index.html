@@ -67,19 +67,20 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
   /* 대화 단계: 말하는 쪽이 크게, 듣는 쪽은 작고 조금 흐리게 */
   .ebar.duo #ebT{width:96px;height:118px;z-index:2}.ebar.duo img.ep{width:58px;height:70px;opacity:.8;z-index:1}
   .ebar.duo.pt #ebT{width:60px;height:74px;opacity:.8;z-index:1}.ebar.duo.pt img.ep{right:-30px;width:96px;height:118px;opacity:1;z-index:2}
-  .ebar .et{flex:1;min-width:0;align-self:center;margin:0 0 10px;background:#fff;border-radius:18px 18px 18px 4px;padding:10px 13px;font-size:15.5px;line-height:1.38;font-weight:700;box-shadow:0 5px 0 rgba(0,0,0,.15);word-break:keep-all}
+  .ebar .et{flex:1;min-width:0;align-self:center;margin:0 0 10px;background:#fff;border-radius:18px 18px 18px 4px;padding:10px 13px;font-size:17px;line-height:1.35;font-weight:700;box-shadow:0 5px 0 rgba(0,0,0,.15);word-break:keep-all}
   .ebar .et .em{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .ebar .et small{display:block;font-weight:400;font-size:12.5px;color:#5b6280;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* 맨 위 큰 화면도: 말하는 쪽이 크게 */
   .char.duo>div:not(.partner){grid-column:1/-1;grid-row:1}.char.duo #tutor{grid-row:2}
   .stage .char.duo .say{margin-bottom:14px;border-radius:20px}
-  .stage .char.duo{grid-template-rows:auto minmax(210px,auto)}
+  .stage .char.duo{grid-template-rows:auto minmax(160px,auto)}
+  .stage .char.duo .say{font-size:22px;line-height:1.35;padding:14px 18px;min-height:0}
   .char.duo .say::after{content:"";position:absolute;bottom:-13px;left:18%;border:13px solid transparent;border-top-color:#fff;border-bottom:0;transition:left .25s}
   .char.duo.pt .say::after{left:58%}
   .char #tutor,.char .partner{transition:width .25s,opacity .25s}
   .char.duo:not(.pt) .partner{width:clamp(96px,26vw,140px);opacity:.8}
   .char.duo.pt #tutor{width:66%;opacity:.8;margin-left:auto}
-  .char.duo.pt .partner{left:clamp(120px,34vw,190px);width:clamp(130px,38vw,165px)}
+  .char.duo.pt .partner{left:clamp(120px,34vw,190px);width:clamp(120px,34vw,150px)}
   .mini-t,.mini-p{display:none!important}
 }
 </style>
@@ -446,7 +447,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261213024200";
+const APPV="20261213024600";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -578,7 +579,7 @@ function cheerFx(ok){sfx(ok);const arr=ok?PRAISE:RETRY,ph=arr[Math.floor(Math.ra
 async function speak(voiceText,voice,lang){
   const c=audioCtx();if(!c||!API)return;
   if(paused&&!speak.dlg){dlgRun++;dlgReset&&dlgReset()}speak.dlg=false;
-  stopVoice();const id=speakSeq;talker=voice&&voice===PARTNER_VOICE&&!pwrap.hidden?"partner":"ellie";pwrap.classList.toggle("talk",talker==="partner");{const ch=document.querySelector(".char");if(talker==="partner"&&!ch.style.minHeight)ch.style.minHeight=ch.offsetHeight+"px";ch.classList.toggle("pt",talker==="partner")}miniP.classList.toggle("talk",talker==="partner");
+  stopVoice();const id=speakSeq;talker=voice&&voice===PARTNER_VOICE&&!pwrap.hidden?"partner":"ellie";pwrap.classList.toggle("talk",talker==="partner");{const ch=document.querySelector(".char");if(talker==="partner"&&!ch.style.minHeight&&innerWidth>=1280)ch.style.minHeight=ch.offsetHeight+"px";ch.classList.toggle("pt",talker==="partner")}miniP.classList.toggle("talk",talker==="partner");
   stat("목소리 준비 중…");
   const parts=splitVoice(String(voiceText||""));const jobs=parts.map(t=>ttsBuf(t,voice,lang));jobs.forEach(j=>j.catch(()=>{}));
   mood=moodOf(voiceText);let first=true;
