@@ -767,9 +767,17 @@ function inkToggle(o){const doc=o.querySelector(".doc"),bar=o.querySelector(".in
     const pt=e=>{const b=cv.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top,e.pressure&&e.pointerType==="pen"?e.pressure:.5]};
     const ok=e=>I.on&&(e.pointerType==="pen"||e.pointerType==="mouse"||(e.pointerType==="touch"&&I.finger));
     const erase=q=>{const n=I.strokes.length;I.strokes=I.strokes.filter(st=>!st.p.some(a=>Math.hypot(a[0]-q[0],a[1]-q[1])<14));if(I.strokes.length!==n)draw()};
-    cv.addEventListener("pointerdown",e=>{if(!ok(e))return;e.preventDefault();cv.setPointerCapture(e.pointerId);const q=pt(e);
-      if(I.tool.k==="er"){I.cur={er:1};erase(q);return}I.cur={k:I.tool.k,c:I.tool.c,p:[q]};I.strokes.push(I.cur);line(I.cur)});
-    cv.addEventListener("pointermove",e=>{if(!I.cur||!ok(e))return;e.preventDefault();const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];
+    /* 손가락 필기 중 두 손가락으로 밀면 위아래(좌우)로 넘기기 */
+    const T=new Map();let multi=false,last=null;const avg=()=>{let x=0,y=0;T.forEach(p=>{x+=p[0];y+=p[1]});return[x/T.size,y/T.size]};
+    cv.addEventListener("pointerdown",e=>{if(e.pointerType!=="touch"||!I.on)return;T.set(e.pointerId,[e.clientX,e.clientY]);
+      if(T.size>=2&&!multi){multi=true;if(I.cur&&I.cur.touch){const k=I.strokes.indexOf(I.cur);if(k>=0)I.strokes.splice(k,1);I.cur=null;draw()}last=avg()}},true);
+    cv.addEventListener("pointermove",e=>{if(e.pointerType!=="touch"||!T.has(e.pointerId))return;T.set(e.pointerId,[e.clientX,e.clientY]);
+      if(multi&&T.size>=2){e.preventDefault();const a=avg();o.scrollTop-=a[1]-last[1];o.scrollLeft-=a[0]-last[0];last=a}},true);
+    const tEnd=e=>{if(e.pointerType!=="touch")return;T.delete(e.pointerId);if(T.size<2)last=T.size?avg():null;if(!T.size)multi=false};
+    cv.addEventListener("pointerup",tEnd,true);cv.addEventListener("pointercancel",tEnd,true);
+    cv.addEventListener("pointerdown",e=>{if(!ok(e)||multi)return;e.preventDefault();cv.setPointerCapture(e.pointerId);const q=pt(e);
+      if(I.tool.k==="er"){I.cur={er:1,touch:e.pointerType==="touch"};erase(q);return}I.cur={k:I.tool.k,c:I.tool.c,p:[q],touch:e.pointerType==="touch"};I.strokes.push(I.cur);line(I.cur)});
+    cv.addEventListener("pointermove",e=>{if(!I.cur||!ok(e)||multi)return;e.preventDefault();const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];
       for(const ev of evs){const q=pt(ev);if(I.cur.er){erase(q);continue}const P=I.cur.p,l=P[P.length-1];P.push(q);
         if(I.cur.k==="pen"){const r=window.devicePixelRatio||1;ctx2.setTransform(r,0,0,r,0,0);ctx2.lineCap="round";ctx2.strokeStyle=I.cur.c;ctx2.lineWidth=1.2+2.6*q[2];ctx2.beginPath();ctx2.moveTo(l[0],l[1]);ctx2.lineTo(q[0],q[1]);ctx2.stroke()}}
       if(I.cur.k==="hl")draw()});
