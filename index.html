@@ -218,12 +218,13 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 #pnote.pdfing{position:static;inset:auto;overflow:visible;width:720px}#pnote.pdfing .pbar,#pnote.pdfing .inkbar{display:none!important}#pnote.pdfing .doc{width:720px;max-width:none;margin:0;border-radius:0;box-shadow:none}#pnote.pdfing section{break-inside:auto}
 #pnote .doc{position:relative}#pnote canvas.ink{position:absolute;left:0;top:0;z-index:3;pointer-events:none;touch-action:pan-x pan-y}
 #pnote.inking canvas.ink{pointer-events:auto}#pnote{-webkit-text-size-adjust:100%;text-size-adjust:100%}#pnote.pdfing.keepw,#pnote.pdfing.keepw .doc{width:var(--kw)!important;max-width:none}
-#pnote .inkbar{position:sticky;top:69px;z-index:5;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;background:#fff;border-bottom:1px solid #dde;font:600 14px "Noto Sans KR",sans-serif}
+#pnote .ptop{position:sticky;top:0;z-index:20;padding-top:env(safe-area-inset-top);background:#f2f4fb}#pnote.pdfing .ptop{display:none}
+#pnote .inkbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;background:#fff;border-bottom:1px solid #dde;font:600 14px "Noto Sans KR",sans-serif}
 #pnote .inkbar[hidden]{display:none}#pnote .inkbar button{min-height:38px;padding:0 10px;border-radius:10px;border:1.5px solid #dde;background:#fff;font:inherit;color:#222;display:flex;align-items:center;gap:5px}
 #pnote .inkbar button[aria-pressed=true]{border-color:#2f5bff;background:#eef2ff}#pnote .inkbar i{width:14px;height:14px;border-radius:50%;display:inline-block}
 #pnote .inkbar .fing{display:flex;align-items:center;gap:4px;margin-left:auto;font-weight:500;color:#555}
-@media print{#pnote .inkbar{display:none}}
-#pnote .pbar{position:sticky;top:0;display:flex;gap:8px;padding:10px 12px;background:#f2f4fb;border-bottom:1px solid #dde}
+@media print{#pnote .inkbar,#pnote .ptop{display:none}}
+#pnote .pbar{display:flex;gap:8px;padding:10px 12px;background:#f2f4fb;border-bottom:1px solid #dde}
 #pnote .pbar button{flex:1;min-height:48px;border-radius:12px;border:0;font:700 16px "Noto Sans KR",sans-serif;background:#2f5bff;color:#fff}
 #pnote .pbar button.g{flex:0 0 auto;padding:0 16px;background:#e4e7f2;color:#222}
 #pnote{background:#eef1f8}
@@ -849,7 +850,7 @@ function printNote(L,score,tries){
     if(sm.mission_ko)c+=`<div class="card mission"><h4 style="margin:0 0 4px">🎯 오늘의 미션</h4><div>${esc(sm.mission_ko)}</div></div>`;
     h+=sec("📌","수업 정리","#d6336c","#ffe3ec",c)}
   h+=`<div class="ft"><img src="${img("tiger","thumb")}" alt="">타이거튜터 · 엘리 선생님과 함께한 수업 노트</div></div>`;
-  const o=document.createElement("div");o.id="pnote";o.innerHTML=`<div class="pbar"><button type="button" id="pPrint">${isMob()?"📄 PDF로 저장·공유":"🖨️ 인쇄 / PDF로 저장"}</button><button type="button" class="g" id="pInk">✏️ 필기</button><button type="button" class="g" id="pClose">닫기</button></div><div class="inkbar" hidden><button type="button" data-k="pen" data-c="#1d2340" aria-pressed="true"><i style="background:#1d2340"></i>검정</button><button type="button" data-k="pen" data-c="#e03131"><i style="background:#e03131"></i>빨강</button><button type="button" data-k="pen" data-c="#2f5bff"><i style="background:#2f5bff"></i>파랑</button><button type="button" data-k="hl" data-c="#ffd43b"><i style="background:#ffd43b"></i>형광펜</button><button type="button" data-k="er">🧽 지우개</button><button type="button" data-a="undo">↶</button><button type="button" data-a="clear">전체 지우기</button><label class="fing"><input type="checkbox" id="pFinger">손가락으로도 쓰기</label></div><div class="doc">${h}</div>`;
+  const o=document.createElement("div");o.id="pnote";o.innerHTML=`<div class="ptop"><div class="pbar"><button type="button" id="pPrint">${isMob()?"📄 PDF로 저장·공유":"🖨️ 인쇄 / PDF로 저장"}</button><button type="button" class="g" id="pInk">✏️ 필기</button><button type="button" class="g" id="pClose">닫기</button></div><div class="inkbar" hidden><button type="button" data-k="pen" data-c="#1d2340" aria-pressed="true"><i style="background:#1d2340"></i>검정</button><button type="button" data-k="pen" data-c="#e03131"><i style="background:#e03131"></i>빨강</button><button type="button" data-k="pen" data-c="#2f5bff"><i style="background:#2f5bff"></i>파랑</button><button type="button" data-k="hl" data-c="#ffd43b"><i style="background:#ffd43b"></i>형광펜</button><button type="button" data-k="er">🧽 지우개</button><button type="button" data-a="undo">↶</button><button type="button" data-a="clear">전체 지우기</button><label class="fing"><input type="checkbox" id="pFinger">손가락으로도 쓰기</label></div></div><div class="doc">${h}</div>`;
   document.body.appendChild(o);document.getElementById("pClose").onclick=()=>{if(o._ink&&o._ink.strokes.length&&!confirm("필기한 내용은 저장되지 않아요. 닫을까요? (먼저 PDF로 저장하면 필기도 함께 저장돼요)"))return;o.remove()};
   document.getElementById("pInk").onclick=()=>inkToggle(o);document.getElementById("pPrint").onclick=()=>notePrint(o,L);
 }
