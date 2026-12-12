@@ -213,6 +213,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 .mini-p.talk span{background:#ffd54a;color:#141a33}
 .lesson h3{font:400 22px/1.25 Jua,sans-serif;margin:10px 0 6px}
 #pnote{position:fixed;inset:0;z-index:999;overflow:auto;background:#fff;color:#111;-webkit-overflow-scrolling:touch}
+#pnote.pdfing{position:static;inset:auto;overflow:visible;width:720px}#pnote.pdfing .pbar{display:none}#pnote.pdfing .doc{width:720px;max-width:none;margin:0;border-radius:0;box-shadow:none}#pnote.pdfing section{break-inside:auto}
 #pnote .pbar{position:sticky;top:0;display:flex;gap:8px;padding:10px 12px;background:#f2f4fb;border-bottom:1px solid #dde}
 #pnote .pbar button{flex:1;min-height:48px;border-radius:12px;border:0;font:700 16px "Noto Sans KR",sans-serif;background:#2f5bff;color:#fff}
 #pnote .pbar button.g{flex:0 0 auto;padding:0 16px;background:#e4e7f2;color:#222}
@@ -740,6 +741,21 @@ async function judge(said,answer,accept,ko,strict){
   if(strict){const extra=norm(said).split(" ").filter(w=>w&&!STOP.has(w)&&!new Set(norm(answer).split(" ")).has(w));
     const allMiss=missing(answer,said);return{ok:false,tip:(top.m.length?`'${top.m.join(", ")}'이(가) 빠졌어요.`:allMiss.length?`'${allMiss.join(", ")}'까지 빠짐없이 말해 보세요.`:"")+(extra.length?` 대신 '${extra.join(", ")}'(이)라고 들렸어요.`:"")+" 문장을 그대로 따라 말해 보세요."}}
   try{const r=await apiFetch("/check",{method:"POST",headers:headers(),body:JSON.stringify({said,answer,ko})});const d=r.ok?await r.json():{};return{ok:!!d.ok,tip:d.tip||""}}catch(e){return{ok:false,tip:""}}}
+/* 인쇄: PC는 바로 인쇄, 휴대폰(특히 아이폰)은 인쇄가 막히는 경우가 많아 PDF 파일로 만들어 공유·저장 */
+const isMob=()=>/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform));
+async function notePrint(o,L){
+  if(!isMob()){window.print();return}
+  const btn=document.getElementById("pPrint");const t0=btn.textContent;btn.disabled=true;btn.textContent="PDF 만드는 중…";
+  try{if(!window.html2pdf)await new Promise((ok,no)=>{const sc=document.createElement("script");sc.src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js";sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)});
+    o.classList.add("pdfing");
+    const name=("타이거튜터 학습지 "+String(L.title||"").replace(/[\\/:*?"<>|]/g,"").slice(0,30)).trim()+".pdf";
+    const blob=await html2pdf().set({margin:[8,8,8,8],filename:name,image:{type:"jpeg",quality:.92},html2canvas:{scale:2,useCORS:true,windowWidth:720},jsPDF:{unit:"mm",format:"a4"},pagebreak:{mode:["css","legacy"],avoid:[".card",".pair",".bub",".q","table","h2"]}}).from(o).outputPdf("blob");
+    o.classList.remove("pdfing");
+    const f=new File([blob],name,{type:"application/pdf"});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:name});return}catch(e){if(e&&e.name==="AbortError")return}}
+    const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)
+  }catch(e){try{window.print()}catch(_){}}
+  finally{o.classList.remove("pdfing");btn.disabled=false;btn.textContent=t0}}
 function printNote(L,score,tries){
   document.getElementById("pnote")?.remove();
   const esc=v=>String(v??"").replace(/\[[^\]]*\]\s*/g,"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -754,25 +770,25 @@ function printNote(L,score,tries){
   const tags=[(cur&&cur.book)||"","중"+$("lvl").value,(cur&&cur.name)||"",new Date().toLocaleDateString("ko-KR"),tries?`말하기 ${score}/${tries} 성공`:""].filter(Boolean);
   h+=`<div class="hd"><img src="${img("tiger","cheer")}" alt=""><div class="kick">TIGER TUTOR · LESSON NOTE</div><h1>${esc(L.title)}</h1><div class="tags">${tags.map(t=>`<span>${esc(t)}</span>`).join("")}</div></div>
     <div class="nm"><span>이름<b></b></span><span>날짜<b></b></span><span>확인<b style="min-width:60px"></b></span></div><div class="bd">`;
-  const intro=S("intro")[0];if(intro&&(intro.goals_ko||[]).length)h+=sec("🎯","오늘 배울 것","#d97706","#fff1cc",`<ul class="goals">${intro.goals_ko.map(g=>`<li>${esc(g)}</li>`).join("")}</ul>${intro.situation_ko?`<p class="txt" style="margin-top:8px">📍 이럴 때 써요: ${esc(intro.situation_ko)}</p>`:""}`);
+  const intro=S("intro")[0];if(intro&&(intro.goals_ko||[]).length)h+=sec("🎯","오늘 배울 것","#d97706","#fff1cc",`<ul class="goals">${intro.goals_ko.map(g=>`<li>${esc(g)}</li>`).join("")}</ul>`);
   const ex=S("expression");if(ex.length)h+=sec("💬","핵심 표현","#2f5bff","#e6ecff",ex.map((e,k)=>{let c=`<div class="card xp"><div class="big"><span class="num">${k+1}</span><span class="en">${esc(e.en)}</span></div><div class="mean">${esc(e.meaning_ko)}</div>`;
     if(e.when_ko)c+=`<div class="when">💡 ${esc(e.when_ko)}</div>`;
-    const R=(e.responses||[]),A=(e.alternatives||[]);if(R.length||A.length)c+=`<div class="two">${R.length?`<div class="mini"><h4>이렇게 대답해요</h4>${R.map(pair).join("")}</div>`:""}${A.length?`<div class="mini"><h4>비슷한 표현</h4>${A.map(pair).join("")}</div>`:""}</div>`;
-    if((e.examples||[]).length)c+=`<div class="exs" style="margin:10px 0 0 34px">${e.examples.map(pair).join("")}</div>`;
-    if(e.teach_ko)c+=`<div class="teach" style="margin-left:34px">👩‍🏫 ${esc(e.teach_ko)}</div>`;
+    const R=(e.responses||[]).slice(0,2),A=(e.alternatives||[]).slice(0,2);if(R.length||A.length)c+=`<div class="two">${R.length?`<div class="mini"><h4>이렇게 대답해요</h4>${R.map(pair).join("")}</div>`:""}${A.length?`<div class="mini"><h4>비슷한 표현</h4>${A.map(pair).join("")}</div>`:""}</div>`;
+    if((e.examples||[]).length)c+=`<div class="exs" style="margin:10px 0 0 34px">${e.examples.slice(0,2).map(pair).join("")}</div>`;
+    // (학습지 길이 줄이기: 선생님 설명은 앱에서만)
     if(e.mistake&&e.mistake.wrong)c+=`<div class="mis" style="margin-left:34px"><span class="x">✗</span><s>${esc(e.mistake.wrong)}</s><span class="o">✓</span><b class="en">${esc(e.mistake.right)}</b><span class="why">${esc(e.mistake.why_ko)}</span></div>`;
     return c+`</div>`}).join(""));
   S("grammar").forEach(g=>{let c="";if(g.form_ko)c+=`<h3>만드는 법</h3>${steps(g.form_ko)}`;if(g.meaning_ko)c+=`<h3>의미와 쓰임</h3><p class="txt">${esc(g.meaning_ko)}</p>`;
     if(Array.isArray(g.table)&&g.table.length)c+=`<table>${g.table.map((r,ri)=>`<tr>${(r||[]).map(x=>`<${ri?"td":"th"}>${esc(x)}</${ri?"td":"th"}>`).join("")}</tr>`).join("")}</table>`;
-    if((g.examples||[]).length)c+=`<h3>예문</h3><div class="exs">${g.examples.map(pair).join("")}</div>`;
-    if((g.mistakes||[]).length)c+=`<div class="card warn"><h4>⚠️ 틀리기 쉬운 것</h4>${g.mistakes.map(m=>`<div class="mis"><span class="x">✗</span><s>${esc(m.wrong)}</s><span class="o">✓</span><b class="en">${esc(m.right)}</b><span class="why">${esc(m.why_ko)}</span></div>`).join("")}</div>`;
-    if(g.teach_ko)c+=`<div class="teach">👩‍🏫 <b>엘리 선생님 설명</b><br>${esc(g.teach_ko)}</div>`;
+    if((g.examples||[]).length)c+=`<h3>예문</h3><div class="exs">${g.examples.slice(0,3).map(pair).join("")}</div>`;
+    if((g.mistakes||[]).length)c+=`<div class="card warn"><h4>⚠️ 틀리기 쉬운 것</h4>${g.mistakes.slice(0,2).map(m=>`<div class="mis"><span class="x">✗</span><s>${esc(m.wrong)}</s><span class="o">✓</span><b class="en">${esc(m.right)}</b><span class="why">${esc(m.why_ko)}</span></div>`).join("")}</div>`;
+    // (학습지 길이 줄이기)
     if(g.exam_tip_ko)c+=`<div class="card tip"><h4>📝 내신 포인트</h4><div>${esc(g.exam_tip_ko)}</div></div>`;
     h+=sec("📐","문법 · "+esc(g.title_ko),"#6d4bea","#efeaff",c)});
   const wd=S("words").flatMap(w=>w.items||[]);if(wd.length)h+=sec("📒","단어","#0f9f58","#ddf6e8",`<div class="wg">${wd.map(w=>`<div><span class="en">${esc(w.en)}</span><span class="kr">${esc(w.ko)}</span></div>`).join("")}</div>`);
   const dl=S("dialogue")[0];if(dl&&(dl.lines||[]).length){const first=dl.lines[0].who;h+=sec("🗣️","모델 대화","#e8590c","#ffe8d9",`<div class="dlg">${dl.lines.map(l=>`<div class="bub${l.who===first?"":" r"}"><small>${esc(l.who)}</small><span class="en">${esc(l.en)}</span><div class="kr">${esc(l.ko)}</div></div>`).join("")}</div>`)}
   const dr=S("drill");if(dr.length)h+=sec("🔁","바꿔 말하기","#0b7285","#d9f3f7",dr.map(d=>`<div class="card"><div class="mini" style="margin-bottom:8px"><h4 style="color:#0b7285">기본 문장</h4>${pair({en:d.base_en,ko:d.base_ko})}</div>${(d.swaps||[]).map((w,k)=>`<div class="q"><b>${k+1}.</b> ${esc(w.cue_ko)}<div class="blank"></div></div>`).join("")}<div class="ans">정답 · ${(d.swaps||[]).map((w,k)=>`${k+1}) <span class="en" style="font-weight:700;color:#5b6280">${esc(w.answer)}</span>`).join(" &nbsp; ")}</div></div>`).join(""));
-  const rp=S("roleplay")[0];if(rp&&(rp.lines||[]).length)h+=sec("🎭","역할극","#c2255c","#ffe3ec",`${rp.situation_ko?`<p class="txt">📍 ${esc(rp.situation_ko)}</p>`:""}<div class="dlg">${rp.lines.map(l=>l.who==="You"?`<div class="bub r"><small>나 (You)</small><div class="kr">💬 ${esc(l.hint_ko)}</div><div class="blank" style="border-bottom:1.5px dashed #e0b8a0;height:26px"></div><div class="kr" style="font-size:12.5px">예시: <span class="en" style="font-weight:700;color:#5b6280">${esc(l.answer)}</span></div></div>`:`<div class="bub"><small>${esc(l.who)}</small><span class="en">${esc(l.en)}</span><div class="kr">${esc(l.ko)}</div></div>`).join("")}</div>`);
+  const rp=null;if(rp&&(rp.lines||[]).length)h+=sec("🎭","역할극","#c2255c","#ffe3ec",`${rp.situation_ko?`<p class="txt">📍 ${esc(rp.situation_ko)}</p>`:""}<div class="dlg">${rp.lines.map(l=>l.who==="You"?`<div class="bub r"><small>나 (You)</small><div class="kr">💬 ${esc(l.hint_ko)}</div><div class="blank" style="border-bottom:1.5px dashed #e0b8a0;height:26px"></div><div class="kr" style="font-size:12.5px">예시: <span class="en" style="font-weight:700;color:#5b6280">${esc(l.answer)}</span></div></div>`:`<div class="bub"><small>${esc(l.who)}</small><span class="en">${esc(l.en)}</span><div class="kr">${esc(l.ko)}</div></div>`).join("")}</div>`);
   const ck=S("check");if(ck.length)h+=sec("✅","확인 문제","#0f9f58","#ddf6e8",ck.map((c,k)=>`<div class="card ck"><b>${k+1}.</b> ${esc(c.q_ko)}${c.q_en?`<div class="en">${esc(c.q_en)}</div>`:""}${(c.options||[]).length?`<div style="margin-top:4px">${c.options.map((o,j)=>`<span style="margin-right:14px">${"①②③④⑤"[j]||""} <span class="en" style="font-weight:600">${esc(o)}</span></span>`).join("")}</div>`:""}<div style="margin-top:6px">정답 <span class="opt en">${esc((c.options||[])[+c.answer]||"")}</span> <span class="kr">${esc(c.why_ko)}</span></div></div>`).join(""));
   const qz=S("quiz");if(qz.length)h+=sec("✍️","영작 연습","#2f5bff","#e6ecff",qz.map((q,k)=>`<div class="q"><b>${k+1}.</b> ${esc(q.ko)}<div class="blank"></div></div>`).join("")+`<div class="ans">정답 · ${qz.map((q,k)=>`${k+1}) <span class="en" style="font-weight:700;color:#5b6280">${esc(q.answer)}</span>`).join(" &nbsp; ")}</div>`);
   const sm=S("summary")[0];if(sm){let c="";if((sm.points_ko||[]).length)c+=`<ul class="goals">${sm.points_ko.map(p=>`<li>${esc(p)}</li>`).join("")}</ul>`;
@@ -780,8 +796,8 @@ function printNote(L,score,tries){
     if(sm.mission_ko)c+=`<div class="card mission"><h4 style="margin:0 0 4px">🎯 오늘의 미션</h4><div>${esc(sm.mission_ko)}</div></div>`;
     h+=sec("📌","수업 정리","#d6336c","#ffe3ec",c)}
   h+=`<div class="ft"><img src="${img("tiger","thumb")}" alt="">타이거튜터 · 엘리 선생님과 함께한 수업 노트</div></div>`;
-  const o=document.createElement("div");o.id="pnote";o.innerHTML=`<div class="pbar"><button type="button" id="pPrint">🖨️ 인쇄 / PDF로 저장</button><button type="button" class="g" id="pClose">닫기</button></div><div class="doc">${h}</div>`;
-  document.body.appendChild(o);document.getElementById("pClose").onclick=()=>o.remove();document.getElementById("pPrint").onclick=()=>window.print();
+  const o=document.createElement("div");o.id="pnote";o.innerHTML=`<div class="pbar"><button type="button" id="pPrint">${isMob()?"📄 PDF로 저장·공유":"🖨️ 인쇄 / PDF로 저장"}</button><button type="button" class="g" id="pClose">닫기</button></div><div class="doc">${h}</div>`;
+  document.body.appendChild(o);document.getElementById("pClose").onclick=()=>o.remove();document.getElementById("pPrint").onclick=()=>notePrint(o,L);
 }
 let reportNow=null;document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&reportNow)reportNow()});
 function runLesson(L){reportNow&&reportNow();
