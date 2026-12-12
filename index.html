@@ -67,7 +67,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
   /* 대화 단계: 말하는 쪽이 크게, 듣는 쪽은 작고 조금 흐리게 */
   .ebar.duo #ebT{width:96px;height:118px;z-index:2}.ebar.duo img.ep{width:58px;height:70px;opacity:.8;z-index:1}
   .ebar.duo.pt #ebT{width:60px;height:74px;opacity:.8;z-index:1}.ebar.duo.pt img.ep{right:-30px;width:96px;height:118px;opacity:1;z-index:2}
-  .ebar .et{flex:1;min-width:0;align-self:center;margin:0 0 10px;background:#fff;border-radius:18px 18px 18px 4px;padding:10px 13px;font-size:17px;line-height:1.35;font-weight:700;box-shadow:0 5px 0 rgba(0,0,0,.15);word-break:keep-all}
+  .ebar .et{flex:1;min-width:0;align-self:center;height:92px;box-sizing:border-box;overflow:hidden;margin:0 0 10px;background:#fff;border-radius:18px 18px 18px 4px;padding:10px 13px;font-size:17px;line-height:1.35;font-weight:700;box-shadow:0 5px 0 rgba(0,0,0,.15);word-break:keep-all}
   .ebar .et .em{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .ebar .et small{display:block;font-weight:400;font-size:12.5px;color:#5b6280;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* 맨 위 큰 화면도: 말하는 쪽이 크게 */
@@ -453,7 +453,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261213035900";
+const APPV="20261213040200";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
