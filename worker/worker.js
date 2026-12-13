@@ -309,6 +309,38 @@ function deepClean(v, depth = 0) {
   return null;
 }
 const LESSON_TYPES = ["intro", "dialogue", "reading", "expression", "words", "grammar", "check", "drill", "roleplay", "quiz", "summary"];
+/* 모델 대화 규칙: 목표 표현을 '전부' 억지로 넣다가 화제가 튀던 문제(골상학→축제 노래→떡볶이) 때문에 생김 */
+const DIALOGUE_RULES = `DIALOGUE RULES (most important for the dialogue):
+- ONE situation and ONE topic from the first line to the last. No topic jumps.
+- Every line answers or reacts to the line right before it, like a real conversation between two 중학생 friends.
+- Use the target expressions and the grammar point only where they fit naturally. It is fine if not every expression appears (the later steps teach each one). Never insert a sentence just to show the grammar.
+- Facts (history, science, dates, famous people) must be accurate. If unsure, choose an everyday school-life situation instead of facts.
+- At most one light joke, and it must follow from what was just said.
+- Before answering, read it once as a 중학생: if any line feels random or off-topic, rewrite it.`;
+/* 예전에 만든 강의의 대화만 새 규칙으로 다시 씀 (강의 전체를 다시 만들지 않음) */
+async function fixDialogue(env, steps, unit, lvl, ban) {
+  const d = (steps || []).find(x => x.type === "dialogue"); if (!d) return false;
+  const prompt = `You are a top Korean middle school English teacher. Rewrite the model dialogue of this lesson for 중${lvl} students.
+Unit: ${unit.name}
+${unit.func ? `Communicative functions: ${unit.func}\n` : ""}Target expressions: ${unit.ex.join(" | ") || "(see the lesson)"}
+${unit.grammar ? `Grammar: ${unit.grammar}\n` : ""}Partner name: ${clean(d.partner, 20) || "Mina"}
+Old dialogue (it jumps between topics; do NOT keep its problems): ${JSON.stringify((d.lines || []).map(x => x.en)).slice(0, 1500)}
+${DIALOGUE_RULES}
+Write 8-10 lines alternating between "Ellie" and the partner.
+Also write "teach_ko": what Ellie says ALOUD in Korean before the dialogue (${ban ? "반말, like \"자, 얘들아~\"" : "존댓말, like \"자, 여러분~\""}), 3-4 sentences: what situation it is and which expressions to listen for. Light and fun, no emoji.
+Return JSON {"say":"one short English line Ellie says to start","partner":"name","lines":[{"who":"Ellie" or the partner name,"en":"...","ko":"자연스러운 한국어 뜻"}],"teach_ko":"..."}`;
+  for (let t = 0; t < 2; t++) {
+    try {
+      const o = await claudeJSON(env, prompt, 6000, "claude-sonnet-5-5", "auto");
+      const lines = (Array.isArray(o && o.lines) ? o.lines : []).map(x => ({ who: clean(x.who, 20), en: clean(x.en, 300), ko: clean(x.ko, 300) })).filter(x => x.who && x.en);
+      if (lines.length < 6) continue;
+      d.lines = lines; if (o.partner) d.partner = clean(o.partner, 20); if (o.say) d.say = clean(o.say, 200);
+      if (String(o.teach_ko || "").trim()) d.teach_ko = clean(o.teach_ko, 1200);
+      return true;
+    } catch (e) {}
+  }
+  return false;
+}
 async function lesson(b, env, cors) {
   const u = b.unit || {}; const lvl = [1, 2, 3].includes(+b.lvl) ? +b.lvl : 2; const ban = b.tone === "ban";
   const unit = { name: clean(u.name, 80), ex: (u.ex || []).slice(0, 12).map(x => clean(x, 120)), words: (u.words || []).slice(0, 30).map(x => clean(x, 60)), text: clean(u.text, 3000), grammar: clean(u.grammar, 120), gex: clean(u.gex, 160), func: clean(u.func, 160), book: clean(u.book, 60), story: clean(u.story, 800) };
@@ -316,7 +348,10 @@ async function lesson(b, env, cors) {
   const key = "lesson:" + await sha(JSON.stringify([lvl, unit, 7, ban ? "ban" : "jon"]));
   if (env.DATA && !b.fresh) { const c = await env.DATA.get(key, "json");
     if (c) { const missing = Array.isArray(c.steps) && c.steps.some(x => x.type !== "intro" && !String(x.teach_ko || "").trim());
-      if (missing && !b.nofill) { if (await fillTeachAll(env, c.steps, ban, lvl, c.title || unit.name)) await env.DATA.put(key, JSON.stringify(c), { expirationTtl: 60 * 60 * 24 * 120 }); else c.fe = fillErr || "none"; }
+      let dirty = false;
+      if (missing && !b.nofill) { if (await fillTeachAll(env, c.steps, ban, lvl, c.title || unit.name)) dirty = true; else c.fe = fillErr || "none"; }
+      if (!c.dv && !b.nofill && Array.isArray(c.steps) && c.steps.some(x => x.type === "dialogue")) { if (await fixDialogue(env, c.steps, unit, lvl, ban)) { c.dv = 2; dirty = true; } }
+      if (dirty) await env.DATA.put(key, JSON.stringify(c), { expirationTtl: 60 * 60 * 24 * 120 });
       return json(c, 200, cors); } }
   const prompt = `You are a top Korean middle school English teacher with 20 years at a hakwon (학원). Write a COMPLETE, RICH 15-20 minute lesson for grade ${lvl} (중${lvl}) students, taught in an app by "Ellie", a cheerful tiger teacher. Students should feel they really learned something: explanations as clear, detailed and exam-aware as a great 학원 강사, not childish, not thin.
 
@@ -325,8 +360,10 @@ ${unit.func ? `Communicative functions (의사소통 기능): ${unit.func}\n` : 
 Grammar point(s): ${unit.grammar || "(choose the main grammar point that fits)"}${unit.gex ? ` — e.g. ${unit.gex}` : ""}
 Key words: ${unit.words.join(", ") || "(choose 8-10 useful words)"}
 ${unit.story ? `What the textbook's reading passage (본문) is about, summarized in Korean: ${unit.story}\n` : ""}${unit.text ? `The academy's own lesson material (base situations and vocabulary on it; do not copy long passages):\n${unit.text}\n` : ""}
+${DIALOGUE_RULES}
+
 MAKE IT FUN — middle schoolers said the lessons feel stiff. Be the teacher students actually like: playful, witty, a bit dramatic, never cringe or babyish.
-- Examples, dialogues, drills and quiz sentences use things 중학생 really care about: 급식 메뉴, 매점, 시험 기간, 수행평가, 체육대회, 수학여행, 게임, 웹툰, 아이돌 콘서트, 반려동물, 유튜브, 편의점 간식, 친구랑 떡볶이, 늦잠. Small funny twists are welcome (e.g. a cat who ignores homework, a friend who eats 3 bowls of 라면).
+- Examples, drills and quiz sentences use things 중학생 really care about (in the dialogue, pick only ONE of these as its situation; never mix several): 급식 메뉴, 매점, 시험 기간, 수행평가, 체육대회, 수학여행, 게임, 웹툰, 아이돌 콘서트, 반려동물, 유튜브, 편의점 간식, 친구랑 떡볶이, 늦잠. Small funny twists are welcome (e.g. a cat who ignores homework, a friend who eats 3 bowls of 라면).
 - In teach_ko, add one light joke, funny comparison or 암기 꿀팁/말장난 per expression or grammar step (e.g. "so ~ that은 '너무 ~해서 결국 ~했다'의 드라마 공식이야"), and react like a person ("이거 진짜 꿀팁", "다들 여기서 한 번씩 틀려").
 - Keep the content accurate and exam-ready; fun is the wrapping, not a replacement.
 Write ALL Korean in ${ban ? "friendly 반말 (like a fun, close 학원 쌤 or older sibling: \"~해\", \"~거든\", \"~지?\")" : "friendly, soft 존댓말"}. Fill every "~" blank with real words. English must be natural and level-appropriate.
@@ -335,7 +372,7 @@ Write ALL Korean in ${ban ? "friendly 반말 (like a fun, close 학원 쌤 or ol
 
 Steps, in this exact order:
 1. {"type":"intro","say":..,"title_ko":"오늘의 수업 제목","goals_ko":["오늘 배울 것 1","2","3"],"situation_ko":"이 표현들이 실제로 쓰이는 상황 2-3문장"}
-2. {"type":"dialogue","say":..,"partner":"a friend's English first name","lines":[{"who":"Ellie" or the partner name,"en":..,"ko":..}]} — 8-10 lines of a natural conversation that uses EVERY target expression and the grammar point.
+2. {"type":"dialogue","say":..,"partner":"a friend's English first name","lines":[{"who":"Ellie" or the partner name,"en":..,"ko":..}]} — 8-10 lines of ONE natural conversation that follows the DIALOGUE RULES below.
 2b. {"type":"reading","say":..,"title_en":"English title of the passage","title_ko":"제목 뜻","lines":[{"en":..,"ko":..}],"qs":[{"q_ko":"내용 확인 질문 (한국어)","options":["보기1","보기2","보기3","보기4"],"answer":0,"a_ko":"정답 해설 한 줄 (한국어)"}]} — an ORIGINAL reading passage like a textbook 본문: 10-14 sentences at 중${lvl} level, using the grammar point(s) at least 3 times naturally. ${unit.story || unit.text ? "Cover the SAME topic, situations and kind of characters as the reading described above so students recognize it, but write every sentence yourself in your own words, use different character names, and never reproduce the textbook text." : "Choose a topic that fits the unit."} 3 multiple-choice questions in "qs": 4 short Korean options each (one clearly correct from the passage, three plausible but wrong), "answer" = index 0-3 of the correct option, vary the correct position.
 3. One step per target expression: {"type":"expression","say":..,"en":"the expression","meaning_ko":"뜻","when_ko":"언제·누구에게 쓰는지 2-3문장","nuance_ko":"뉘앙스나 주의할 점","alternatives":[{"en":..,"ko":..}] (2-3 similar ways),"responses":[{"en":..,"ko":..}] (2-3 ways to answer it, if it is a question/offer; else useful follow-ups),"mistake":{"wrong":"a typical Korean-student error","right":"corrected","why_ko":"왜 틀렸는지"},"examples":[{"en":..,"ko":..}] (3)}
 4. {"type":"words","say":..,"items":[{"en":..,"ko":"뜻","ex":"short example sentence"}]} — 8-10 words.
@@ -366,7 +403,7 @@ Return the whole lesson as ONE JSON object: {"title":"Korean lesson title","step
       intro.teach_ko = ban ? `자, 얘들아 안녕! 오늘은 「${t0}」 단원이야.${g ? ` 오늘 배울 건 ${g}.` : ""} 하나씩 따라오면 시험에서도 자신 있게 쓸 수 있어. 그럼 시작해 보자!`
         : `자, 여러분 안녕하세요! 오늘은 「${t0}」 단원이에요.${g ? ` 오늘 배울 건 ${g}예요.` : ""} 하나씩 따라오면 시험에서도 자신 있게 쓸 수 있어요. 그럼 시작해 볼까요?`; } }
   await fillTeachAll(env, steps, ban, lvl, clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name);
-  const out = { v: 5, tf: 1, title: clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name, steps, m: used, w: why.slice(0, 300) };
+  const out = { v: 5, tf: 1, dv: 2, title: clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name, steps, m: used, w: why.slice(0, 300) };
   if (env.DATA) await env.DATA.put(key, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 120 });
   const res = json(out, 200, cors); res.headers.set("x-lesson", "new"); return res;
 }

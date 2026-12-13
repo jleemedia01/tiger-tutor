@@ -19,6 +19,10 @@ globalThis.fetch = async (url, opt) => {
   aiCalls++;
   const body = JSON.parse(opt.body); lastAI = body;
   const p = body.messages[0].content;
+  if (p.includes("Rewrite the model dialogue")) {
+    const lines = Array.from({ length: 8 }, (_, i) => ({ who: i % 2 ? "Mina" : "Ellie", en: "Line " + i + ".", ko: "줄 " + i }));
+    return new Response(JSON.stringify({ content: [{ type: "tool_use", input: { say: "Hi!", partner: "Mina", lines, teach_ko: "자, 대화 들어 보자." } }] }), { status: 200 });
+  }
   if (p.includes("For each lesson step")) {
     const items = [...p.matchAll(/"i":(\d+)/g)].map(m => ({ i: +m[1], teach_ko: "설명 " + m[1] }));
     return new Response(JSON.stringify({ content: [{ type: "tool_use", input: { items } }] }), { status: 200 });
@@ -155,6 +159,17 @@ await t("학원 진도 단원에 교재 이름(book)이 저장됨", async () => 
   const [st, d] = await call("/curriculum", { units: [{ id: "a1", name: "1강 5형식", book: "구문독해 Part 1", ex: ["x"] }], current: "a1" }, "TCHFAKE1");
   assert.equal(st, 200);
   assert.equal(d.units[0].book, "구문독해 Part 1");
+});
+
+await t("예전 강의의 대화는 처음 열 때 한 번만 새 규칙으로 다시 씀", async () => {
+  const unit = { name: "옛 단원", ex: ["May I ~?"], grammar: "수동태" };
+  const key = "lesson:" + (await (async () => { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([2, { name: "옛 단원", ex: ["May I ~?"], words: [], text: "", grammar: "수동태", gex: "", func: "", book: "", story: "" }, 7, "jon"]))); return [...new Uint8Array(d)].slice(0, 12).map(x => x.toString(16).padStart(2, "0")).join(""); })());
+  await DATA.put(key, JSON.stringify({ v: 5, title: "옛", steps: [{ type: "intro", teach_ko: "안녕" }, { type: "dialogue", partner: "Jake", teach_ko: "옛 설명", lines: [{ who: "Ellie", en: "Phrenology?", ko: "골상학?" }] }] }));
+  const [, a] = await call("/lesson", { lvl: 2, unit }, "MAINAC");
+  const d = a.steps.find(x => x.type === "dialogue");
+  assert.equal(d.lines.length, 8); assert.equal(a.dv, 2); assert.equal(d.teach_ko, "자, 대화 들어 보자.");
+  const n = aiCalls; const [, b2] = await call("/lesson", { lvl: 2, unit }, "MAINAC");
+  assert.equal(aiCalls, n); assert.equal(b2.dv, 2);
 });
 
 await t("서버 오류는 기록되고 /health 에 개수로 나옴", async () => {
