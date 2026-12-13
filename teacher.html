@@ -130,7 +130,7 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261213213000";
+const APPV="20261214013000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -312,6 +312,8 @@ function stuDetail(x){const st=x.stats||{n:0,w:0,fixes:[],used:{},days:[]};
   if((st.talks||[]).length){const ul=el("ul",{className:"fixl"});st.talks.slice(0,5).forEach(t=>{const li=el("li");li.append(el("b",{textContent:`${t.d} · ${t.unit||"자유 대화"}`}),el("div",{className:"note",textContent:`주고받기 ${t.n}번 · 영어로 ${t.s}문장${t.tot?` · 목표 표현 ${(t.used||[]).length}/${t.tot}개 사용`:""}`}));
       if((t.used||[]).length)li.append(el("div",{className:"note",textContent:"⭐ "+t.used.join(" / ")}));
       (t.fx||[]).forEach(f=>{const d=el("div");d.append(el("s",{textContent:f.said}),el("b",{className:"en",textContent:" → "+f.better}));if(f.why)d.append(el("div",{className:"note",textContent:f.why}));li.append(d)});ul.append(li)});sec("💬 오늘의 대화 요약",ul)}
+  if((st.writes||[]).length){const ul=el("ul",{className:"fixl"});st.writes.slice(0,5).forEach(w=>{const li=el("li");li.append(el("b",{textContent:`${w.d} · ${w.unit||"영작"} · ${w.n}문장`}));if(w.text)li.append(el("div",{className:"note en",textContent:w.text}));
+      (w.fx||[]).forEach(f=>{const d=el("div");d.append(el("s",{textContent:f.said}),el("b",{className:"en",textContent:" → "+f.better}));if(f.why)d.append(el("div",{className:"note",textContent:f.why}));li.append(d)});ul.append(li)});sec("📝 영작 기록 (단원 끝 미션)",ul)}
   if((st.fixes||[]).length){const ul=el("ul",{className:"fixl"});st.fixes.slice(0,15).forEach(f=>{const li=el("li");li.append(el("s",{textContent:f.said}),el("b",{className:"en",textContent:"→ "+f.better}));if(f.why)li.append(el("div",{className:"note",textContent:f.why}));ul.append(li)});sec("✏️ 최근 교정",ul)}
   const used=Object.entries(st.used||{});if(used.length){const ul=el("ul",{className:"fixl"});used.forEach(([u,a])=>ul.append(el("li",{textContent:`${u}: ${a.join(" / ")}`})));sec("✅ 사용한 목표 표현",ul)}
   {const fl=st.flags||{};const N={safety:"💛 도움이 필요해 보이는 말",bad:"🚫 욕설·혐오 표현",counsel:"🗣️ 개인 상담 요청",offtopic:"📵 학습과 관계없는 요청"};

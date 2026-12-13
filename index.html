@@ -460,7 +460,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261214003000";
+const APPV="20261214013000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -834,6 +834,9 @@ $("f").addEventListener("submit",async e=>{
     if(a.fix&&a.fix.better&&nrm(a.fix.better)===nrm(text))a.fix=null; /* 마침표·대소문자만 다르면 고칠 것 없음 */
     if(a.fix&&a.fix.better&&a.flag!=="bad"){const f=document.createElement("div");f.className="fix";const b=document.createElement("b");b.textContent=String(a.fix.better);f.append(askedKo?K("💡 영어로는 이렇게 말해요","💡 영어로는 이렇게 말해"):K("✏️ 이렇게 말하면 더 자연스러워요","✏️ 이렇게 말하면 더 자연스러워"),b,String(a.fix.why||""));chat.appendChild(f);st.fixes.push({better:String(a.fix.better),why:String(a.fix.why||"")});tk.fx.push({said:text,better:String(a.fix.better),why:String(a.fix.why||"")})}
     else if(a.cheer){const c=document.createElement("div");c.className="cheer";c.textContent=String(a.cheer);chat.appendChild(c)}
+    const isMission=!!(prac&&prac.steps[prac.k]&&prac.steps[prac.k].mission);
+    const fxs=isMission&&Array.isArray(a.fixes)?a.fixes.filter(f=>f&&f.better&&nrm(f.better)!==nrm(f.said)):[];
+    if(isMission){fxs.slice(a.fix?1:0).forEach(x=>{const f=document.createElement("div");f.className="fix";const b=document.createElement("b");b.textContent=String(x.better);f.append(K("✏️ 이렇게 말하면 더 자연스러워요","✏️ 이렇게 말하면 더 자연스러워"),b,String(x.why||""));chat.appendChild(f);st.fixes.push({better:String(x.better),why:String(x.why||"")});tk.fx.push({said:String(x.said||""),better:String(x.better),why:String(x.why||"")})})}
     const before=usedSet.size,fresh=[];
     if(cur&&Array.isArray(a.used))a.used.forEach(i=>{if(Number.isInteger(i)&&i>=0&&i<cur.ex.length){if(!usedSet.has(i))fresh.push(cur.ex[i]);usedSet.add(i);tk.used.add(cur.ex[i])}});
     if(a.used&&a.used.length&&cur&&!a.flag){const g=document.createElement("div");g.className="goalstar";g.textContent="⭐ "+K("목표 표현 사용!","목표 표현 사용!")+" "+(fresh.length?fresh.join(" / "):a.used.filter(i=>cur.ex[i]).map(i=>cur.ex[i]).join(" / "));chat.appendChild(g)}
@@ -844,6 +847,7 @@ $("f").addEventListener("submit",async e=>{
     add("ai",reply,null,ko,v);hist.push({r:"Ellie",t:reply});show(reply,String(a.cheer||""),v);autoSpeak(v);
     if(prac&&!askedKo){const c=prac.steps[prac.k],n=prac.steps[prac.k+1];
       if(c.mission){const ns=text.split(/[.!?\n]+/).filter(x=>(x.match(/[A-Za-z']+/g)||[]).length>=3).length;
+        if(API&&ns>=1){const wu=[...tk.used];try{apiFetch("/progress",{method:"POST",headers:headers(),keepalive:true,body:JSON.stringify({writing:{unit:(cur&&cur.name)||"",n:ns,text:text.slice(0,500),used:wu,fx:fxs.length?fxs:(a.fix&&a.fix.better?[{said:text.slice(0,200),better:a.fix.better,why:a.fix.why||""}]:[])}})}).catch(()=>{})}catch(e){}}
         if(ns>=3)setTimeout(()=>pracNext(false),600);else guide(K(`지금 ${ns}문장이에요. 세 문장이 되게 더 써서 보내 주세요!`,`지금 ${ns}문장이야. 세 문장 되게 더 써서 보내 줘!`))}
       else if(!n||n.mission)setTimeout(()=>pracNext(false),600);
       else if(nrm(reply).includes(nrm(n.q).slice(0,24)))pracNext(false);}
@@ -1224,7 +1228,8 @@ function runLesson(L,start){reportNow&&reportNow();
       if(c){seen.add(c[0]);steps.push({q:c[0],ko:c[1]||"",hints:(e.responses||[]).map(x=>x.en).filter(x=>x&&!/~/.test(x)).slice(0,2)})}
       if(steps.length>=3)break}
     if(!steps.length)steps.push({q:"What did you learn today? Tell me one sentence!",ko:"오늘 뭐 배웠어? 한 문장으로 말해 줘!",hints:[]});
-    const ms=L.steps.find(x=>x.mission_ko)?.mission_ko;if(ms)steps.push({mission:true,q:"Last mission! Write 3 sentences in English.",ko:ms,hints:[]});
+    const ms0=L.steps.find(x=>x.mission_ko)?.mission_ko||"오늘 배운 표현으로 영어 3문장 써 보기";const tgt=(L.steps.filter(x=>x.type==="expression").map(x=>x.en).filter(x=>x&&x.length<60).slice(0,2));
+    steps.push({mission:true,q:"Last mission! Write 3 sentences in English.",ko:ms0+(tgt.length?" (쓸 표현: "+tgt.join(" / ")+")":""),hints:[]});
     prac={steps,k:0,done};pracBar();
     const s0=steps[0],say="Great job today! Now let's use it. "+s0.q,open="[excited] "+say;
     add("ai",say,null,s0.ko,open);hist.push({r:"Ellie",t:say});

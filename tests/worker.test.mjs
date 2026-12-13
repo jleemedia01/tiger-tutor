@@ -132,6 +132,21 @@ await t("오늘의 대화 요약: 글만 저장, 같은 id는 덮어쓰기, 선�
   assert.equal(tk.length, 1); assert.equal(tk[0].n, 7); assert.equal(tk[0].fx.length, 1); assert.equal(tk[0].fx[0].audio, undefined);
 });
 
+// ---------- 영작 첨삭 (B4) ----------
+await t("영작: 문장별 교정이 학생 기록·학부모 리포트에 남음", async () => {
+  const mission = { q: "오늘 표현으로 3문장", mission: true, n: 4, total: 4 };
+  const r = await call("/chat", { lvl: 2, topic: "x", practice: mission, hist: [{ r: "Student", t: "I go school. May I sit? She like pizza." }] }, tok);
+  assert.match(lastAI.messages[0].content, /sentence by sentence/);
+  assert.ok(lastAI.tools[0].input_schema.properties.fixes);
+  await call("/progress", { writing: { unit: "8과 Welcome", n: 3, text: "I go school. May I sit? She like pizza.", used: ["May I ~?"], fx: [{ said: "I go school.", better: "I go to school.", why: "to가 필요해요" }, { said: "She like pizza.", better: "She likes pizza.", why: "3인칭 단수 s", audio: "x" }, { said: "", better: "" }] } }, tok);
+  await call("/progress", { writing: { unit: "8과 Welcome", n: 3, text: "again", fx: [{ said: "a", better: "b", why: "c" }] } }, tok); // 같은 날 같은 단원은 덮어씀
+  const [, L0] = await call("/students", null, "TCHFAKE1"); const me = L0.students.find(x => x.name === "테스트"); assert.equal(me.stats.writes.length, 1); assert.equal(me.stats.writes[0].text, "again");
+  await call("/progress", { writing: { unit: "9과", n: 3, text: "x", fx: [{ said: "I go school.", better: "I go to school.", why: "to가 필요해요" }] } }, tok);
+  const [, o] = await call("/students", { share: { code: me.code, week: kdayT } }, "TCHFAKE1"); const rp = (await handleReport(o.share.tok))[1];
+  assert.equal(rp.writing.count, 2); assert.equal(rp.writing.sentences, 6); assert.ok(rp.fixes.some(f => f.better === "I go to school."));
+  assert.ok(!JSON.stringify(rp).includes("audio"));
+});
+
 // ---------- 원장님 체험 ----------
 await t("체험: 로그인 없이 시작, 샘플 단원만, 대화 15번 상한, 다른 기능·학원 정보 막힘", async () => {
   const [s0, d0] = await call("/trial/start", {}); assert.equal(s0, 200); const dt = d0.token; assert.match(dt, /^D[A-Z0-9]{24}$/);

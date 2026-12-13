@@ -44,6 +44,7 @@ async function load(){
   if(R.units.length){const u=E("ul");R.units.forEach(x=>u.append(E("li","",x)));d.append(u)}else d.append(E("p","none","이번 주에 끝낸 단원이 아직 없어요."));
   d.append(E("h2","","사용한 목표 표현"));
   if(R.used.length){const u=E("ul");R.used.forEach(x=>u.append(E("li","",x)));d.append(u)}else d.append(E("p","none","아직 기록이 없어요."));
+  if(R.writing&&R.writing.count){d.append(E("h2","","이번 주 영작"));d.append(E("p","",`단원 끝 영작 미션 ${R.writing.count}번 · 영어 ${R.writing.sentences}문장 작성`+(R.writing.units.length?" ("+R.writing.units.join(", ")+")":"")))}
   d.append(E("h2","","대표 교정"));
   if(R.fixes.length)R.fixes.forEach(f=>{const x=E("div","fx");x.append(E("s","",f.said),E("b","","→ "+f.better));if(f.why)x.append(E("small","",f.why));d.append(x)});else d.append(E("p","none","이번 주 교정 기록이 없어요."));
   d.append(E("h2","","선생님 한마디"));

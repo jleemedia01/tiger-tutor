@@ -58,7 +58,8 @@ ${ls}
     const pq = String(b.practice.q || "").slice(0, 300), pn = String(b.practice.next || "").slice(0, 300);
     if (b.practice.mission) pracCtx = `
 THE STUDENT IS DOING THE LESSON'S FINAL WRITING MISSION: "${pq}". Their message is their answer (about 3 English sentences).
-- Check it like a kind tutor: praise what is good in one short sentence, put the single most important correction in "fix" (null if it is fine).
+- Check it like a kind tutor, sentence by sentence: praise what is good in one short sentence. Then list EVERY sentence of theirs that has a real mistake or is clearly unnatural (at most 3) in "fixes": {"said": their sentence exactly as written, "better": the corrected sentence, "why": one short Korean sentence explaining it}. Fix only real mistakes (never only capitalization or punctuation). Put the first one also in "fix". If everything is fine, fixes = [] and fix = null.
+- In "used", list the indexes of target expressions they used correctly.
 - If they wrote 3 or more English sentences, celebrate that the mission is complete. If fewer, say how many more to write.
 - Do not ask a new question. Keep reply to 2 short sentences.
 `;
@@ -102,6 +103,7 @@ const REPLY_TOOL = { name: "reply", description: "Ellie's next turn in the conve
   input_schema: { type: "object", required: ["voice"], properties: {
     voice: { type: "string", description: "Ellie's reply: simple English with 1-3 ElevenLabs audio tags like [excited]; in Korean only when the special-message rules say so" },
     fix: { type: ["object", "null"], properties: { better: { type: "string" }, why: { type: "string", description: "한국어 한 문장" } } },
+    fixes: { type: "array", description: "only in the final writing mission: one entry per sentence that needs a correction (max 3)", items: { type: "object", properties: { said: { type: "string" }, better: { type: "string" }, why: { type: "string", description: "한국어 한 문장" } } } },
     cheer: { type: "string", description: "짧은 한국어 칭찬 5~12자" },
     used: { type: "array", items: { type: "integer" } },
     flag: { type: "string", enum: ["", "offtopic", "bad", "counsel", "safety"], description: "special message type, empty for normal English practice" },
@@ -146,7 +148,7 @@ function parseReply(text) {
     o = { voice: field("voice") || field("reply") || (s < 0 ? t : ""), cheer: field("cheer"), fix: null, used: [] };
   }
   const voice = String(o.voice || o.reply || "Haha, tell me more!");
-  return { reply: o.reply ? String(o.reply) : stripTags(voice) || "Haha, tell me more!", voice, ko: o.ko || "", fix: o.fix || null, cheer: o.flag ? "" : (o.cheer || ""), used: Array.isArray(o.used) ? o.used : [], flag: ["offtopic", "bad", "counsel", "safety"].includes(o.flag) ? o.flag : "", risk: ["low", "medium", "high"].includes(o.risk) ? o.risk : "", alert_ko: String(o.alert_ko || "").slice(0, 200) };
+  return { reply: o.reply ? String(o.reply) : stripTags(voice) || "Haha, tell me more!", voice, ko: o.ko || "", fix: o.fix || (Array.isArray(o.fixes) && o.fixes[0] ? { better: String(o.fixes[0].better || ""), why: String(o.fixes[0].why || "") } : null), fixes: (Array.isArray(o.fixes) ? o.fixes : []).slice(0, 3).filter(f => f && f.better).map(f => ({ said: String(f.said || "").slice(0, 200), better: String(f.better).slice(0, 200), why: String(f.why || "").slice(0, 200) })), cheer: o.flag ? "" : (o.cheer || ""), used: Array.isArray(o.used) ? o.used : [], flag: ["offtopic", "bad", "counsel", "safety"].includes(o.flag) ? o.flag : "", risk: ["low", "medium", "high"].includes(o.risk) ? o.risk : "", alert_ko: String(o.alert_ko || "").slice(0, 200) };
 }
 
 // 한국어가 대부분인 문장은 타입캐스트(한국어 성우)로, 영어는 일레븐랩스로 읽는다.
@@ -580,7 +582,8 @@ async function recordStats(env, code, b, out) {
   if (out.flag) { st.flags = st.flags || {}; st.flags[out.flag] = (st.flags[out.flag] || 0) + 1; st.flagLog = [{ t: out.flag, at: Date.now() }, ...(st.flagLog || [])].slice(0, 20); }
   const nrm = x => String(x || "").toLowerCase().replace(/[^a-z0-9가-힣]+/g, "");
   if (out.fix && out.fix.better && nrm(out.fix.better) === nrm(said)) out.fix = null;
-  if (out.fix && out.fix.better && out.flag !== "bad") { st.fixes.unshift({ said: clean(said, 200), better: clean(out.fix.better, 200), why: clean(out.fix.why, 200), at: Date.now() }); st.fixes = st.fixes.slice(0, 30); }
+  if (out.fixes && out.fixes.length && b.practice && b.practice.mission) { out.fixes.forEach(f => { if (nrm(f.better) !== nrm(f.said)) st.fixes.unshift({ said: clean(f.said, 200), better: clean(f.better, 200), why: clean(f.why, 200), at: Date.now() }); }); st.fixes = st.fixes.slice(0, 30); }
+  else if (out.fix && out.fix.better && out.flag !== "bad") { st.fixes.unshift({ said: clean(said, 200), better: clean(out.fix.better, 200), why: clean(out.fix.why, 200), at: Date.now() }); st.fixes = st.fixes.slice(0, 30); }
   if (b.cur && Array.isArray(b.cur.ex) && Array.isArray(out.used)) {
     const u = clean(b.cur.name, 80) || "단원"; const set = new Set(st.used[u] || []);
     out.used.forEach(i => { if (Number.isInteger(i) && b.cur.ex[i]) set.add(clean(b.cur.ex[i], 120)); });
@@ -660,11 +663,13 @@ async function buildReport(env, aid, code, week) {
   const used = [...new Set(talks.flatMap(t => t.used || []))].slice(0, 12);
   const seen = new Set(), fixes = [];
   const addFx = f => { const k = String(f.better).toLowerCase(); if (f.better && !seen.has(k) && fixes.length < 3) { seen.add(k); fixes.push({ said: clean(f.said, 200), better: clean(f.better, 200), why: clean(f.why, 200) }); } };
+  const writes = (st.writes || []).filter(w => inW(w.d));
+  writes.forEach(w => (w.fx || []).forEach(addFx));
   talks.forEach(t => (t.fx || []).forEach(addFx));
   (st.fixes || []).filter(f => f.at && inW(dayOf(f.at))).forEach(addFx);
   const units = (st.lessons || []).filter(l => l.of && l.step >= l.of && l.at && inW(dayOf(l.at))).map(l => clean(l.u || l.t, 80));
   const ac = aid === "main" ? "" : ((await getAcademies(env))[aid] || {}).name || "";
-  return { name: me.name, academy: clean(ac, 40), week, end, days: (st.days || []).filter(inW).length, spoken, words, talks: talks.length, units: [...new Set(units)], used, fixes, comment: clean((me.cmt || {})[week], 300) };
+  return { name: me.name, academy: clean(ac, 40), week, end, days: (st.days || []).filter(inW).length, spoken, words, talks: talks.length, units: [...new Set(units)], used, fixes, writing: { count: writes.length, sentences: writes.reduce((a, w) => a + (w.n || 0), 0), units: [...new Set(writes.map(w => w.unit).filter(Boolean))].slice(0, 6) }, comment: clean((me.cmt || {})[week], 300) };
 }
 async function progress(env, code, b) {
   const key = "stats:" + code;
@@ -683,7 +688,15 @@ async function progress(env, code, b) {
     if (!st.days || st.days[0] !== e.d) st.days = [e.d, ...(st.days || [])].slice(0, 60);
     st.last = Date.now();
   }
-  const title = clean(b.title, 120); if (!title) { if ("resume" in b || b.talk) await env.DATA.put(key, JSON.stringify(st)); return; }
+  if (b.writing && typeof b.writing === "object") { // 단원 끝 영작: 글과 교정만 저장 (같은 날 같은 단원은 덮어씀)
+    const w = b.writing, d0 = kday(), un = clean(w.unit, 80);
+    const e = { d: d0, at: Date.now(), unit: un, n: Math.max(0, Math.min(20, Math.floor(+w.n || 0))), text: clean(w.text, 500), used: (Array.isArray(w.used) ? w.used : []).slice(0, 8).map(x => clean(x, 120)),
+      fx: (Array.isArray(w.fx) ? w.fx : []).slice(0, 3).map(f => ({ said: clean(f && f.said, 200), better: clean(f && f.better, 200), why: clean(f && f.why, 200) })).filter(f => f.better) };
+    st.writes = [e, ...(Array.isArray(st.writes) ? st.writes : []).filter(x => !(x.d === d0 && x.unit === un))].slice(0, 12);
+    if (!st.days || st.days[0] !== d0) st.days = [d0, ...(st.days || [])].slice(0, 60);
+    st.last = Date.now();
+  }
+  const title = clean(b.title, 120); if (!title) { if ("resume" in b || b.talk || b.writing) await env.DATA.put(key, JSON.stringify(st)); return; }
   const num = (v, max) => Math.max(0, Math.min(max, Math.floor(+v || 0)));
   const L = Array.isArray(st.lessons) ? st.lessons : [];
   let e = L.find(x => x.t === title);
