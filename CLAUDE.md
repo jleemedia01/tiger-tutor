@@ -32,6 +32,20 @@
 13. `scripts/prewarm.mjs`(강의 미리 만들기)는 단원 내용을 `setUnit()`과 똑같이 만들어야 저장된 강의가 쓰인다. 말투(jon/ban)마다 따로 만들어져 비용이 든다 — 사용자 동의 없이 돌리지 말 것.
 14. 강의 모델 대화는 `DIALOGUE_RULES`(한 상황·앞말에 대답·문법 억지로 넣지 않기), 읽기 본문은 `READING_RULES`(실제 역사·과학은 실제 인물·사실 그대로, 교재 문장 베끼지 않기), 전체는 `FACT_RULE`을 따른다. 예전 강의(`dv`/`rv` 없음)는 처음 열 때 `fixDialogue`·`fixReading`이 그 단계만 다시 쓰고 `dv:2`/`rv:2`로 저장(강의 1개당 한 번, 작은 비용).
 
+## 최근 추가한 기능 (연습 서버 확인 후 main 반영 대기 중일 수 있음 — `git log`로 확인)
+- **학생 대화 요약(A1):** `index.html`의 `tk`·`showRecap()`이 `/progress {talk}`로 보냄 → `st.talks`(최대 20, 글만). 선생님 화면 학생 상세 "💬 오늘의 대화 요약".
+- **학부모 리포트(B1):** `report.html`(밝은 인쇄용). 선생님이 `/students {share:{code,week}}`로 링크 생성 → 토큰 `share:<48hex>`(KV, 30일, 학생당 1개, 새로 만들면 옛 링크 삭제, 학생 삭제 시 같이 삭제). 공개 `GET /report?t=` 는 그 학생 1명의 한 주치만 반환(다른 학생 정보 절대 없음). 선생님 코멘트 `cmt[주]`. 문자·카톡 자동 발송은 만들지 않음(복사만).
+- **반·과제(B2):** KV `groups:<aid>` = `{groups:[{id,name,members,assign:[…],perf:[…]}]}`. `/groups` GET·POST(선생님만). 학생은 `/me`의 `tasks`·`perf`로 봄. 과제 완료는 `taskState`(강의 끝까지 + 대화 3번, 과제 낸 뒤 기록만).
+- **내신 말하기 수행평가:** 반마다 `perf`(주제·조건·질문≤5·마감). 학생이 시작하면 기존 `/chat`으로 질문(`practice`+`perf`), 마지막 답에서 같은 호출이 `rubric`(내용·정확성·유창성 1~5)을 돌려줌 → `st.perf[id]`(최신 1개 덮어씀). 추가 AI 호출 없음. 글자(STT) 기준이라 발음 점수 아님.
+- **원장님 체험(A3):** `trial.html` → `index.html?trial=1` → `/trial/start`가 `D…` 토큰(4시간, 학원 정보·코드·연락처 없음). 샘플 단원 1개(`DEMO_UNIT`)만, 허용 경로 제한, 상한 `DEMO_CAPS`(체험당/하루: 대화 15/200, 음성 60/300 …, env `DEMO_CAPS`로 조정). 횟수는 **요청마다 새 키** `dc:<토큰>:<종류>:…`(4h)·`dd:<날짜>:…`(3d)로 쓰고 `list`로 세어 상한 확인(같은 키 반복 쓰기 금지 규칙 때문). 백업에서 제외.
+- **선생님 화면 탭:** ☀️오늘(어제 안 한 학생·과제 미완료·알림 + 학부모 문구 복사, 계산은 화면에서) · 🚀시작하기(학원 이름·교과서·명단 붙여넣기→`/students {addMany}`·안내문+QR(`qr.js`, MIT)) · 교과 과정 · 학생 관리 · 반·과제 · 알림. 학생이 0명이면 시작하기, 있으면 오늘이 첫 화면.
+- **학원 이름:** 선생님이 `/students {academyName}`으로 변경(일반 학원은 `academies` 문서, 기본(테스트) 학원은 KV `acname:main`). 같은 이름의 다른 학원은 거절. 학생 화면 맨 위(`#acName`)·탭 제목에 표시.
+- **교재 추출 다듬기(A4):** `guardUnit()`이 교재 문장 그대로인 예문·긴 요약을 걸러 냄, 단원에 `exs`(새 예문)·`review`(선생님 확인 전). 교재 본문을 넣지 말 것.
+- **영작·단어시험지·받아쓰기(B3·B4):** 마지막 미션은 문장별 교정(`fixes`) → `st.writes`(최대 12). 강의 끝 단어 시험지·받아쓰기는 화면에서만 만들고 서버에 저장하지 않음.
+- **연습 서버 전용(env `STAGING`):** ① Origin 없는 `Sec-Fetch-Site: same-origin` 요청 허용(화면·서버가 같은 주소라서; 실제 서버는 그대로 403) ② `POST /sample` + 선생님 화면 "샘플 데이터 넣기" 버튼(가상 학생 6명·반·과제·수행평가·어제 기록; 실제 서버는 서버가 403, 버튼도 안 보임) ③ 학원 `테스트`/이름 `테스트`/`0000` 로그인은 학생이 없으면 자동 생성(`lid==="main"`).
+- **새 KV 키 정리:** `groups:<aid>` · `share:<tok>` · `demo:<tok>` · `dc:…` · `dd:…` · `acname:main`. 학생 문서 새 필드 `cmt`·`share`·`sample`, 통계 새 필드 `dn`·`talks`·`writes`·`tu`·`perf`. 백업 제외 접두어: `tts: lesson: sess: err: demo: dc: dd:`.
+- **배포 메모:** 새 화면 파일은 `.github/workflows/staging.yml`의 복사 목록에도 넣을 것(`report.html`·`trial.html`·`qr.js` 포함됨). `report.html`·`trial.html`은 APPV 검사 예외.
+
 ## 감시·백업
 - 매시간 `.github/workflows/monitor.yml`이 화면·서버·KV·오류 수·백업 시각을 확인, 문제면 실패 → GitHub가 저장소 주인에게 메일.
 - 서버 오류(500대·예외)는 `err:YYYYMMDDHH` 키로 시간별 집계, `/health`에 `errors:{hour,day}`.
@@ -50,4 +64,4 @@
 - 화면 확인: `python3 -m http.server 8765` + Playwright, `/lesson`·`/me` 등은 가짜 응답(route)으로.
 
 ## 주요 서버 경로
-`/login`(학원 이름·코드 + 이름 + 비밀번호 → 세션 토큰 `S…`) · `/me`(이어 보기 위치 포함) · `/chat` · `/lesson` · `/check`(말하기 채점) · `/tts` · `/stt` · `/translate` · `/progress`(진도·이어 보기) · `/students` `/curriculum` `/alerts`(선생님) · `/admin`(운영자) · `/health`
+`/login`(학원 이름·코드 + 이름 + 비밀번호 → 세션 토큰 `S…`) · `/me`(이어 보기 위치 포함) · `/chat` · `/lesson` · `/check`(말하기 채점) · `/tts` · `/stt` · `/translate` · `/progress`(진도·이어 보기) · `/students` `/curriculum` `/alerts`(선생님) · `/admin`(운영자) · `/health` · `/report`(공개, 토큰) · `/trial/start` · `/groups` · `/sample`(연습 서버 전용) · `/report`(공개·토큰) · `/trial/start` · `/groups` · `/sample`(연습 서버 전용)
