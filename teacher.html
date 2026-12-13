@@ -78,7 +78,7 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
 #stat{flex:1;font-size:14px;color:var(--mute)}
 .photo{position:relative;overflow:hidden}.photo input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .hidden{display:none}
-.tabs{display:flex;gap:6px;margin:4px 0 12px}.tabs button[aria-pressed=true]{background:var(--blue);color:#fff}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}.tabs button{flex:1 1 auto;white-space:nowrap}.tabs button[aria-pressed=true]{background:var(--blue);color:#fff}
 .stu{border:2px solid var(--line);border-radius:16px;padding:12px 14px;margin:10px 0;background:var(--card)}
 .stu .code{font:800 24px Nunito,monospace;letter-spacing:3px;color:var(--coral)}
 .nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0}.nums div{background:var(--bg);border-radius:10px;padding:6px;text-align:center;font-size:13px}.nums b{display:block;font:800 20px Nunito,sans-serif;color:var(--blue)}
@@ -86,7 +86,7 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
 .stu li{margin:4px 0;font-size:14px}
 .unit button{background:var(--bg);border:2px solid var(--line)}
 .ugrp{margin:14px 4px 4px;font-weight:800;font-size:14px;color:var(--blue,#2b59ff)}
-.stepbox{border:1px solid #d9def2;border-radius:14px;padding:12px 14px;margin:12px 0;background:#fff}.stepbox h3{margin:0 0 8px;font-size:17px}.stepbox textarea{width:100%;box-sizing:border-box}
+.stepbox{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:12px 0;background:light-dark(#fff,#161e45);color:var(--ink)}.stepbox h3{margin:0 0 8px;font-size:17px}.stepbox textarea{width:100%;box-sizing:border-box}
 </style>
 </head>
 <body>
@@ -123,7 +123,7 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
     <div class="stepbox"><h3>③ 학생·학부모 안내문</h3>
       <p class="note" id="stGuideNote">학생이 한 명 이상 있으면 만들어져요.</p>
       <div id="stGuide" class="hidden">
-        <div class="row" style="align-items:flex-start"><div style="flex:1"><label for="stTxtS">학생용 (카톡에 붙여 넣기)</label><textarea id="stTxtS" rows="9"></textarea><button type="button" id="stCpS">학생용 복사</button></div><div style="text-align:center"><img id="stQr" alt="접속 QR" style="width:150px;height:150px;image-rendering:pixelated;border:1px solid #ddd;border-radius:8px;background:#fff"><div class="note">QR · 종이에 붙이거나 화면에 띄워 주세요</div></div></div>
+        <div class="row" style="align-items:flex-start;flex-wrap:wrap"><div style="flex:1 1 100%;min-width:0"><label for="stTxtS">학생용 (카톡에 붙여 넣기)</label><textarea id="stTxtS" rows="9"></textarea><button type="button" id="stCpS">학생용 복사</button></div><div style="text-align:center"><img id="stQr" alt="접속 QR" style="width:150px;height:150px;image-rendering:pixelated;border:1px solid #ddd;border-radius:8px;background:#fff"><div class="note">QR · 종이에 붙이거나 화면에 띄워 주세요</div></div></div>
         <label for="stTxtP" style="margin-top:10px">학부모용</label><textarea id="stTxtP" rows="7"></textarea>
         <div class="row" style="margin-top:6px"><button type="button" id="stCpP">학부모용 복사</button><button type="button" id="stCpL">학생 코드표 복사 (엑셀용)</button></div>
         <p class="note" id="stCpMsg"></p></div></div>
@@ -156,7 +156,7 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261214070000";
+const APPV="20261214082000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -282,8 +282,8 @@ function drawGroups(){const nb=$("gNew");nb.textContent="";const ni=el("input",{
     const ml=el("div",{style:"display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0"});STU.forEach(x=>{const lb=el("label",{style:"display:flex;gap:4px;align-items:center"}),cb=el("input",{type:"checkbox",checked:g.members.includes(x.code)});cb.onchange=()=>{g.members=cb.checked?[...new Set([...g.members,x.code])]:g.members.filter(c=>c!==x.code)};lb.append(cb,x.name);ml.append(lb)});
     const sv=el("button",{type:"button",className:"blue",textContent:"학생 저장"});sv.onclick=()=>saveGroups("학생을 저장했어요.");mem.append(ml,sv);card.append(mem);
     (g.assign||[]).forEach(a=>{const S=(GST[g.id]||{})[a.id]||{},codes=g.members.filter(nm),grp={done:[],doing:[],none:[]};codes.forEach(c=>(grp[(S[c]||{state:"none"}).state]||grp.none).push(nm(c)));
-      const ac=el("div",{className:"acard"});const top=el("div",{className:"row"});
-      top.append(el("b",{style:"flex:1",textContent:`📌 ${a.unit.name}`}),el("span",{className:"note",textContent:(a.due?`마감 ${a.due}`:"마감 없음")}));
+      const ac=el("div",{className:"acard"});const top=el("div",{className:"row",style:"flex-wrap:wrap"});
+      top.append(el("b",{style:"flex:1 1 160px;min-width:0",textContent:`📌 ${a.unit.name}`}),el("span",{className:"note",textContent:(a.due?`마감 ${a.due}`:"마감 없음")}));
       const rm=el("button",{type:"button",textContent:"✕",style:"min-height:32px;padding:0 10px"});rm.onclick=()=>{g.assign=g.assign.filter(x=>x!==a);saveGroups("과제를 지웠어요.")};top.append(rm);ac.append(top);
       ac.append(el("div",{className:"note",textContent:(a.steps||[]).map(x=>STEPN[x]).join(" + ")}));
       const bar=el("div",{className:"lbar2"}),f=el("i");f.style.width=(codes.length?Math.round(100*grp.done.length/codes.length):0)+"%";bar.append(f);ac.append(bar);
@@ -291,16 +291,16 @@ function drawGroups(){const nb=$("gNew");nb.textContent="";const ni=el("input",{
       [["✅ 완료",grp.done],["⏳ 진행 중",grp.doing],["⬜ 미시작",grp.none]].forEach(([l,a2])=>{if(a2.length)ac.append(el("div",{className:"note",textContent:`${l}: ${a2.join(", ")}`}))});card.append(ac)});
     /* 🎤 내신 말하기 수행평가 대비 */
     (g.perf||[]).forEach(pf=>{const R=(GPS[g.id]||{})[pf.id]||{},codes=g.members.filter(nm),done=codes.filter(c=>R[c]);
-      const pc=el("div",{className:"acard"});const top=el("div",{className:"row"});top.append(el("b",{style:"flex:1",textContent:`🎤 ${pf.title}`}),el("span",{className:"note",textContent:`질문 ${pf.qs.length}개 · 연습한 학생 ${done.length}/${codes.length}`+(pf.due?` · 마감 ${pf.due}`:"")}));
+      const pc=el("div",{className:"acard"});const top=el("div",{className:"row",style:"flex-wrap:wrap"});top.append(el("b",{style:"flex:1 1 160px;min-width:0",textContent:`🎤 ${pf.title}`}),el("span",{className:"note",textContent:`질문 ${pf.qs.length}개 · 연습한 학생 ${done.length}/${codes.length}`+(pf.due?` · 마감 ${pf.due}`:"")}));
       const rm=el("button",{type:"button",textContent:"✕",style:"min-height:32px;padding:0 10px"});rm.onclick=()=>{if(!confirm("이 수행평가 연습을 지울까요? 학생 화면에서도 사라져요."))return;g.perf=g.perf.filter(x=>x!==pf);saveGroups("수행평가 연습을 지웠어요.")};top.append(rm);pc.append(top);
       if(pf.conds)pc.append(el("div",{className:"note",textContent:"📋 "+pf.conds}));
-      const tb=el("table",{style:"width:100%;border-collapse:collapse;font-size:14px;margin-top:6px"});
+      const tb=el("table",{style:"width:100%;border-collapse:collapse;font-size:13px;margin-top:6px"});
       const star=v=>"★".repeat(v||0)+"☆".repeat(5-(v||0));
-      tb.append(el("tr",{},...["학생","내용","정확성","유창성","날짜"].map(h=>el("th",{textContent:h,style:"text-align:left;border-bottom:1px solid #ddd;padding:3px 4px"}))));
-      codes.forEach(c=>{const r=R[c];const tr=el("tr");const cell=t=>el("td",{textContent:t,style:"padding:3px 4px;border-bottom:1px solid #eee"});
-        tr.append(cell(nm(c)),cell(r?star(r.c):"-"),cell(r?star(r.a):"-"),cell(r?star(r.f):"-"),cell(r?new Date(r.at).toLocaleDateString("ko-KR",{month:"numeric",day:"numeric"})+(r.n>1?` (${r.n}회)`:""):"아직"));tb.append(tr);
+      tb.append(el("tr",{},...["학생","내용","정확성","유창성","날짜"].map(h=>el("th",{textContent:h,style:"text-align:left;border-bottom:1px solid var(--line);padding:3px 4px;white-space:nowrap"}))));
+      codes.forEach(c=>{const r=R[c];const tr=el("tr");const cell=t=>el("td",{textContent:t,style:"padding:3px 4px;border-bottom:1px solid var(--line);white-space:nowrap"});
+        tr.append(cell(nm(c)),cell(r?star(r.c):"-"),cell(r?star(r.a):"-"),cell(r?star(r.f):"-"),cell(r?(d=>`${d.getMonth()+1}/${d.getDate()}`)(new Date(r.at))+(r.n>1?` (${r.n}회)`:""):"아직"));tb.append(tr);
         if(r&&r.cm){const t2=el("tr");const td=el("td",{colSpan:5,textContent:"💬 "+r.cm+(r.tip?" 💡 "+r.tip:""),style:"padding:0 4px 6px;font-size:13px;opacity:.75"});t2.append(td);tb.append(t2)}});
-      pc.append(tb);if(!codes.length)pc.append(el("p",{className:"note",textContent:"이 반에 학생을 먼저 넣어 주세요."}));card.append(pc)});
+      {const tw=el("div",{style:"overflow-x:auto"});tw.append(tb);pc.append(tw)}if(!codes.length)pc.append(el("p",{className:"note",textContent:"이 반에 학생을 먼저 넣어 주세요."}));card.append(pc)});
     const pn=el("details");pn.append(el("summary",{textContent:"🎤 내신 말하기 수행평가 연습 만들기"}));
     const pt=el("input",{placeholder:"주제 (예: 내가 좋아하는 장소 소개)",maxLength:40}),pcn=el("textarea",{rows:2,placeholder:"채점 조건 (예: 5문장 이상, 과거시제 1번 이상, because 사용)",maxLength:400}),pq=el("textarea",{rows:4,placeholder:"엘리가 물어볼 질문을 한 줄에 하나씩 (최대 5개)\nWhere do you like to go?\nWhy do you like it?\nWhat did you do there last weekend?"}),pd=el("input",{type:"date",style:"width:auto"}),pm=el("p",{className:"note"});
     const pb=el("button",{type:"button",className:"blue",textContent:"연습 내기"});pb.onclick=()=>{const qs=pq.value.split(/\n/).map(x=>x.trim()).filter(Boolean).slice(0,5);if(!pt.value.trim()||!qs.length){pm.textContent="주제와 질문을 하나 이상 넣어 주세요.";return}
@@ -337,10 +337,10 @@ async function todayInit(){const box=$("todayBox");box.textContent="";box.append
   box.textContent="";const msg=el("p",{className:"note",style:"min-height:20px"});
   box.append(el("h2",{textContent:`☀️ ${today.slice(5).replace("-","/")} (${wd}) 오늘 아침`,style:"margin:4px 0 8px"}));
   const chips=el("div",{className:"row",style:"flex-wrap:wrap;gap:8px"});
-  [[`어제 안 한 학생 ${absent.length}명`,absent.length],[`과제 미완료 ${open.length}건`,open.length],[`확인 안 한 알림 ${unread.length}건`,unread.length]].forEach(([t,n])=>chips.append(el("span",{textContent:(n?"":"✅ ")+t,style:`padding:6px 12px;border-radius:99px;font-weight:700;background:${n?"#fff3cd":"#e3f7e8"}`})));box.append(chips);
+  [[`어제 안 한 학생 ${absent.length}명`,absent.length],[`과제 미완료 ${open.length}건`,open.length],[`확인 안 한 알림 ${unread.length}건`,unread.length]].forEach(([t,n])=>chips.append(el("span",{textContent:(n?"":"✅ ")+t,style:`padding:6px 12px;border-radius:99px;font-weight:700;color:var(--ink);background:${n?"light-dark(#fff3cd,#5a4c0a)":"light-dark(#e3f7e8,#14391f)"}`})));box.append(chips);
   if(!STU.length){box.append(el("p",{className:"note",textContent:"아직 학생이 없어요. 「🚀 시작하기」 탭에서 명단을 붙여 넣어 보세요."}));return}
   const sec=(title,body)=>{const c=el("section",{className:"ssec"});c.append(el("h3",{textContent:title}),...body);box.append(c)};
-  if(unread.length){const b=[];if(hi.length)b.push(el("p",{textContent:`🚨 위험도 높음: ${[...new Set(hi.map(a=>a.name))].join(", ")} 학생을 먼저 확인해 주세요.`,style:"font-weight:800;color:#b00020"}));
+  if(unread.length){const b=[];if(hi.length)b.push(el("p",{textContent:`🚨 위험도 높음: ${[...new Set(hi.map(a=>a.name))].join(", ")} 학생을 먼저 확인해 주세요.`,style:"font-weight:800;color:light-dark(#b00020,#ff8a95)"}));
     unread.slice(0,3).forEach(a=>b.push(el("p",{className:"note",textContent:`· ${a.name}: ${a.signal||ATYPE[a.type]||a.type}`})));const go=el("button",{type:"button",className:"blue",textContent:"알림 보기"});go.onclick=()=>tab("alerts");b.push(go);sec("🚨 알림",b)}
   else sec("🚨 알림",[el("p",{className:"note",textContent:"새 알림이 없어요."})]);
   {const b=[];if(!absent.length)b.push(el("p",{className:"note",textContent:`🎉 어제(${yest.slice(5).replace("-","/")}) 모든 학생이 연습했어요.`}));
@@ -418,7 +418,7 @@ let STU=[],stuOpen=null,ACAD=null;
 async function loadStu(){$("sMsg").textContent="불러오는 중…";
   try{const r=await apiFetch("/students",{headers:H()});if(!r.ok)throw 0;const d=await r.json();STU=d.students||[];ACAD=d.academy||null;
     $("sMsg").textContent=(d.academy&&d.academy.access?`${d.academy.name} · 학생 공용 코드 ${d.academy.access}${d.academy.maxStudents?` · 학생 ${d.academy.maxStudents}명까지`:""} · `:"")+(STU.length?`학생 ${STU.length}명`:"아직 학생이 없어요. 위에서 첫 학생 코드를 만들어 보세요.");
-    if(d.academy&&d.academy.access){const link="https://tiger.jleemedia.co.kr/?ac="+encodeURIComponent(d.academy.access);let g=$("loginGuide");if(!g){g=el("div",{id:"loginGuide",className:"note",style:"margin:8px 0;padding:10px 12px;background:#f1f4ff;border-radius:12px;line-height:1.6"});$("sMsg").after(g)}
+    if(d.academy&&d.academy.access){const link="https://tiger.jleemedia.co.kr/?ac="+encodeURIComponent(d.academy.access);let g=$("loginGuide");if(!g){g=el("div",{id:"loginGuide",className:"note",style:"margin:8px 0;padding:10px 12px;background:light-dark(#f1f4ff,#161e45);border-radius:12px;line-height:1.6"});$("sMsg").after(g)}
       g.innerHTML="";const cp=el("button",{type:"button",textContent:"링크 복사"});cp.onclick=async()=>{try{await navigator.clipboard.writeText(link);cp.textContent="복사됨 ✓"}catch(e){prompt("이 링크를 복사하세요",link)}};
       g.append(el("b",{textContent:"학생 로그인: "}),document.createTextNode(`학원 이름 「${d.academy.name}」 + 자기 이름 + 비밀번호. 처음 들어올 때만 비밀번호를 정하면서 학원 코드 ${d.academy.access}를 한 번 넣어요. 아래 링크로 들어오면 그것도 필요 없어요. `),el("br"),el("code",{textContent:link})," ",cp)}
     renderStu()}catch(e){$("sMsg").textContent="학생 목록을 불러오지 못했어요."}}
