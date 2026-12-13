@@ -132,6 +132,30 @@ await t("오늘의 대화 요약: 글만 저장, 같은 id는 덮어쓰기, 선�
   assert.equal(tk.length, 1); assert.equal(tk[0].n, 7); assert.equal(tk[0].fx.length, 1); assert.equal(tk[0].fx[0].audio, undefined);
 });
 
+// ---------- 원장님 체험 ----------
+await t("체험: 로그인 없이 시작, 샘플 단원만, 대화 15번 상한, 다른 기능·학원 정보 막힘", async () => {
+  const [s0, d0] = await call("/trial/start", {}); assert.equal(s0, 200); const dt = d0.token; assert.match(dt, /^D[A-Z0-9]{24}$/);
+  assert.equal((await call("/me", null, dt))[1].role, "demo");
+  const cu = (await call("/curriculum", null, dt))[1]; assert.equal(cu.units.length, 1); assert.equal(cu.teacher, false); assert.equal(cu.academy, "");
+  assert.ok(!/제이리|JLEET|TCHFAKE1|MAINAC|연락|010-/.test(JSON.stringify(cu)));
+  for (const p of ["/students", "/groups", "/alerts", "/admin", "/extract", "/curriculum"]) assert.equal((await call(p, p === "/curriculum" ? { units: [] } : null, dt))[0] >= 400, true, p);
+  assert.equal((await call("/students", { add: { name: "해킹" } }, dt))[0], 403);
+  assert.equal((await call("/trial/start", {}))[0], 200);
+  await call("/lesson", { lvl: 3, tone: "ban", unit: { name: "내 단원", ex: ["Hi"] } }, dt); // 클라이언트가 보낸 단원은 무시, 샘플 단원으로
+  assert.match(lastAI.messages[0].content, /허락 구하기|May I/);
+  let last = 0; for (let i = 0; i < 16; i++) last = (await call("/chat", { lvl: 2, topic: "x", hist: [{ r: "Student", t: "I hate you" }] }, dt))[0];
+  assert.equal(last, 429); const [, e] = await call("/chat", { lvl: 2, topic: "x", hist: [] }, dt); assert.match(e.detail, /체험/);
+  assert.equal((await call("/alerts", null, "TCHFAKE1"))[1].alerts.length, 0); // 체험 중 경고가 학원 알림으로 새지 않음
+  assert.equal((await call("/me", null, "D" + "A".repeat(24)))[0], 401);
+});
+await t("체험: 하루 전체 상한(체험 시작 횟수)", async () => {
+  const e2 = { ...env, DEMO_CAPS: JSON.stringify({ start: [0, 2] }) }; let c = 0;
+  const hit = async () => (await w.fetch(new Request("https://x/trial/start", { method: "POST", headers: { origin: "https://tiger.jleemedia.co.kr", "content-type": "application/json" }, body: "{}" }), e2, { waitUntil() {} })).status;
+  const kd = "demoday:" + kdayT; kv.delete(kd);
+  assert.equal(await hit(), 200); assert.equal(await hit(), 200); assert.equal(await hit(), 429);
+  kv.delete(kd);
+});
+
 // ---------- 대화 지시문 (A2) ----------
 await t("엘리 지시문: 짧은 대답엔 꼬리 질문, 한국어 답엔 영어로 다시 말해 보게, 연습·강의 질문엔 적용 안 함", async () => {
   await call("/chat", { lvl: 2, topic: "food", hist: [{ r: "Ellie", t: "What food do you like?" }, { r: "Student", t: "Pizza" }] }, tok);

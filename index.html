@@ -181,8 +181,8 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 </style>
 <div class="wrap side s2">
     <div class="cur"><div class="book-only">
-    <div class="row" style="margin-bottom:8px"><label for="book">교과서</label><select id="book"></select></div>
-    <div class="row"><label for="unit">단원</label><select id="unit"></select></div>
+    <div class="row unitsel" style="margin-bottom:8px"><label for="book">교과서</label><select id="book"></select></div>
+    <div class="row unitsel"><label for="unit">단원</label><select id="unit"></select></div>
     <div class="custom" id="custom">
       <input id="cName" placeholder="단원 이름 (예: 2과 My Plans)">
       <textarea id="cEx" class="en" placeholder="이번 주 목표 표현을 한 줄에 하나씩&#10;I'm going to ~.&#10;What are you planning to do?"></textarea>
@@ -197,8 +197,8 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
     </div>
     <p class="note" id="curNote">학년별 단원은 예시입니다. 단원을 고르면 엘리가 대화 속에서 그 표현을 쓰도록 자연스럽게 이끌어요. 쓴 표현은 색이 채워집니다.</p>
     </div><div class="row voice"><label>내 캐릭터</label></div><div class="pick" id="pick"></div>
-    <div class="row voice"><label>엘리 말투</label><div class="tonesw" role="radiogroup" aria-label="엘리 말투"><button type="button" data-t="jon" role="radio">😊 존댓말</button><button type="button" data-t="ban" role="radio">😎 반말</button></div><input type="hidden" id="tone"></div>
-    <div class="row voice"><label>로그인</label><span id="who2" style="flex:1;font-weight:700">-</span><button type="button" id="logout" class="mini" style="min-width:80px;background:var(--line);color:var(--ink)">로그아웃</button><input id="code" type="hidden"><button type="button" id="codeOk" hidden></button><span id="stat" class="note" style="margin:0"></span></div>
+    <div class="row voice" id="toneRow"><label>엘리 말투</label><div class="tonesw" role="radiogroup" aria-label="엘리 말투"><button type="button" data-t="jon" role="radio">😊 존댓말</button><button type="button" data-t="ban" role="radio">😎 반말</button></div><input type="hidden" id="tone"></div>
+    <div class="row voice" id="loginRow"><label>로그인</label><span id="who2" style="flex:1;font-weight:700">-</span><button type="button" id="logout" class="mini" style="min-width:80px;background:var(--line);color:var(--ink)">로그아웃</button><input id="code" type="hidden"><button type="button" id="codeOk" hidden></button><span id="stat" class="note" style="margin:0"></span></div>
   </div>
 </div>
 
@@ -245,7 +245,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
   <p class="note" style="text-align:center;margin-top:14px">🛡️ 엘리와의 대화에서 위험하거나 해서는 안 되는 말은 학생 보호를 위해 선생님께 알려져요.</p>
   <a class="introlink" href="intro.html">📄 원장님·선생님용 소개서 보기</a>
 </section>
-<div class="wrap mainc"><div id="tasks" class="tasks" hidden></div><div class="chat" id="chat"><div class="empty"><span class="book-only">교과서와 단원을 고르고 📘 강의 듣기를 눌러 보세요. 바로 영어로 말을 걸어도 돼요.</span><span class="talk-only">주제를 고르거나, 아래 입력창에 바로 영어로 말을 걸어 보세요.</span></div></div></div>
+<div class="wrap mainc"><div id="trialGuide" class="trialguide" hidden><h3>🐯 5분 체험</h3><div>샘플 단원 하나로 엘리 수업을 그대로 체험해 보세요.</div><ol><li>📘 <b>강의 듣기</b> — 엘리가 한국어로 설명해 줘요</li><li>🎤 <b>말하기 연습</b> — 강의 중간중간 따라 말해 보기</li><li>💬 <b>엘리와 대화</b> — 강의 끝에서 이어져요 (대화 횟수 제한이 있어요)</li><li>🖨️ <b>학습지</b> — 강의 마지막에서 인쇄·PDF</li></ol></div><div id="tasks" class="tasks" hidden></div><div class="chat" id="chat"><div class="empty"><span class="book-only">교과서와 단원을 고르고 📘 강의 듣기를 눌러 보세요. 바로 영어로 말을 걸어도 돼요.</span><span class="talk-only">주제를 고르거나, 아래 입력창에 바로 영어로 말을 걸어 보세요.</span></div></div></div>
 
 
 <style>
@@ -352,7 +352,9 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 .lesson .lbtn{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .lesson button{border:0;border-radius:12px;min-height:44px;padding:0 14px;font:700 15px "Noto Sans KR",sans-serif;background:var(--bg);color:var(--ink);border:2px solid var(--line)}
 .mcq{display:flex;flex-direction:column;gap:6px;margin:6px 0}.mcq button{text-align:left;justify-content:flex-start;white-space:normal;line-height:1.4;padding:10px 14px}.mcq button.right{border-color:#2fb36b!important;background:rgba(47,179,107,.18)!important}.mcq button.wrong{border-color:#e5484d!important;opacity:.6;text-decoration:line-through}
-.prac{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 8px;padding:8px 10px;border-radius:14px;background:#2a1d2e;border:1px solid rgba(255,122,89,.7);font-size:14px;word-break:keep-all}.prac[hidden]{display:none}.tasks{margin:0 0 12px;padding:12px 14px;border-radius:16px;background:#2a2410;border:1.5px solid #ffd54a;word-break:keep-all}.tasks[hidden]{display:none}.tasks h3{margin:0 0 6px;font:400 20px/1.25 Jua,sans-serif;color:#ffd54a}.tasks .tk{padding:8px 0;border-top:1px solid rgba(255,213,74,.25)}.tasks .tk:first-of-type{border-top:0}.tasks .tk.done{opacity:.6}.tasks .tt{font-weight:800}.tasks .ts{font-size:14px;margin:2px 0}.tasks .td{font-size:13px;color:#ffd54a}.tasks button{margin-top:6px;border:0;border-radius:12px;min-height:40px;padding:0 14px;background:var(--coral);color:#fff;font-weight:700}.goalstar{align-self:flex-end;max-width:92%;background:#3a3010;border:1.5px solid #ffd54a;color:#ffd54a;font-weight:800;font-size:14px;border-radius:999px;padding:6px 14px;animation:pin .35s ease-out;word-break:keep-all}.recaprow{text-align:center;margin:0 0 8px}.recaprow[hidden]{display:none}.bar .recaprow button{min-height:38px;padding:0 16px;font-size:14px;background:#2a1d2e;border:1px solid rgba(255,122,89,.7);color:#ffb39e;border-radius:999px}.recap{background:#241d33;border:1.5px solid #ffb347;border-radius:16px;padding:14px;margin:10px 0;word-break:keep-all}.recap h3{margin:0 0 8px;font:400 22px/1.25 Jua,sans-serif}.recap .rn{display:flex;gap:8px;margin:8px 0}.recap .rn div{flex:1;background:var(--card);border-radius:12px;padding:8px;text-align:center;font-size:13px}.recap .rn b{display:block;font-size:24px;color:var(--blue)}.recap .rx{margin:8px 0;font-size:14px}.recap .rx span{display:inline-block;margin:2px 4px 2px 0;padding:2px 10px;border-radius:999px;background:#3a4270}.recap .rx span.on{background:#ffd54a;color:#141a33;font-weight:800}.recap .rf{margin:6px 0;font-size:14px}.recap .rf s{opacity:.75}.recap .rf b{display:block}.prac .pt{font-weight:800;color:#ffb39e}.prac .pd{display:flex;gap:4px;margin-right:auto}.prac .pd i{width:9px;height:9px;border-radius:50%;background:#3a4270}.prac .pd i.ok{background:#4ade80}.prac .pd i.now{background:#ff7a59}.prac button{background:transparent;color:#fff;border:1px solid #4a5080;border-radius:10px;padding:5px 9px;font-size:13px;font-weight:700}
+.prac{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 8px;padding:8px 10px;border-radius:14px;background:#2a1d2e;border:1px solid rgba(255,122,89,.7);font-size:14px;word-break:keep-all}.prac[hidden]{display:none}.tasks{margin:0 0 12px;padding:12px 14px;border-radius:16px;background:#2a2410;border:1.5px solid #ffd54a;word-break:keep-all}.tasks[hidden]{display:none}.tasks h3{margin:0 0 6px;font:400 20px/1.25 Jua,sans-serif;color:#ffd54a}.tasks .tk{padding:8px 0;border-top:1px solid rgba(255,213,74,.25)}.tasks .tk:first-of-type{border-top:0}.tasks .tk.done{opacity:.6}.tasks .tt{font-weight:800}.tasks .ts{font-size:14px;margin:2px 0}.tasks .td{font-size:13px;color:#ffd54a}.tasks button{margin-top:6px;border:0;border-radius:12px;min-height:40px;padding:0 14px;background:var(--coral);color:#fff;font-weight:700}.goalstar{align-self:flex-end;max-width:92%;background:#3a3010;border:1.5px solid #ffd54a;color:#ffd54a;font-weight:800;font-size:14px;border-radius:999px;padding:6px 14px;animation:pin .35s ease-out;word-break:keep-all}body.trial .introlink,body.trial #login,body.trial #loginRow,body.trial .unitsel,body.trial #custom,body.trial #toneRow,body.trial #lvl,body.trial #curNote,body.trial .topics,body.trial #who{display:none!important}
+.trialguide{margin:0 0 12px;padding:12px 14px;border-radius:16px;background:#1d2a1d;border:1.5px solid #67d27a;word-break:keep-all}.trialguide h3{margin:0 0 6px;font:400 20px/1.25 Jua,sans-serif;color:#8ff0a0}.trialguide ol{margin:6px 0 0;padding-left:20px;font-size:14px}.trialguide li{margin:3px 0}
+.recaprow{text-align:center;margin:0 0 8px}.recaprow[hidden]{display:none}.bar .recaprow button{min-height:38px;padding:0 16px;font-size:14px;background:#2a1d2e;border:1px solid rgba(255,122,89,.7);color:#ffb39e;border-radius:999px}.recap{background:#241d33;border:1.5px solid #ffb347;border-radius:16px;padding:14px;margin:10px 0;word-break:keep-all}.recap h3{margin:0 0 8px;font:400 22px/1.25 Jua,sans-serif}.recap .rn{display:flex;gap:8px;margin:8px 0}.recap .rn div{flex:1;background:var(--card);border-radius:12px;padding:8px;text-align:center;font-size:13px}.recap .rn b{display:block;font-size:24px;color:var(--blue)}.recap .rx{margin:8px 0;font-size:14px}.recap .rx span{display:inline-block;margin:2px 4px 2px 0;padding:2px 10px;border-radius:999px;background:#3a4270}.recap .rx span.on{background:#ffd54a;color:#141a33;font-weight:800}.recap .rf{margin:6px 0;font-size:14px}.recap .rf s{opacity:.75}.recap .rf b{display:block}.prac .pt{font-weight:800;color:#ffb39e}.prac .pd{display:flex;gap:4px;margin-right:auto}.prac .pd i{width:9px;height:9px;border-radius:50%;background:#3a4270}.prac .pd i.ok{background:#4ade80}.prac .pd i.now{background:#ff7a59}.prac button{background:transparent;color:#fff;border:1px solid #4a5080;border-radius:10px;padding:5px 9px;font-size:13px;font-weight:700}
 .nextguide{margin:-4px 0 12px 4px;max-width:88%;padding:10px 14px;border-radius:14px;background:rgba(255,122,89,.12);border:1px dashed rgba(255,122,89,.6);font-size:15px;line-height:1.55;word-break:keep-all}
 .lesson button.go{background:var(--coral);color:#fff;border-color:var(--coral)}.lesson button.rec{background:var(--blue);color:#fff;border-color:var(--blue)}.lesson button.rec.on{background:#e0245e;border-color:#e0245e}
 .lesson .lslw{position:relative;margin-top:10px}
@@ -458,7 +460,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261213223000";
+const APPV="20261213233000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -538,7 +540,11 @@ let topic=null,hist=[],busy=false,cur=null,usedSet=new Set(),last={text:"Hi! I'm
 const st={s:0,w:0,fixes:[]};
 /* 이번 대화 기록(요약용). 글만 담고 녹음은 저장하지 않음 */
 const tk={n:0,s:0,fx:[],used:new Set(),saved:0};let lastRecap=null;
-const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+/* 원장님 체험(?trial=1): 로그인 없이, 저장은 이 탭에만(진짜 학생 기록·코드와 섞이지 않음) */
+const TRIAL=new URLSearchParams(location.search).has("trial");
+const ST_=TRIAL?sessionStorage:localStorage;
+if(TRIAL)document.body.classList.add("trial");
+const store={get:k=>{try{return ST_.getItem(k)}catch(e){return null}},set:(k,v)=>{try{ST_.setItem(k,v)}catch(e){}}};
 $("code").value=store.get("ellieCode")||"";
 $("code").addEventListener("change",e=>store.set("ellieCode",e.target.value.trim()));
 function stat(t){$("stat").textContent=t}
@@ -706,7 +712,11 @@ async function loadCur(){if(!API||!$("code").value.trim())return;
 /* ---------- 로그인: 학원 코드 + 학생 코드 + 비밀번호 ---------- */
 let pinSet=false;
 const urlAc=(new URLSearchParams(location.search).get("ac")||"").trim();
-function showLogin(msg){$("login").hidden=false;$("lmsg2").textContent=msg||"";$("lAc").value=urlAc||store.get("ellieAcad")||$("lAc").value;if(!$("lAc").value)$("lAc").focus();else $("lSt").focus()}
+async function startTrial(msg){const g=$("trialGuide");if(g)g.hidden=false;
+  try{const r=await apiFetch("/trial/start",{method:"POST",headers:{"content-type":"application/json"},body:"{}"});const d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.token){show("체험을 잠시 쉬고 있어요",d.detail||"잠시 뒤 다시 열어 주세요","");return}
+    store.set("ellieCode",d.token);$("code").value=d.token;lastCode=d.token;$("lvl").value="2";books();whoAmI();loadCur()}catch(e){show("연결하지 못했어요","잠시 뒤 다시 열어 주세요","")}}
+function showLogin(msg){if(TRIAL){startTrial(msg);return}$("login").hidden=false;$("lmsg2").textContent=msg||"";$("lAc").value=urlAc||store.get("ellieAcad")||$("lAc").value;if(!$("lAc").value)$("lAc").focus();else $("lSt").focus()}
 $("lform").addEventListener("submit",async e=>{e.preventDefault();const b=$("lgo");const m=$("lmsg2");
   const body={academy:$("lAc").value.trim(),student:$("lSt").value.trim()};
   if(pinSet){const a=$("lPw").value,c=$("lPw2").value;if(a.length<4){m.textContent="비밀번호는 4자 이상으로 정해 주세요";return}if(a!==c){m.textContent="두 비밀번호가 달라요";return}body.newPin=a;if(!$("lCodeW").hidden){body.firstCode=$("lCode").value.trim();if(!body.firstCode){m.textContent="학원 코드를 넣어 주세요";return}}}else body.pin=$("lPw").value;
@@ -736,7 +746,7 @@ async function whoAmI(){const c=$("code").value.trim();if(!API||!c){meReadyRes()
   try{const r=await apiFetch("/me",{headers:{"X-Access-Code":c}});
     if(r.status===401){showLogin("다시 로그인해 주세요");return}
     if(r.status===403){const e=await r.json().catch(()=>({}));showLogin(e.detail||"지금은 들어올 수 없어요");return}
-    const d=await r.json();$("who2").textContent=d.role==="student"?`${d.name}${d.academy?` · ${d.academy}`:""}`:d.role==="teacher"||d.role==="admin"?"선생님 (체험)":"학원 공용";if(d.role==="student"){show(`Hi ${d.name}! I'm Ellie. Let's chat!`,`${d.name} 학생, 반가워요! 아무 말이나 영어로 걸어 보세요.`,`[excited] Hi! I'm Ellie. Let's chat!`);
+    const d=await r.json();$("who2").textContent=d.role==="student"?`${d.name}${d.academy?` · ${d.academy}`:""}`:d.role==="teacher"||d.role==="admin"?"선생님 (체험)":"학원 공용";if(d.role==="student"||d.role==="demo"){const hi=d.role==="demo"?"":" "+d.name;show(`Hi${hi}! I'm Ellie. Let's chat!`,(d.role==="demo"?"":`${d.name} 학생, `)+`반가워요! 아무 말이나 영어로 걸어 보세요.`,`[excited] Hi! I'm Ellie. Let's chat!`);
       if(d.lvl&&$("lvl").value!==String(d.lvl)){$("lvl").value=String(d.lvl);books();units()}}
     srvResume=d.resume||null;drawTasks(d.tasks)}catch(e){}finally{meReadyRes()}}
 let codeT=0,lastCode="";function applyCode(){const v=$("code").value.trim().toUpperCase();if(!v||v===lastCode)return;lastCode=v;store.set("ellieCode",v);whoAmI();loadCur()}

@@ -592,6 +592,30 @@ async function recordStats(env, code, b, out) {
   await env.DATA.put(key, JSON.stringify(st));
 }
 
+// ---------- 원장님 체험 (로그인 없이, 샘플 단원 1개, 횟수 상한) ----------
+// 상한 [체험 한 번당, 하루 전체]: 대화 15/200, 음성(저장돼 있지 않은 새 음성) 60/300 — 나머지는 비용 보호용 기본값. DEMO_CAPS(JSON)로 바꿀 수 있음
+const DEMO_CAPS = { chat: [15, 200], check: [30, 300], tts: [60, 300], stt: [20, 150], translate: [20, 200], lesson: [4, 10], start: [0, 100] };
+const demoCaps = env => { let o = {}; try { o = JSON.parse(env.DEMO_CAPS || "{}"); } catch {} return { ...DEMO_CAPS, ...o }; };
+const DEMO_UNIT = { id: "demo1", name: "체험 단원 · 허락 구하기", lvl: 2, func: "허락 구하기",
+  grammar: "May I + 동사원형 ~? (허락 구하기)", gex: "May I use your pen?",
+  ex: ["May I borrow your pen?", "Sure, here you are.", "Can I open the window?", "Sorry, you can't."],
+  words: ["borrow", "pen", "window", "sure", "sorry", "ask", "permission", "classroom"],
+  text: "교실에서 친구나 선생님께 물건을 빌리거나 허락을 구하는 상황. 공손하게 부탁하고, 허락하거나 거절하는 말을 연습한다." };
+const DEMO_MSG = { chat: "체험 대화는 여기까지예요! 엘리와 신나게 이야기해 주셔서 고마워요 🐯", check: "체험 말하기 연습 횟수를 모두 썼어요. 즐겁게 체험해 주셔서 감사합니다!", tts: "체험 음성 횟수를 모두 썼어요. 글로 계속 볼 수 있어요.", stt: "체험 음성 인식 횟수를 모두 썼어요. 글로 입력해 주세요.", translate: "체험 번역 횟수를 모두 썼어요.", lesson: "체험 강의 횟수를 모두 썼어요." };
+const demoDayKey = () => "demoday:" + kday();
+async function demoCheck(env, tok, doc, kind) { // 상한을 넘었으면 안내 문구, 아니면 null
+  const cap = demoCaps(env)[kind]; if (!cap) return null;
+  const day = (await env.DATA.get(demoDayKey(), "json")) || {};
+  if ((doc[kind] || 0) >= cap[0]) return DEMO_MSG[kind] || "체험 횟수를 모두 썼어요.";
+  if ((day[kind] || 0) >= cap[1]) return "오늘 체험 이용이 많아 잠시 쉬어요. 내일 다시 열어 주세요.";
+  return null;
+}
+async function demoCount(env, tok, doc, kind) {
+  doc[kind] = (doc[kind] || 0) + 1; const day = (await env.DATA.get(demoDayKey(), "json")) || {}; day[kind] = (day[kind] || 0) + 1;
+  await env.DATA.put("demo:" + tok, JSON.stringify(doc), { expirationTtl: 4 * 3600 });
+  await env.DATA.put(demoDayKey(), JSON.stringify(day), { expirationTtl: 3 * 86400 });
+}
+
 // ---------- 반(그룹)과 주간 과제 ----------
 const gKey = aid => "groups:" + aid;
 const getGroups = async (env, aid) => ((env.DATA && await env.DATA.get(gKey(aid), "json")) || { groups: [] }).groups || [];
@@ -708,6 +732,18 @@ async function handle(req, env, ctx) {
       return json({ kv, errors, lastBackup, bindings: Object.keys(env).filter(k => !/KEY|CODE|TOKEN/.test(k)) }, 200, cors); }
     if (!ok) return json({ error: "origin" }, 403, cors);
 
+    // ---- 원장님 체험 시작: 로그인 없이 4시간짜리 체험 토큰 ----
+    if (path === "/trial/start" && req.method === "POST") {
+      if (!env.DATA) return json({ error: "storage" }, 500, cors);
+      const day = (await env.DATA.get(demoDayKey(), "json")) || {};
+      if ((day.start || 0) >= demoCaps(env).start[1]) return json({ error: "limit", detail: "오늘 체험 이용이 많아 잠시 쉬어요. 내일 다시 열어 주세요." }, 429, cors);
+      let tk = "D"; for (const x of crypto.getRandomValues(new Uint8Array(24))) tk += ALPH[x % ALPH.length];
+      day.start = (day.start || 0) + 1;
+      try { await env.DATA.put("demo:" + tk, JSON.stringify({ at: Date.now() }), { expirationTtl: 4 * 3600 }); await env.DATA.put(demoDayKey(), JSON.stringify(day), { expirationTtl: 3 * 86400 }); }
+      catch { return json({ error: "busy", detail: "잠시 뒤 다시 열어 주세요" }, 503, cors); }
+      return json({ ok: true, token: tk }, 200, cors);
+    }
+
     // ---- 학부모 리포트 공개 조회: 추측 불가능한 긴 주소(토큰)로만, 그 학생 한 명의 한 주 리포트만 ----
     if (path === "/report" && req.method === "GET") {
       const tok = new URL(req.url).searchParams.get("t") || "";
@@ -797,10 +833,15 @@ async function handle(req, env, ctx) {
           if (st[ss.code]) { aid = ss.aid; acad = ss.aid === "main" ? null : academies[ss.aid]; role = "student"; student = ss.code; sInfo = st[ss.code]; } }
       }
     }
+    let demoDoc = null;
+    if (!role && /^D[A-Z0-9]{24}$/.test(code) && env.DATA) { demoDoc = await env.DATA.get("demo:" + code, "json"); if (demoDoc) role = "demo"; }
     if (!role) return json({ error: "code" }, 401, cors);
+    if (role === "demo" && !["/me", "/curriculum", "/chat", "/lesson", "/check", "/tts", "/translate", "/stt", "/progress"].includes(path)) return json({ error: "teacher" }, 403, cors);
     if (acad && (acad.active === false || (acad.until && kday() > acad.until))) return json({ error: "expired", detail: "학원 이용 기간이 끝났어요" }, 403, cors);
     const isTeacher = role === "teacher";
 
+    if (role === "demo" && path === "/me") return json({ role: "demo", academy: "", name: "체험", lvl: 2, resume: null, tasks: [] }, 200, cors);
+    if (role === "demo" && path === "/curriculum" && req.method === "GET") { const { lvl, ...u } = DEMO_UNIT; return json({ title: "체험", book: "", units: [{ ...u, lvl }], current: "demo1", teacher: false, academy: "" }, 200, cors); }
     if (path === "/me") { let resume = null, tasks = []; if (student && env.DATA) { const s0 = await env.DATA.get("stats:" + student, "json"); resume = (s0 && s0.resume) || null; if (env.DATA) tasks = await myTasks(env, aid, student, s0 || {}).catch(() => []); }
       return json({ role: isAdmin ? "admin" : role, academy: acad ? acad.name : "", name: sInfo ? sInfo.name : "", lvl: sInfo ? sInfo.lvl || 0 : 0, resume, tasks }, 200, cors); }
 
@@ -873,16 +914,17 @@ async function handle(req, env, ctx) {
 
     // ---- 하루 사용 한도 (비용 보호) ----
     const limited = path === "/chat" || path === "/check";
-    if (limited && !isTeacher) {
+    if (limited && !isTeacher && role !== "demo") {
       const daily = acad ? acad.daily : (+env.MAIN_DAILY || 0);
       if (daily && await usedToday(env, aid) >= daily) return json({ error: "limit", detail: "오늘 학원 사용량을 다 썼어요. 내일 다시 만나요!" }, 429, cors);
       const per = acad ? acad.perStudent : (+env.PER_STUDENT || 0);
       if (student && per) { const st = await env.DATA.get("stats:" + student, "json");
         if (st && st.today && st.today.d === kday() && st.today.n >= per) return json({ error: "limit", detail: "오늘 대화를 많이 했어요. 내일 또 해요!" }, 429, cors); }
     }
-    const count = kind => ctx.waitUntil(addUsage(env, aid, { [kind]: 1, act: kind === "chat" || kind === "check" || kind === "stt" ? (student || "") : "" }).catch(() => {}));
+    const count = kind => role === "demo" ? 0 : ctx.waitUntil(addUsage(env, aid, { [kind]: 1, act: kind === "chat" || kind === "check" || kind === "stt" ? (student || "") : "" }).catch(() => {}));
 
-    if (path === "/stt") { count("stt"); return stt(req, env, cors); }
+    const dgate = async kind => { if (role !== "demo") return null; const m = await demoCheck(env, code, demoDoc, kind); return m ? json({ error: "limit", detail: m }, 429, cors) : null; };
+    if (path === "/stt") { const g = await dgate("stt"); if (g) return g; if (role === "demo") await demoCount(env, code, demoDoc, "stt"); count("stt"); return stt(req, env, cors); }
     const b = await req.json().catch(() => ({}));
     if (path === "/groups") {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
@@ -946,12 +988,13 @@ async function handle(req, env, ctx) {
       await env.DATA.put(cKey(aid), JSON.stringify(c));
       return json(c, 200, cors);
     }
-    if (path === "/progress") { if (student && env.DATA) { const dl = await progress(env, student, b); if (dl) ctx.waitUntil(addUsage(env, aid, { ...dl, act: student }).catch(() => {})); } return json({ ok: true }, 200, cors); }
-    if (path === "/chat") { count("chat"); return chat(b, env, cors, ctx, student, { aid, name: sInfo ? sInfo.name : "" }); }
-    if (path === "/tts") { const r = await tts(b, env, cors); if (r.headers.get("x-tts") !== "cache") count("tts"); return r; }
-    if (path === "/translate") { count("translate"); return translate(b, env, cors); }
-    if (path === "/lesson") { const r = await lesson(b, env, cors); if (r.headers.get("x-lesson") === "new") count("lesson"); return r; }
-    if (path === "/check") { count("check"); return check(b, env, cors); }
+    if (path === "/progress") { if (role === "demo") return json({ ok: true }, 200, cors); if (student && env.DATA) { const dl = await progress(env, student, b); if (dl) ctx.waitUntil(addUsage(env, aid, { ...dl, act: student }).catch(() => {})); } return json({ ok: true }, 200, cors); }
+    if (path === "/chat") { const g = await dgate("chat"); if (g) return g; if (role === "demo") await demoCount(env, code, demoDoc, "chat"); count("chat"); return chat(b, env, cors, ctx, student, role === "demo" ? null : { aid, name: sInfo ? sInfo.name : "" }); }
+    if (path === "/tts") { const g = await dgate("tts"); if (g) return g; const r = await tts(b, env, cors); if (r.headers.get("x-tts") !== "cache") { count("tts"); if (role === "demo") await demoCount(env, code, demoDoc, "tts"); } return r; }
+    if (path === "/translate") { const g = await dgate("translate"); if (g) return g; if (role === "demo") await demoCount(env, code, demoDoc, "translate"); count("translate"); return translate(b, env, cors); }
+    if (path === "/lesson") { let bb = b; if (role === "demo") { const g = await dgate("lesson"); if (g) return g; bb = { lvl: 2, tone: "jon", unit: DEMO_UNIT }; } // 체험은 샘플 단원 하나만 (한 번 만들면 저장해 모두가 재사용)
+      const r = await lesson(bb, env, cors); if (r.headers.get("x-lesson") === "new") { count("lesson"); if (role === "demo") await demoCount(env, code, demoDoc, "lesson"); } return r; }
+    if (path === "/check") { const g = await dgate("check"); if (g) return g; if (role === "demo") await demoCount(env, code, demoDoc, "check"); count("check"); return check(b, env, cors); }
     return json({ error: "not found" }, 404, cors);
 }
 

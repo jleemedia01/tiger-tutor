@@ -29,7 +29,7 @@ jobs:
       - name: 연습 서버 구성 (화면 파일 + 서버)
         run: |
           mkdir -p stg/public
-          cp -r index.html teacher.html admin.html report.html intro.html textbooks.js curriculum.js manifest.webmanifest apple-touch-icon.png img intro voice.html stg/public/ 2>/dev/null || true
+          cp -r index.html teacher.html admin.html report.html trial.html intro.html textbooks.js curriculum.js manifest.webmanifest apple-touch-icon.png img intro voice.html stg/public/ 2>/dev/null || true
           # 연습 화면은 같은 주소의 연습 서버를 쓰게
           printf 'window.ELLIE_APIS = [location.origin];\nwindow.ELLIE_API = location.origin;\nwindow.ELLIE_STAGING = true;\n' > stg/public/config.js
           cp worker/worker.js stg/worker.js
