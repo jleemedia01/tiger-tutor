@@ -99,11 +99,12 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
     <p class="note" id="lmsg">GitHub에 등록한 TEACHER_CODE를 넣으세요. 따로 만들지 않았다면 학원 코드(ACCESS_CODE)와 같아요.</p>
   </div>
 
-  <div class="tabs hidden" id="tabs"><button type="button" data-t="start" aria-pressed="false">🚀 시작하기</button><button type="button" data-t="editor" aria-pressed="true">교과 과정</button><button type="button" data-t="students" aria-pressed="false">학생 관리</button><button type="button" data-t="groups" aria-pressed="false">👥 반·과제</button><button type="button" data-t="alerts" aria-pressed="false">🚨 알림 <span id="alertN" class="anum" hidden></span></button></div>
+  <div class="tabs hidden" id="tabs"><button type="button" data-t="today" aria-pressed="false">☀️ 오늘</button><button type="button" data-t="start" aria-pressed="false">🚀 시작하기</button><button type="button" data-t="editor" aria-pressed="true">교과 과정</button><button type="button" data-t="students" aria-pressed="false">학생 관리</button><button type="button" data-t="groups" aria-pressed="false">👥 반·과제</button><button type="button" data-t="alerts" aria-pressed="false">🚨 알림 <span id="alertN" class="anum" hidden></span></button></div>
   <div id="alertBanner" class="abanner hidden" role="alert"></div>
   <div id="alerts" class="hidden"><div class="row" style="margin:6px 0 10px"><p class="note" style="flex:1;margin:0">엘리가 학생의 위험한 말이나 해서는 안 되는 말을 감지하면 여기로 알려 드려요. 위험도가 높으면 바로 학생과 이야기하고, 필요하면 보호자에게 연락해 주세요.</p><button type="button" id="aReadAll">모두 확인함</button></div><div id="aList"></div></div>
 
   <div id="groups" class="hidden"><p class="note">반을 만들어 학생을 넣고, 이번 주 과제(단원 + 할 일 + 마감일)를 내 보세요. 학생 화면 맨 위에 과제로 보이고, 여기서 완료 현황을 한눈에 볼 수 있어요. 과제를 낸 뒤의 기록만 완료로 쳐요.</p><div id="gNew" class="row"></div><p class="note" id="gMsg"></p><div id="gList"></div></div>
+  <div id="today" class="hidden"><div id="todayBox"></div></div>
   <div id="start" class="hidden">
     <h2 style="margin:4px 0 2px">🚀 5분 만에 시작하기</h2>
     <p class="note">① 교과서를 고르고 ② 학생 명단을 붙여 넣으면 ③ 학생·학부모께 보낼 안내문이 만들어져요. 문자·카톡은 자동으로 보내지 않아요. 복사해서 직접 붙여 넣으세요.</p>
@@ -149,7 +150,7 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261214043000";
+const APPV="20261214050000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -179,7 +180,7 @@ async function load(){
     if(!C.units.length)C.units.push({id:uid(),name:"1단원",lvl:0,ex:[],words:[],text:""});
     /* 예전에 넣은 단원은 교재 이름이 없어서, 이름 모양으로 짐작해 채워 둠(저장하면 그대로 남음) */
     TT_GROUP_UNITS(C.units).forEach(G=>G.items.forEach(({u})=>{if(!u.book&&G.book!=="기타")u.book=G.book}));
-    $("login").classList.add("hidden");$("tabs").classList.remove("hidden");tab("editor");loadAlerts();setInterval(loadAlerts,60000);apiFetch("/students",{headers:H()}).then(r=>r.ok?r.json():null).then(d=>{if(d&&!(d.students||[]).length)tab("start")}).catch(()=>{});
+    $("login").classList.add("hidden");$("tabs").classList.remove("hidden");tab("editor");loadAlerts();setInterval(loadAlerts,60000);apiFetch("/students",{headers:H()}).then(r=>r.ok?r.json():null).then(d=>{if(d)tab((d.students||[]).length?"today":"start")}).catch(()=>{});
     $("title").value=C.title;render();stdBooks();stat(d.updated?"마지막 저장: "+new Date(d.updated).toLocaleString("ko-KR"):"아직 저장한 적 없어요");
   }catch(e){$("lmsg").textContent="서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요."}
 }
@@ -310,7 +311,44 @@ function drawGroups(){const nb=$("gNew");nb.textContent="";const ni=el("input",{
     nf.append(el("div",{className:"row",style:"margin-top:8px"},us),el("div",{className:"row",style:"margin-top:6px"},cl,tl),el("div",{className:"row",style:"margin-top:6px"},el("span",{textContent:"마감일"}),due,go));
     card.append(nf);box.append(card)})}
 function tab(t){document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===t));
-  $("start").classList.toggle("hidden",t!=="start");if(t==="start")startInit();$("editor").classList.toggle("hidden",t!=="editor");$("bar").classList.toggle("hidden",t!=="editor");$("students").classList.toggle("hidden",t!=="students");$("groups").classList.toggle("hidden",t!=="groups");if(t==="groups")loadGroups();$("alerts").classList.toggle("hidden",t!=="alerts");if(t==="students")loadStu();if(t==="alerts")drawAlerts()}
+  $("today").classList.toggle("hidden",t!=="today");if(t==="today")todayInit();$("start").classList.toggle("hidden",t!=="start");if(t==="start")startInit();$("editor").classList.toggle("hidden",t!=="editor");$("bar").classList.toggle("hidden",t!=="editor");$("students").classList.toggle("hidden",t!=="students");$("groups").classList.toggle("hidden",t!=="groups");if(t==="groups")loadGroups();$("alerts").classList.toggle("hidden",t!=="alerts");if(t==="students")loadStu();if(t==="alerts")drawAlerts()}
+/* ---------- ☀️ 오늘 아침 한눈에 ---------- */
+const kstDay=t=>new Date(t+9*3600e3).toISOString().slice(0,10);
+function activeOn(st,day){st=st||{};return (st.days||[]).includes(day)||!!(st.dn&&st.dn[day])||(st.lessons||[]).some(l=>l.at&&kstDay(l.at)===day)}
+function parentMsg(kind,x,info){const ac=(ACAD&&ACAD.name)||"학원",link=stLink();
+  if(kind==="absent")return `[${ac}] ${x.name} 학부모님, 안녕하세요.\n어제는 타이거튜터 영어 말하기 연습을 쉬었어요. 오늘은 10분만 엘리 선생님과 영어로 이야기해 보도록 응원해 주세요 🙂\n${link}`;
+  return `[${ac}] ${x.name} 학부모님, 안녕하세요.\n이번 과제 「${info.unit}」${info.due?`(마감 ${info.due.slice(5).replace("-","/")})`:""}가 아직 남아 있어요. ${info.state==="doing"?"조금만 더 하면 끝나요!":"오늘 한번 시작해 보도록 응원해 주세요."} 🙂\n${link}`}
+async function copyText(t,msgEl,label){try{await navigator.clipboard.writeText(t);msgEl.textContent=`✓ ${label} 복사했어요. 카톡·문자에 붙여 넣어 주세요.`}catch(e){prompt("복사해서 쓰세요",t)}}
+async function todayInit(){const box=$("todayBox");box.textContent="";box.append(el("p",{className:"note",textContent:"불러오는 중…"}));
+  await loadStu();let G={groups:[],status:{}};try{const r=await apiFetch("/groups",{headers:H()});if(r.ok)G=await r.json()}catch(e){}
+  try{const r=await apiFetch("/alerts",{headers:H()});if(r.ok){ALERTS=(await r.json()).alerts||[];badge()}}catch(e){}
+  const today=kstDay(Date.now()),yest=kstDay(Date.now()-864e5),wd=["일","월","화","수","목","금","토"][new Date(today+"T00:00:00").getDay()];
+  const absent=STU.filter(x=>x.created&&kstDay(x.created)<today&&!activeOn(x.stats,yest));
+  const never=absent.filter(x=>!(x.stats&&x.stats.last));
+  const open=[];(G.groups||[]).forEach(g=>(g.assign||[]).forEach(a=>g.members.forEach(c=>{const x=STU.find(y=>y.code===c);if(!x)return;const S=(((G.status||{})[g.id]||{})[a.id]||{})[c]||{state:"none"};if(S.state!=="done")open.push({x,g,a,state:S.state})})));
+  open.sort((p,q)=>(p.a.due||"9").localeCompare(q.a.due||"9"));
+  const unread=ALERTS.filter(a=>!a.read),hi=unread.filter(a=>a.risk==="high");
+  box.textContent="";const msg=el("p",{className:"note",style:"min-height:20px"});
+  box.append(el("h2",{textContent:`☀️ ${today.slice(5).replace("-","/")} (${wd}) 오늘 아침`,style:"margin:4px 0 8px"}));
+  const chips=el("div",{className:"row",style:"flex-wrap:wrap;gap:8px"});
+  [[`어제 안 한 학생 ${absent.length}명`,absent.length],[`과제 미완료 ${open.length}건`,open.length],[`확인 안 한 알림 ${unread.length}건`,unread.length]].forEach(([t,n])=>chips.append(el("span",{textContent:(n?"":"✅ ")+t,style:`padding:6px 12px;border-radius:99px;font-weight:700;background:${n?"#fff3cd":"#e3f7e8"}`})));box.append(chips);
+  if(!STU.length){box.append(el("p",{className:"note",textContent:"아직 학생이 없어요. 「🚀 시작하기」 탭에서 명단을 붙여 넣어 보세요."}));return}
+  const sec=(title,body)=>{const c=el("section",{className:"ssec"});c.append(el("h3",{textContent:title}),...body);box.append(c)};
+  if(unread.length){const b=[];if(hi.length)b.push(el("p",{textContent:`🚨 위험도 높음: ${[...new Set(hi.map(a=>a.name))].join(", ")} 학생을 먼저 확인해 주세요.`,style:"font-weight:800;color:#b00020"}));
+    unread.slice(0,3).forEach(a=>b.push(el("p",{className:"note",textContent:`· ${a.name}: ${a.signal||ATYPE[a.type]||a.type}`})));const go=el("button",{type:"button",className:"blue",textContent:"알림 보기"});go.onclick=()=>tab("alerts");b.push(go);sec("🚨 알림",b)}
+  else sec("🚨 알림",[el("p",{className:"note",textContent:"새 알림이 없어요."})]);
+  {const b=[];if(!absent.length)b.push(el("p",{className:"note",textContent:`🎉 어제(${yest.slice(5).replace("-","/")}) 모든 학생이 연습했어요.`}));
+    absent.slice(0,40).forEach(x=>{const row=el("div",{className:"row",style:"align-items:center;border-bottom:1px solid #eee;padding:4px 0"});row.append(el("span",{style:"flex:1",textContent:`${x.name}${x.lvl?` · 중${x.lvl}`:""}`}),el("span",{className:"note",textContent:never.includes(x)?"아직 안 들어옴":"마지막 "+ago((x.stats||{}).last),style:"margin:0"}));
+      const bt=el("button",{type:"button",textContent:"학부모 문구 복사",style:"min-height:34px;padding:0 10px"});bt.onclick=()=>copyText(parentMsg("absent",x),msg,x.name+" 학부모용 문구를");row.append(bt);b.push(row)});
+    if(absent.length>40)b.push(el("p",{className:"note",textContent:`… 외 ${absent.length-40}명`}));
+    if(absent.length){const all=el("button",{type:"button",textContent:"이름만 전체 복사",style:"margin-top:6px"});all.onclick=()=>copyText(absent.map(x=>x.name).join(", "),msg,"이름 목록을");b.push(all)}
+    sec(`😴 어제 안 한 학생 (${yest.slice(5).replace("-","/")})`,b)}
+  {const b=[];if(!open.length)b.push(el("p",{className:"note",textContent:(G.groups||[]).some(g=>(g.assign||[]).length)?"🎉 미완료 과제가 없어요.":"낸 과제가 없어요. 「👥 반·과제」 탭에서 이번 주 과제를 내 보세요."}));
+    open.slice(0,40).forEach(({x,g,a,state})=>{const n=a.due?Math.round((new Date(a.due)-new Date(today))/864e5):null;const due=a.due?(n<0?` · 마감 지남`:n===0?" · 오늘까지":` · D-${n}`):"";
+      const row=el("div",{className:"row",style:"align-items:center;border-bottom:1px solid #eee;padding:4px 0"});row.append(el("span",{style:"flex:1"},el("b",{textContent:x.name}),el("span",{className:"note",textContent:` ${g.name} · ${a.unit.name}${due} · ${state==="doing"?"⏳ 진행 중":"⬜ 미시작"}`,style:"margin:0"})));
+      const bt=el("button",{type:"button",textContent:"학부모 문구 복사",style:"min-height:34px;padding:0 10px"});bt.onclick=()=>copyText(parentMsg("task",x,{unit:a.unit.name,due:a.due,state}),msg,x.name+" 학부모용 문구를");row.append(bt);b.push(row)});
+    if(open.length>40)b.push(el("p",{className:"note",textContent:`… 외 ${open.length-40}건`}));sec("📌 과제 미완료",b)}
+  box.append(msg,el("p",{className:"note",textContent:"문구는 복사만 돼요. 문자·카톡은 자동으로 보내지 않아요. 붙여 넣기 전에 고쳐 써도 돼요."}))}
 /* ---------- 🚀 5분 시작: 교과서 → 명단 붙여넣기 → 안내문 ---------- */
 function stBooks(){const b=$("stBook"),l=$("stLvl").value;b.textContent="";const o=(v,t)=>{const e=document.createElement("option");e.value=v;e.textContent=t;b.appendChild(e)};
   Object.entries(TB).filter(([,x])=>String(x.grade)===l).forEach(([id,x])=>o(id,x.name+" 교과서"));o("",`중${l} 기본 교육과정 (교과서 무관)`);if(C.book&&TB[C.book]&&String(TB[C.book].grade)===l)b.value=C.book}
