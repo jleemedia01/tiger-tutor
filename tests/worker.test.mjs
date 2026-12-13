@@ -411,6 +411,18 @@ await t("학원 이름을 바꿔도 예전 이름으로 로그인됨(최대 5개
   assert.equal((await call("/login", { academy: "이름6", student: "소라" }))[1].need, "set");
 });
 
+await t("별칭 경로: /report-data·/admin-data 도 예전 /report·/admin 처럼 동작(연습 서버에서 정적 파일과 겹치지 않게)", async () => {
+  const [, L0] = await call("/students", null, "TCHFAKE1"); const me = L0.students.find(x => x.name === "테스트");
+  const [, o] = await call("/students", { share: { code: me.code, week: kdayT } }, "TCHFAKE1");
+  const get = async (p, code) => { const r = await w.fetch(new Request("https://x" + p, { headers: { origin: "https://tiger.jleemedia.co.kr", ...(code ? { "X-Access-Code": code } : {}) } }), env, { waitUntil() {} }); return [r.status, await r.json().catch(() => null)]; };
+  const a = await get("/report?t=" + o.share.tok), b2 = await get("/report-data?t=" + o.share.tok);
+  assert.equal(b2[0], 200); assert.equal(b2[1].name, a[1].name); assert.ok(!JSON.stringify(b2[1]).includes("code"));
+  assert.equal((await get("/report-data?t=" + "0".repeat(48)))[0], 404); // 틀린 토큰은 그대로 404
+  const ad = await get("/admin", "ADM1"), ad2 = await get("/admin-data", "ADM1"); assert.equal(ad2[0], 200); assert.equal(ad2[1].academies.length, ad[1].academies.length);
+  assert.equal((await get("/admin-data", "TCHFAKE1"))[0] >= 400, true); // 운영자 코드 아니면 막힘
+  assert.equal((await get("/admin-data"))[0] >= 400, true);
+});
+
 await t("학생 명단 한 번에 등록: 같은 이름 건너뛰고, 코드는 서로 다르고, 학년 인식", async () => {
   await call("/students", { add: { name: "일괄기존" } }, "JLEET");
   const [st, a] = await call("/students", { addMany: [{ name: "일괄가", lvl: 2 }, { name: "일괄 나", lvl: 9 }, { name: "일괄기존" }, { name: "일괄가" }, { name: "" }] }, "JLEET");

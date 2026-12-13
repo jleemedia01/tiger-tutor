@@ -849,7 +849,9 @@ async function handle(req, env, ctx) {
       Vary: "Origin",
     };
     if (req.method === "OPTIONS") return new Response(null, { headers: cors });
-    const path = new URL(req.url).pathname;
+    // 연습 서버는 화면과 서버가 같은 주소라 /report·/admin 은 정적 파일(report.html·admin.html)이 가로챔 → 별칭 경로(-data)로도 받음(예전 경로도 유지)
+    let path = new URL(req.url).pathname;
+    if (path === "/report-data") path = "/report"; else if (path === "/admin-data") path = "/admin";
     if (req.method === "GET" && path === "/") return json({ ok: true, name: "tiger-tutor-api" }, 200, cors);
     if (req.method === "GET" && path === "/health") { let kv = "none"; try { if (env.DATA) { await env.DATA.get("students"); kv = "ok"; } } catch (e) { kv = "err " + String(e.message || e).slice(0, 80); } let errors = null, lastBackup = null; try { if (env.DATA) { const e = await errStats(env); errors = { hour: e.hour, day: e.day }; } if (env.BACKUP) lastBackup = await env.BACKUP.get("latest", "json"); } catch (e) {}
       return json({ kv, errors, lastBackup, bindings: Object.keys(env).filter(k => !/KEY|CODE|TOKEN/.test(k)) }, 200, cors); }

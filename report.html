@@ -32,7 +32,10 @@ const E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=nul
 const md=s=>{const [y,m,dd]=s.split("-");return +m+"월 "+ +dd+"일"};
 async function load(){
   let r=null,last=null;
-  for(const base of APIS){try{r=await fetch(base+"/report?t="+encodeURIComponent(tok),{cache:"no-store"});break}catch(e){last=e}}
+  const isJson=x=>/json/.test(x.headers.get("content-type")||"");
+  for(const base of APIS){try{r=await fetch(base+"/report-data?t="+encodeURIComponent(tok),{cache:"no-store"});
+    if(!isJson(r))r=await fetch(base+"/report?t="+encodeURIComponent(tok),{cache:"no-store"}); /* 서버가 아직 예전 버전이면 예전 경로로 */
+    break}catch(e){last=e}}
   d.textContent="";
   if(!r||r.status===404||!tok){d.append(E("p","err","이 링크는 만료되었거나 올바르지 않아요.\n학원 선생님께 새 링크를 요청해 주세요."));return}
   if(!r.ok){d.append(E("p","err","리포트를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요."));return}
