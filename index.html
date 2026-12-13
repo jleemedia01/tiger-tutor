@@ -460,7 +460,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261213233000";
+const APPV="20261214003000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -1037,6 +1037,10 @@ function printNote(L,score,tries){
   const tags=[(cur&&cur.book)||"","중"+$("lvl").value,(cur&&cur.name)||"",new Date().toLocaleDateString("ko-KR"),tries?`말하기 ${score}/${tries} 성공`:""].filter(Boolean);
   h+=`<div class="hd"><img src="${img("tiger","cheer")}" alt=""><div class="kick">TIGER TUTOR · LESSON NOTE</div><h1>${esc(L.title)}</h1><div class="tags">${tags.map(t=>`<span>${esc(t)}</span>`).join("")}</div></div>
     <div class="nm"><span>이름<b></b></span><span>날짜<b></b></span><span>확인<b style="min-width:60px"></b></span></div><div class="bd">`;
+  const wt=S("wordtest")[0];if(wt){const W=wt.items||[],rot=W.length>3?3:1,W2=[...W.slice(rot),...W.slice(0,rot)].reverse();
+    h+=sec("🔤","1. 영어 → 한국어 (뜻을 쓰세요)","#2f5bff","#e6ecff",W.map((w,k)=>`<div class="q" style="display:flex;gap:10px;align-items:flex-end"><b>${k+1}.</b><span class="en" style="min-width:36%;font-weight:800">${esc(w.en)}</span><span class="blank" style="flex:1;border-bottom:1.5px solid #9aa3c7;height:26px"></span></div>`).join(""));
+    h+=sec("✍️","2. 한국어 → 영어 (영어 단어를 쓰세요)","#0f9f58","#ddf6e8",W2.map((w,k)=>`<div class="q" style="display:flex;gap:10px;align-items:flex-end"><b>${k+1}.</b><span style="min-width:36%;font-weight:800">${esc(w.ko)}</span><span class="blank" style="flex:1;border-bottom:1.5px solid #9aa3c7;height:26px"></span></div>`).join(""));
+    h+=`<div style="break-before:page"></div>`+sec("✅","정답","#d6336c","#ffe3ec",`<h3>1. 영어 → 한국어</h3><div class="wg">${W.map((w,k)=>`<div><span class="en">${k+1}. ${esc(w.en)}</span><span class="kr">${esc(w.ko)}</span></div>`).join("")}</div><h3>2. 한국어 → 영어</h3><div class="wg">${W2.map((w,k)=>`<div><span class="kr">${k+1}. ${esc(w.ko)}</span><span class="en">${esc(w.en)}</span></div>`).join("")}</div>`)}
   const intro=S("intro")[0];if(intro&&(intro.goals_ko||[]).length)h+=sec("🎯","오늘 배울 것","#d97706","#fff1cc",`<ul class="goals">${intro.goals_ko.map(g=>`<li>${esc(g)}</li>`).join("")}</ul>`);
   const ex=S("expression");if(ex.length)h+=sec("💬","핵심 표현","#2f5bff","#e6ecff",ex.map((e,k)=>{let c=`<div class="card xp"><div class="big"><span class="num">${k+1}</span><span class="en">${esc(e.en)}</span></div><div class="mean">${esc(e.meaning_ko)}</div>`;
     if(e.when_ko)c+=`<div class="when">💡 ${esc(e.when_ko)}</div>`;
@@ -1087,6 +1091,31 @@ function runLesson(L,start){reportNow&&reportNow();
   const report=()=>{if(!dirty||!API)return;dirty=false;try{apiFetch("/progress",{method:"POST",headers:headers(),keepalive:true,body:JSON.stringify({sid,title:L.title,unit:cur&&cur.name,book:cur&&cur.book,step:maxStep,of:N,tries,ok:score})}).catch(()=>{})}catch(e){}};
   reportNow=report;
   const mark=(ok)=>{tries++;dirty=true;if(++marks%5===0)report();if(ok){score++;mood="cheer";moodUntil=performance.now()+1500}else{mood="sad";moodUntil=performance.now()+1200}};
+  /* ---------- 단어 시험지 · 받아쓰기 (B3): 이미 만든 강의 내용만 사용, AI 호출 없음 ---------- */
+  const wordItems=()=>L.steps.filter(x=>x.type==="words").flatMap(x=>x.items||[]).filter(w=>w&&w.en&&w.ko).slice(0,20);
+  function wordTestBtn(host){const W=wordItems();if(W.length<3)return;const b=B("📝 단어 시험지 (인쇄·PDF)","",()=>printNote({title:L.title+" · 단어 시험",steps:[{type:"wordtest",items:W}]},0,0));b.style.cssText="margin:6px 0 0;min-height:36px;padding:0 12px;font-size:14px";host.append(b)}
+  function dictSentences(){const seen=new Set(),out=[];const add=(en,ko)=>{en=plain(en).trim();const n=(en.match(/[A-Za-z']+/g)||[]).length,k=en.toLowerCase();if(!en||/[~_]/.test(en)||n<3||n>12||seen.has(k))return;seen.add(k);out.push({en,ko:ko||""})};
+    L.steps.filter(x=>x.type==="expression").forEach(e=>{add(e.en,e.meaning_ko);(e.examples||[]).forEach(x=>add(x.en,x.ko))});
+    L.steps.filter(x=>x.type==="dialogue").forEach(d=>(d.lines||[]).filter(l=>l.who==="Ellie").forEach(l=>add(l.en,l.ko)));
+    L.steps.filter(x=>x.type==="words").forEach(w=>(w.items||[]).forEach(i=>i.ex&&add(i.ex,"")));
+    const N=Math.min(5,out.length);return N?Array.from({length:N},(_,k)=>out[Math.floor(k*out.length/N)]):[]}
+  const dnorm=t=>String(t||"").toLowerCase().replace(/[’‘]/g,"'").replace(/[^a-z0-9'\s]/g," ").split(/\s+/).filter(Boolean);
+  function dgrade(said,target){const a=dnorm(said),b=dnorm(target),m=a.length,n=b.length,D=Array.from({length:m+1},()=>Array(n+1).fill(0));
+    for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)D[i][j]=a[i-1]===b[j-1]?D[i-1][j-1]+1:Math.max(D[i-1][j],D[i][j-1]);
+    const ok=Array(n).fill(false);let i=m,j=n;while(i>0&&j>0){if(a[i-1]===b[j-1]){ok[j-1]=true;i--;j--}else if(D[i-1][j]>=D[i][j-1])i--;else j--}
+    return{ok,right:ok.filter(Boolean).length,total:n,words:b,perfect:ok.every(Boolean)&&a.length===n}}
+  function dictation(host){host.querySelector(".dict")?.remove();const S5=dictSentences();if(!S5.length){stat("받아쓰기할 문장이 없어요");return}
+    const d=E("div","dict");d.style.cssText="margin:12px 0;padding:12px;border:1.5px solid var(--coral);border-radius:14px";host.append(d);let k=0,good=0;
+    const step=()=>{d.textContent="";if(k>=S5.length){d.append(E("h3","",`✍️ ${K("받아쓰기 끝!","받아쓰기 끝!")} ${good}/${S5.length}`),E("p","",good===S5.length?K("모두 맞았어요! 대단해요 🎉","모두 맞았어! 대단해 🎉"):K("틀린 문장은 🔊를 눌러 다시 들어 보세요.","틀린 문장은 🔊를 눌러 다시 들어 봐.")));d.append(B("다시 도전","",()=>dictation(host)));return}
+      const t=S5[k];d.append(E("b","",`✍️ ${K("받아쓰기","받아쓰기")} ${k+1}/${S5.length}`),E("p","note",K("엘리가 읽어 주는 문장을 듣고 영어로 써 보세요.","엘리가 읽어 주는 문장을 듣고 영어로 써 봐.")));
+      const row=E("div","lbtn");row.append(B("🔊 듣기","go",()=>speak(t.en)));d.append(row);
+      const inp2=document.createElement("input");inp2.className="en";inp2.placeholder="들은 문장을 써 보세요";inp2.autocomplete="off";inp2.setAttribute("autocapitalize","off");inp2.style.cssText="width:100%;margin:8px 0;font-size:16px;min-height:44px;padding:0 10px;box-sizing:border-box;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)";d.append(inp2);
+      const res=E("div","");const go=B("확인","go",()=>{const g=dgrade(inp2.value,t.en);inp2.disabled=true;go.remove();res.textContent="";
+        const w=E("div","en");w.style.cssText="font:700 18px Nunito,sans-serif;margin:6px 0";g.words.forEach((x,j)=>{const sp=E("span","",x+" ");sp.style.color=g.ok[j]?"#67d27a":"#ff8a80";if(!g.ok[j])sp.style.textDecoration="underline";w.append(sp)});
+        res.append(E("div","",g.perfect?K("✓ 완벽해요!","✓ 완벽해!"):`${g.right}/${g.total} ${K("단어 맞았어요","단어 맞았어")}`),w);if(t.ko)res.append(E("div","note",t.ko));if(g.perfect)good++;
+        res.append(B(k<S5.length-1?"다음 ▶":"결과 보기","go",()=>{k++;step()}))});
+      d.append(go,res);speak(t.en);inp2.focus()};
+    step()}
   function speakTask(target,ko,accept,resultEl,label,strict){
     const wrap=E("div","lbtn");
     const rb=B(label||"🎤 말하기","rec",async()=>{if(R){stopRec();return}
@@ -1159,7 +1188,7 @@ function runLesson(L,start){reportNow&&reportNow();
         if(st.mistake&&st.mistake.wrong){const w=E("div","warn");w.append(E("b","","⚠️ 자주 하는 실수"),E("br"),E("s","en",st.mistake.wrong)," → ",E("b","en",st.mistake.right||""),E("br"),st.mistake.why_ko||"");body.append(w)}
         if((st.examples||[]).length){body.append(E("h4","","예문"));st.examples.forEach(a=>body.append(line(a.en,a.ko)));
           const ex=st.examples[0];const res=E("p","lres");body.append(E("h4","",K("따라 말해 보세요","따라 말해 봐")),E("p","en",ex.en),speakTask(ex.en,ex.ko,[],res,"🎤 따라 말하기",true),res)}},
-      words(){const g=E("div","grid");(st.items||[]).forEach(w=>{const d=E("div","wd");d.append(B("🔊 "+w.en,"",()=>speak(w.ex||w.en)));d.firstChild.style.cssText="border:0;background:none;padding:0;min-height:0;font:800 17px Nunito,sans-serif;color:var(--ink)";d.append(E("div","",w.ko||""));if(w.ex)d.append(E("div","k en",w.ex));g.append(d)});body.append(E("h4","",K("단어를 눌러 들어 보세요","단어를 눌러서 들어 봐")),g)},
+      words(){const g=E("div","grid");(st.items||[]).forEach(w=>{const d=E("div","wd");d.append(B("🔊 "+w.en,"",()=>speak(w.ex||w.en)));d.firstChild.style.cssText="border:0;background:none;padding:0;min-height:0;font:800 17px Nunito,sans-serif;color:var(--ink)";d.append(E("div","",w.ko||""));if(w.ex)d.append(E("div","k en",w.ex));g.append(d)});body.append(E("h4","",K("단어를 눌러 들어 보세요","단어를 눌러서 들어 봐")),g);wordTestBtn(body)},
       grammar(){body.append(E("h3","",st.title_ko||"문법"));if(st.form_ko)body.append(E("h4","","형태"),E("p","pre",st.form_ko));if(st.meaning_ko)body.append(E("h4","","의미와 쓰임"),E("p","pre",st.meaning_ko));
         if(Array.isArray(st.table)&&st.table.length){const t=E("table");st.table.forEach((r,ri)=>{const tr=E("tr");(r||[]).forEach(c=>tr.append(E(ri?"td":"th","",String(c))));t.append(tr)});const sc=E("div","scroll");sc.append(t);body.append(sc)}
         if((st.examples||[]).length){body.append(E("h4","","예문"));st.examples.forEach(a=>body.append(line(a.en,a.ko)))}
@@ -1175,6 +1204,7 @@ function runLesson(L,start){reportNow&&reportNow();
       summary(){body.append(E("h3","","오늘 수업 정리"));const ul=E("ul");(st.points_ko||[]).forEach(x=>ul.append(E("li","",x)));body.append(ul);
         if((st.key_en||[]).length){body.append(E("h4","","핵심 문장"));st.key_en.forEach(x=>body.append(line(x)))}
         if(st.mission_ko){const t=E("div","tip");t.append(E("b","","🎯 오늘의 미션"),E("br"),st.mission_ko);body.append(t)}
+        {const row=E("div","lbtn");row.style.margin="10px 0";row.append(B("✍️ 받아쓰기 도전","go",()=>dictation(body)));body.append(row);wordTestBtn(body)}
         if(tries)body.append(E("p","",`오늘 연습 ${tries}번 중 ${score}번 성공!`))}
     })[st.type]?.();
     if(st.teach_ko){const t=E("div","teach");t.append(E("b","","👩‍🏫 엘리 선생님 설명"),B("🔊 다시 듣기","",()=>speak(st.teach_ko,undefined,"ko")),E("p","",st.teach_ko));body.prepend(t)}
