@@ -113,7 +113,7 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
       <div class="row"><button type="button" class="blue" id="sampleGo">샘플 데이터 넣기</button><span class="note" id="sampleMsg" style="flex:1;margin:0"></span></div></div>
     <div class="stepbox"><h3>🏫 학원 이름 <span class="note" style="font-weight:400">(학생 화면 맨 위에 나와요)</span></h3>
       <div class="row"><input id="acNm" maxlength="40" placeholder="예: 가산 타이거영어" style="flex:1"><button type="button" class="blue" id="acNmGo">저장</button></div>
-      <p class="note" id="acNmMsg">학생이 처음 로그인할 때 「학원 이름」을 직접 쓰는 경우가 있어요. 이름을 바꾸면 학생에게 새 이름이나 안내 링크를 다시 알려 주세요.</p></div>
+      <p class="note" id="acNmMsg">이름을 바꿔도 예전 이름(최근 5개)으로 로그인할 수 있어요. 그래도 새 이름이나 안내 링크를 학생에게 알려 주세요.</p></div>
     <div class="stepbox"><h3>① 교과서 고르기</h3>
       <div class="row"><select id="stLvl" style="width:auto"><option value="1">중1</option><option value="2" selected>중2</option><option value="3">중3</option></select><select id="stBook" style="flex:1"></select><button type="button" class="blue" id="stBookGo">이 교과서로 시작</button></div>
       <p class="note" id="stBookMsg">고르면 그 교과서의 단원이 들어가고 바로 저장돼요. 나중에 「교과 과정」에서 고치면 돼요.</p></div>
@@ -156,7 +156,7 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261214063000";
+const APPV="20261214070000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -389,7 +389,7 @@ $("stCpL").onclick=async()=>{const t="이름\t학년\t학생 코드\n"+STU.map(x
 $("acNmGo").onclick=async()=>{const v=$("acNm").value.trim();if(!v){$("acNmMsg").textContent="학원 이름을 넣어 주세요.";return}
   $("acNmGo").disabled=true;try{const r=await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({academyName:v})});const d=await r.json().catch(()=>({}));
     if(!r.ok){$("acNmMsg").textContent=d.detail||"저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.";$("acNmGo").disabled=false;return}
-    $("acNmMsg").textContent=`✓ 「${d.name}」(으)로 바꿨어요. 학생 화면 맨 위에 바로 보여요. 이름으로 로그인하던 학생에게는 새 이름을 알려 주세요.`;await loadStu();stGuide()}catch(e){$("acNmMsg").textContent="저장하지 못했어요. 잠시 뒤 다시 눌러 주세요."}$("acNmGo").disabled=false};
+    $("acNmMsg").textContent=`✓ 「${d.name}」(으)로 바꿨어요. 학생 화면 맨 위에 바로 보여요. 예전 이름으로도 로그인돼요.`;await loadStu();stGuide()}catch(e){$("acNmMsg").textContent="저장하지 못했어요. 잠시 뒤 다시 눌러 주세요."}$("acNmGo").disabled=false};
 if(window.ELLIE_STAGING){$("sampleBox").hidden=false;$("sampleGo").onclick=async()=>{$("sampleGo").disabled=true;$("sampleMsg").textContent="넣는 중…";
   try{const r=await apiFetch("/sample",{method:"POST",headers:H(),body:"{}"});if(!r.ok)throw 0;STU=[];$("sampleMsg").textContent="✓ 넣었어요. 「☀️ 오늘」 탭에서 확인해 보세요. 학부모 리포트는 「학생 관리」에서 학생을 눌러 보세요.";setTimeout(()=>tab("today"),900)}catch(e){$("sampleMsg").textContent="넣지 못했어요. 선생님 코드로 열었는지 확인해 주세요."}$("sampleGo").disabled=false}}
 async function startInit(){stBooks();await loadStu();$("acNm").value=(ACAD&&ACAD.name)||"";stGuide()}

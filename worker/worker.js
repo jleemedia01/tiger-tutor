@@ -887,7 +887,8 @@ async function handle(req, env, ctx) {
       else for (const [id, a] of Object.entries(all)) { if (a.access === ac || a.teacher === ac) { lid = id; isT = a.teacher === ac; break; } }
       if (!lid && ac) { // 학원 코드 대신 학원 이름으로
         const nm = x => String(x || "").replace(/\s+/g, "").toLowerCase(), want = nm(b.academy);
-        const hit = Object.keys(all).filter(id => nm(all[id].name) === want);
+        let hit = Object.keys(all).filter(id => nm(all[id].name) === want);
+        if (!hit.length) hit = Object.keys(all).filter(id => (all[id].old || []).some(o => nm(o) === want)); // 예전 이름으로도 로그인(다른 학원의 지금 이름과 겹치면 위에서 이미 그쪽으로 잡혀 제외됨)
         if (!hit.length && want === nm(env.MAIN_NAME || "테스트")) hit.push("main"); // 기본 학원 = 테스트 학원
         if (hit.length > 1) return json({ error: "academy", detail: "같은 이름의 학원이 있어요. 선생님께 받은 학원 코드로 넣어 주세요" }, 401, cors);
         if (hit.length === 1) { lid = hit[0]; byCode = false; } }
@@ -1077,7 +1078,7 @@ async function handle(req, env, ctx) {
         const nm = clean(b.academyName, 40).trim(); if (!nm) return json({ error: "name", detail: "학원 이름을 넣어 주세요" }, 400, cors);
         if (acad) { const ac = academies || await getAcademies(env), norm = x => String(x || "").replace(/\s+/g, "").toLowerCase();
           if (Object.entries(ac).some(([id, a]) => id !== aid && norm(a.name) === norm(nm))) return json({ error: "dup_name", detail: "같은 이름의 다른 학원이 있어요. 조금 다르게 적어 주세요" }, 400, cors);
-          ac[aid] = { ...ac[aid], name: nm }; await env.DATA.put("academies", JSON.stringify(ac)); }
+          const prev = ac[aid] || {}, old = [prev.name, ...(prev.old || [])].filter(x => x && norm(x) !== norm(nm)); ac[aid] = { ...prev, name: nm, old: [...new Map(old.map(x => [norm(x), x])).values()].slice(0, 5) }; await env.DATA.put("academies", JSON.stringify(ac)); }
         else await env.DATA.put("acname:main", nm);
         return json({ ok: true, name: nm }, 200, cors); }
       const idx = aid === "main" ? null : ((await env.DATA.get("scodes", "json")) || {});

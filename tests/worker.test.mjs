@@ -394,6 +394,23 @@ await t("샘플 데이터: 연습 서버에서만, 선생님만. 학생 6명·�
   assert.equal((await cs("/groups", null, "TCHFAKE1", stg))[1].groups.filter(x => x.id === "gsample").length, 1);
 });
 
+await t("학원 이름을 바꿔도 예전 이름으로 로그인됨(최대 5개), 다른 학원의 지금 이름과 겹치면 그쪽이 우선", async () => {
+  const [, a0] = await call("/admin", { add: { name: "옛이름학원" } }, "ADM1"); const A = a0.academies.find(x => x.name === "옛이름학원"); const T = A.teacher;
+  await call("/students", { add: { name: "소라" } }, T);
+  assert.equal((await call("/students", { academyName: "새이름학원" }, T))[0], 200);
+  const [, g] = await call("/login", { academy: "옛 이름 학원", student: "소라" }); assert.equal(g.need, "set"); // 예전 이름
+  assert.equal((await call("/login", { academy: "새이름학원", student: "소라" }))[1].need, "set"); // 새 이름
+  assert.equal((await call("/login", { academy: "전혀없는학원", student: "소라" }))[0], 401);
+  // 다른 학원이 예전 이름을 지금 이름으로 쓰면 그 학원이 우선(소라는 거기 없으니 학생 오류)
+  const [, b0] = await call("/admin", { add: { name: "옛이름학원" } }, "ADM1"); assert.ok(b0.academies.filter(x => x.name === "옛이름학원").length === 1);
+  const [s2, d2] = await call("/login", { academy: "옛이름학원", student: "소라" }); assert.equal(s2, 401); assert.ok(!d2.need);
+  // 예전 이름이 6개 넘게 쌓이면 오래된 것부터 잊음
+  for (const n of ["이름1", "이름2", "이름3", "이름4", "이름5", "이름6"]) await call("/students", { academyName: n }, T);
+  assert.equal((await call("/login", { academy: "새이름학원", student: "소라" }))[0], 401); // 6번 바꾸면 가장 오래된 이름은 잊음
+  assert.equal((await call("/login", { academy: "이름1", student: "소라" }))[1].need, "set");
+  assert.equal((await call("/login", { academy: "이름6", student: "소라" }))[1].need, "set");
+});
+
 await t("학생 명단 한 번에 등록: 같은 이름 건너뛰고, 코드는 서로 다르고, 학년 인식", async () => {
   await call("/students", { add: { name: "일괄기존" } }, "JLEET");
   const [st, a] = await call("/students", { addMany: [{ name: "일괄가", lvl: 2 }, { name: "일괄 나", lvl: 9 }, { name: "일괄기존" }, { name: "일괄가" }, { name: "" }] }, "JLEET");
