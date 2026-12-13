@@ -19,6 +19,10 @@ globalThis.fetch = async (url, opt) => {
   aiCalls++;
   const body = JSON.parse(opt.body); lastAI = body;
   const p = body.messages[0].content;
+  if (p.includes("Rewrite the reading passage")) {
+    const lines = Array.from({ length: 10 }, (_, i) => ({ en: "Gall line " + i + ".", ko: "줄 " + i }));
+    return new Response(JSON.stringify({ content: [{ type: "tool_use", input: { title_en: "Gall", title_ko: "갈", lines, qs: [{ q_ko: "q", options: ["1", "2", "3", "4"], answer: 1, a_ko: "a" }], teach_ko: "본문 읽자." } }] }), { status: 200 });
+  }
   if (p.includes("Rewrite the model dialogue")) {
     const lines = Array.from({ length: 8 }, (_, i) => ({ who: i % 2 ? "Mina" : "Ellie", en: "Line " + i + ".", ko: "줄 " + i }));
     return new Response(JSON.stringify({ content: [{ type: "tool_use", input: { say: "Hi!", partner: "Mina", lines, teach_ko: "자, 대화 들어 보자." } }] }), { status: 200 });
@@ -170,6 +174,16 @@ await t("예전 강의의 대화는 처음 열 때 한 번만 새 규칙으로 �
   assert.equal(d.lines.length, 8); assert.equal(a.dv, 2); assert.equal(d.teach_ko, "자, 대화 들어 보자.");
   const n = aiCalls; const [, b2] = await call("/lesson", { lvl: 2, unit }, "MAINAC");
   assert.equal(aiCalls, n); assert.equal(b2.dv, 2);
+});
+
+await t("예전 강의의 읽기 본문도 처음 열 때 한 번만 다시 씀", async () => {
+  const unit = { name: "옛 읽기 단원", ex: ["It was only years later that ~."], grammar: "수동태" };
+  const key = "lesson:" + (await (async () => { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([2, { name: "옛 읽기 단원", ex: ["It was only years later that ~."], words: [], text: "", grammar: "수동태", gex: "", func: "", book: "", story: "" }, 7, "jon"]))); return [...new Uint8Array(d)].slice(0, 12).map(x => x.toString(16).padStart(2, "0")).join(""); })());
+  await DATA.put(key, JSON.stringify({ v: 5, dv: 2, title: "옛", steps: [{ type: "intro", teach_ko: "안녕" }, { type: "reading", teach_ko: "옛", title_en: "Moreau", lines: [{ en: "Dr. Henri Moreau.", ko: "모로" }], qs: [] }] }));
+  const [, a] = await call("/lesson", { lvl: 2, unit }, "MAINAC");
+  const r = a.steps.find(x => x.type === "reading");
+  assert.equal(r.lines.length, 10); assert.equal(r.title_en, "Gall"); assert.equal(a.rv, 2); assert.equal(r.qs[0].answer, 1);
+  const n = aiCalls; await call("/lesson", { lvl: 2, unit }, "MAINAC"); assert.equal(aiCalls, n);
 });
 
 await t("서버 오류는 기록되고 /health 에 개수로 나옴", async () => {

@@ -317,6 +317,13 @@ const DIALOGUE_RULES = `DIALOGUE RULES (most important for the dialogue):
 - Facts (history, science, dates, famous people) must be accurate. If unsure, choose an everyday school-life situation instead of facts.
 - At most one light joke, and it must follow from what was just said.
 - Before answering, read it once as a 중학생: if any line feels random or off-topic, rewrite it.`;
+/* 읽기 본문 규칙: 실제 역사(골상학·갈)를 가짜 인물(Henri Moreau)로 바꿔 쓰고, 교재 문장을 그대로 옮기던 문제 때문에 생김 */
+const READING_RULES = `READING RULES (for the reading passage):
+- If the topic is about REAL people, history or science, use the REAL names, dates and facts accurately. Never invent a fake person for a real event. If you are not sure of a fact, leave it out.
+- Only for invented everyday stories (friends, school, family) make up your own character names, different from the source.
+- The target expressions may contain sentences copied from a textbook or workbook passage. Treat them only as grammar/sentence patterns: write NEW sentences with the same grammar; never copy those sentences or any source sentence word for word.
+- One clear topic from start to end; sentences connect logically like a real article or story.`;
+const FACT_RULE = "ACCURACY: every fact in any step (examples, quiz, reading, dialogue) must be true. Never invent historical people, statistics or events; if unsure, use an everyday situation instead. Target expressions that look like full sentences from a source passage are patterns only — do not copy them as they are into new texts.";
 /* 예전에 만든 강의의 대화만 새 규칙으로 다시 씀 (강의 전체를 다시 만들지 않음) */
 async function fixDialogue(env, steps, unit, lvl, ban) {
   const d = (steps || []).find(x => x.type === "dialogue"); if (!d) return false;
@@ -324,6 +331,7 @@ async function fixDialogue(env, steps, unit, lvl, ban) {
 Unit: ${unit.name}
 ${unit.func ? `Communicative functions: ${unit.func}\n` : ""}Target expressions: ${unit.ex.join(" | ") || "(see the lesson)"}
 ${unit.grammar ? `Grammar: ${unit.grammar}\n` : ""}Partner name: ${clean(d.partner, 20) || "Mina"}
+${FACT_RULE}
 Old dialogue (it jumps between topics; do NOT keep its problems): ${JSON.stringify((d.lines || []).map(x => x.en)).slice(0, 1500)}
 ${DIALOGUE_RULES}
 Write 8-10 lines alternating between "Ellie" and the partner.
@@ -341,6 +349,32 @@ Return JSON {"say":"one short English line Ellie says to start","partner":"name"
   }
   return false;
 }
+/* 예전에 만든 강의의 읽기 본문만 새 규칙으로 다시 씀 (문제·해설·엘리 설명 포함) */
+async function fixReading(env, steps, unit, lvl, ban) {
+  const r = (steps || []).find(x => x.type === "reading"); if (!r) return false;
+  const old = (r.lines || []).map(x => x.en).join(" ").slice(0, 2500);
+  const prompt = `You are a top Korean middle school English teacher. Rewrite the reading passage of this lesson for 중${lvl} students.
+Unit: ${unit.name}
+${unit.grammar ? `Grammar to use naturally at least 3 times: ${unit.grammar}\n` : ""}${unit.story || unit.text ? `Topic of the original material (Korean summary): ${(unit.story || unit.text).slice(0, 800)}\n` : ""}Target expressions (patterns only): ${unit.ex.join(" | ")}
+Old passage (keep the same topic, fix its problems — e.g. a fake name for a real historical person, copied source sentences): ${old}
+${READING_RULES}
+${FACT_RULE}
+Write 10-14 sentences at 중${lvl} level, each with a natural Korean translation. Then 3 multiple-choice comprehension questions in Korean (4 short Korean options, one clearly correct from the passage, vary the correct position).
+Also write "teach_ko": what Ellie says ALOUD in Korean before reading (${ban ? "반말, like \"자, 얘들아~\"" : "존댓말, like \"자, 여러분~\""}), 2-4 sentences: what the passage is about and what grammar to look for. No emoji.
+Return JSON {"say":"one short English line","title_en":"..","title_ko":"..","lines":[{"en":"..","ko":".."}],"qs":[{"q_ko":"..","options":["..","..","..",".."],"answer":0,"a_ko":"정답 해설 한 줄"}],"teach_ko":".."}`;
+  for (let t = 0; t < 2; t++) {
+    try {
+      const o = await claudeJSON(env, prompt, 8000, "claude-sonnet-5-5", "auto");
+      const lines = (Array.isArray(o && o.lines) ? o.lines : []).map(x => ({ en: clean(x.en, 400), ko: clean(x.ko, 400) })).filter(x => x.en);
+      const qs = (Array.isArray(o && o.qs) ? o.qs : []).map(q => ({ q_ko: clean(q.q_ko, 200), options: (Array.isArray(q.options) ? q.options : []).slice(0, 4).map(x => clean(x, 120)), answer: Math.max(0, Math.min(3, +q.answer || 0)), a_ko: clean(q.a_ko, 300) })).filter(q => q.q_ko && q.options.length === 4);
+      if (lines.length < 6) continue;
+      r.lines = lines; if (qs.length) r.qs = qs; if (o.title_en) r.title_en = clean(o.title_en, 120); if (o.title_ko) r.title_ko = clean(o.title_ko, 120); if (o.say) r.say = clean(o.say, 200);
+      if (String(o.teach_ko || "").trim()) r.teach_ko = clean(o.teach_ko, 1200);
+      return true;
+    } catch (e) {}
+  }
+  return false;
+}
 async function lesson(b, env, cors) {
   const u = b.unit || {}; const lvl = [1, 2, 3].includes(+b.lvl) ? +b.lvl : 2; const ban = b.tone === "ban";
   const unit = { name: clean(u.name, 80), ex: (u.ex || []).slice(0, 12).map(x => clean(x, 120)), words: (u.words || []).slice(0, 30).map(x => clean(x, 60)), text: clean(u.text, 3000), grammar: clean(u.grammar, 120), gex: clean(u.gex, 160), func: clean(u.func, 160), book: clean(u.book, 60), story: clean(u.story, 800) };
@@ -350,7 +384,12 @@ async function lesson(b, env, cors) {
     if (c) { const missing = Array.isArray(c.steps) && c.steps.some(x => x.type !== "intro" && !String(x.teach_ko || "").trim());
       let dirty = false;
       if (missing && !b.nofill) { if (await fillTeachAll(env, c.steps, ban, lvl, c.title || unit.name)) dirty = true; else c.fe = fillErr || "none"; }
-      if (!c.dv && !b.nofill && Array.isArray(c.steps) && c.steps.some(x => x.type === "dialogue")) { if (await fixDialogue(env, c.steps, unit, lvl, ban)) { c.dv = 2; dirty = true; } }
+      if (!b.nofill && Array.isArray(c.steps)) {
+        const [d1, r1] = await Promise.all([
+          !c.dv && c.steps.some(x => x.type === "dialogue") ? fixDialogue(env, c.steps, unit, lvl, ban) : false,
+          !c.rv && c.steps.some(x => x.type === "reading") ? fixReading(env, c.steps, unit, lvl, ban) : false]);
+        if (d1) { c.dv = 2; dirty = true; } if (r1) { c.rv = 2; dirty = true; }
+      }
       if (dirty) await env.DATA.put(key, JSON.stringify(c), { expirationTtl: 60 * 60 * 24 * 120 });
       return json(c, 200, cors); } }
   const prompt = `You are a top Korean middle school English teacher with 20 years at a hakwon (학원). Write a COMPLETE, RICH 15-20 minute lesson for grade ${lvl} (중${lvl}) students, taught in an app by "Ellie", a cheerful tiger teacher. Students should feel they really learned something: explanations as clear, detailed and exam-aware as a great 학원 강사, not childish, not thin.
@@ -361,6 +400,10 @@ Grammar point(s): ${unit.grammar || "(choose the main grammar point that fits)"}
 Key words: ${unit.words.join(", ") || "(choose 8-10 useful words)"}
 ${unit.story ? `What the textbook's reading passage (본문) is about, summarized in Korean: ${unit.story}\n` : ""}${unit.text ? `The academy's own lesson material (base situations and vocabulary on it; do not copy long passages):\n${unit.text}\n` : ""}
 ${DIALOGUE_RULES}
+
+${READING_RULES}
+
+${FACT_RULE}
 
 MAKE IT FUN — middle schoolers said the lessons feel stiff. Be the teacher students actually like: playful, witty, a bit dramatic, never cringe or babyish.
 - Examples, drills and quiz sentences use things 중학생 really care about (in the dialogue, pick only ONE of these as its situation; never mix several): 급식 메뉴, 매점, 시험 기간, 수행평가, 체육대회, 수학여행, 게임, 웹툰, 아이돌 콘서트, 반려동물, 유튜브, 편의점 간식, 친구랑 떡볶이, 늦잠. Small funny twists are welcome (e.g. a cat who ignores homework, a friend who eats 3 bowls of 라면).
@@ -373,7 +416,7 @@ Write ALL Korean in ${ban ? "friendly 반말 (like a fun, close 학원 쌤 or ol
 Steps, in this exact order:
 1. {"type":"intro","say":..,"title_ko":"오늘의 수업 제목","goals_ko":["오늘 배울 것 1","2","3"],"situation_ko":"이 표현들이 실제로 쓰이는 상황 2-3문장"}
 2. {"type":"dialogue","say":..,"partner":"a friend's English first name","lines":[{"who":"Ellie" or the partner name,"en":..,"ko":..}]} — 8-10 lines of ONE natural conversation that follows the DIALOGUE RULES below.
-2b. {"type":"reading","say":..,"title_en":"English title of the passage","title_ko":"제목 뜻","lines":[{"en":..,"ko":..}],"qs":[{"q_ko":"내용 확인 질문 (한국어)","options":["보기1","보기2","보기3","보기4"],"answer":0,"a_ko":"정답 해설 한 줄 (한국어)"}]} — an ORIGINAL reading passage like a textbook 본문: 10-14 sentences at 중${lvl} level, using the grammar point(s) at least 3 times naturally. ${unit.story || unit.text ? "Cover the SAME topic, situations and kind of characters as the reading described above so students recognize it, but write every sentence yourself in your own words, use different character names, and never reproduce the textbook text." : "Choose a topic that fits the unit."} 3 multiple-choice questions in "qs": 4 short Korean options each (one clearly correct from the passage, three plausible but wrong), "answer" = index 0-3 of the correct option, vary the correct position.
+2b. {"type":"reading","say":..,"title_en":"English title of the passage","title_ko":"제목 뜻","lines":[{"en":..,"ko":..}],"qs":[{"q_ko":"내용 확인 질문 (한국어)","options":["보기1","보기2","보기3","보기4"],"answer":0,"a_ko":"정답 해설 한 줄 (한국어)"}]} — an ORIGINAL reading passage like a textbook 본문: 10-14 sentences at 중${lvl} level, using the grammar point(s) at least 3 times naturally. ${unit.story || unit.text ? "Cover the SAME topic, situations and kind of characters as the reading described above so students recognize it, but write every sentence yourself in your own words and never reproduce the source text. Follow the READING RULES below." : "Choose a topic that fits the unit."} 3 multiple-choice questions in "qs": 4 short Korean options each (one clearly correct from the passage, three plausible but wrong), "answer" = index 0-3 of the correct option, vary the correct position.
 3. One step per target expression: {"type":"expression","say":..,"en":"the expression","meaning_ko":"뜻","when_ko":"언제·누구에게 쓰는지 2-3문장","nuance_ko":"뉘앙스나 주의할 점","alternatives":[{"en":..,"ko":..}] (2-3 similar ways),"responses":[{"en":..,"ko":..}] (2-3 ways to answer it, if it is a question/offer; else useful follow-ups),"mistake":{"wrong":"a typical Korean-student error","right":"corrected","why_ko":"왜 틀렸는지"},"examples":[{"en":..,"ko":..}] (3)}
 4. {"type":"words","say":..,"items":[{"en":..,"ko":"뜻","ex":"short example sentence"}]} — 8-10 words.
 5. One grammar step per grammar point (if two points are separated by " / ", write TWO grammar steps): {"type":"grammar","say":..,"title_ko":"문법 이름","form_ko":"형태 (규칙을 단계별로, 여러 줄 가능)","meaning_ko":"의미와 쓰임","table":[["헤더1","헤더2",..],["..",".."],..] (a conjugation/comparison table; 3-6 rows),"examples":[{"en":..,"ko":..}] (4),"mistakes":[{"wrong":..,"right":..,"why_ko":..}] (2-3),"exam_tip_ko":"내신 시험에 자주 나오는 포인트 2-3문장"}
@@ -403,7 +446,7 @@ Return the whole lesson as ONE JSON object: {"title":"Korean lesson title","step
       intro.teach_ko = ban ? `자, 얘들아 안녕! 오늘은 「${t0}」 단원이야.${g ? ` 오늘 배울 건 ${g}.` : ""} 하나씩 따라오면 시험에서도 자신 있게 쓸 수 있어. 그럼 시작해 보자!`
         : `자, 여러분 안녕하세요! 오늘은 「${t0}」 단원이에요.${g ? ` 오늘 배울 건 ${g}예요.` : ""} 하나씩 따라오면 시험에서도 자신 있게 쓸 수 있어요. 그럼 시작해 볼까요?`; } }
   await fillTeachAll(env, steps, ban, lvl, clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name);
-  const out = { v: 5, tf: 1, dv: 2, title: clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name, steps, m: used, w: why.slice(0, 300) };
+  const out = { v: 5, tf: 1, dv: 2, rv: 2, title: clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name, steps, m: used, w: why.slice(0, 300) };
   if (env.DATA) await env.DATA.put(key, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 120 });
   const res = json(out, 200, cors); res.headers.set("x-lesson", "new"); return res;
 }
