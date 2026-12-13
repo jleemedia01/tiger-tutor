@@ -132,6 +132,14 @@ await t("오늘의 대화 요약: 글만 저장, 같은 id는 덮어쓰기, 선�
   assert.equal(tk.length, 1); assert.equal(tk[0].n, 7); assert.equal(tk[0].fx.length, 1); assert.equal(tk[0].fx[0].audio, undefined);
 });
 
+// ---------- 대화 지시문 (A2) ----------
+await t("엘리 지시문: 짧은 대답엔 꼬리 질문, 한국어 답엔 영어로 다시 말해 보게, 연습·강의 질문엔 적용 안 함", async () => {
+  await call("/chat", { lvl: 2, topic: "food", hist: [{ r: "Ellie", t: "What food do you like?" }, { r: "Student", t: "Pizza" }] }, tok);
+  const p = lastAI.messages[0].content;
+  assert.match(p, /SHORT ANSWERS/); assert.match(p, /whole sentence/); assert.match(p, /say it once in English themselves/);
+  assert.match(p, /Do NOT do this for lesson questions or in PRACTICE MODE/);
+});
+
 // ---------- 반·과제 ----------
 await t("반 과제: 반 만들기·과제 내기·학생 화면에 보임·완료 현황", async () => {
   await call("/students", { add: { name: "다른아이" } }, "TCHFAKE1");
