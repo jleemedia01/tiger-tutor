@@ -327,6 +327,16 @@ await t("예전 강의의 읽기 본문도 처음 열 때 한 번만 다시 씀"
   const n = aiCalls; await call("/lesson", { lvl: 2, unit }, "MAINAC"); assert.equal(aiCalls, n);
 });
 
+await t("학생 명단 한 번에 등록: 같은 이름 건너뛰고, 코드는 서로 다르고, 학년 인식", async () => {
+  await call("/students", { add: { name: "일괄기존" } }, "JLEET");
+  const [st, a] = await call("/students", { addMany: [{ name: "일괄가", lvl: 2 }, { name: "일괄 나", lvl: 9 }, { name: "일괄기존" }, { name: "일괄가" }, { name: "" }] }, "JLEET");
+  assert.equal(st, 200); assert.equal(a.bulk.added.length, 2); assert.equal(a.bulk.skipped.length, 2);
+  assert.equal(new Set(a.bulk.added.map(x => x.code)).size, 2);
+  assert.equal(a.bulk.added.find(x => x.name === "일괄가").lvl, 2); assert.equal(a.bulk.added.find(x => x.name === "일괄 나").lvl, 0);
+  const [, l] = await call("/students", null, "JLEET"); assert.equal(l.students.filter(x => /^일괄/.test(x.name)).length, 3);
+  const [s2] = await call("/students", { addMany: [{ name: "학생용" }] }, "MAINAC"); assert.equal(s2, 403);
+});
+
 await t("서버 오류는 기록되고 /health 에 개수로 나옴", async () => {
   const waits = []; const ctx = { waitUntil(p) { waits.push(p); } };
   const realGet = DATA.get; DATA.get = async (k, ty) => { if (k === "boom") throw new Error("x"); return realGet(k, ty); };

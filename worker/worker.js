@@ -1002,6 +1002,23 @@ async function handle(req, env, ctx) {
         if (want && (!/^[A-Z0-9]{4,12}$/.test(want) || taken.has(want))) return json({ error: "code_taken" }, 400, cors);
         const c = want || newCode(taken); all[c] = { name: clean(b.add.name, 30) || "학생", lvl: [1, 2, 3].includes(+b.add.lvl) ? +b.add.lvl : 0, created: Date.now() };
         if (idx) idx[c] = aid; }
+      let bulk = null;
+      if (Array.isArray(b.addMany)) { // 명단 한 번에 등록 (엑셀 복사): 저장은 한 번만, 같은 이름은 건너뜀
+        const ac = academies || await getAcademies(env);
+        const mainSt = aid === "main" ? all : await getStudents(env, "main");
+        const gIdx = idx || ((await env.DATA.get("scodes", "json")) || {});
+        const taken = new Set([...Object.keys(all), ...Object.keys(mainSt), ...Object.keys(gIdx), ACCESS, mainTeacher, ADMIN, ...Object.values(ac).flatMap(a => [a.teacher, a.access])]);
+        const nm = x => String(x || "").replace(/\s+/g, "").toLowerCase();
+        const have = new Set(Object.values(all).map(v => nm(v.name)));
+        const max = acad && acad.maxStudents ? acad.maxStudents : 500;
+        bulk = { added: [], skipped: [], full: [] };
+        for (const it of b.addMany.slice(0, 200)) {
+          const name = clean(it && it.name, 30).trim(); if (!name) continue;
+          if (have.has(nm(name))) { bulk.skipped.push(name); continue; }
+          if (Object.keys(all).length >= max) { bulk.full.push(name); continue; }
+          const c = newCode(taken); taken.add(c); have.add(nm(name));
+          all[c] = { name, lvl: [1, 2, 3].includes(+it.lvl) ? +it.lvl : 0, created: Date.now() };
+          if (idx) idx[c] = aid; bulk.added.push({ code: c, name, lvl: all[c].lvl }); } }
       let shareOut = null;
       if (b.comment && all[b.comment.code] && validDay(b.comment.week)) { const s1 = all[b.comment.code]; s1.cmt = s1.cmt || {}; const wk = mondayOf(b.comment.week);
         const tx = clean(b.comment.text, 300).trim(); if (tx) s1.cmt[wk] = tx; else delete s1.cmt[wk];
@@ -1023,7 +1040,7 @@ async function handle(req, env, ctx) {
       if (Object.keys(all).length > 500) return json({ error: "too_many" }, 400, cors);
       await env.DATA.put(sKey(aid), JSON.stringify(all));
       if (idx) await env.DATA.put("scodes", JSON.stringify(idx));
-      return json({ ok: true, share: shareOut }, 200, cors);
+      return json({ ok: true, share: shareOut, bulk }, 200, cors);
     }
     if (path === "/alerts") {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);

@@ -86,6 +86,7 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
 .stu li{margin:4px 0;font-size:14px}
 .unit button{background:var(--bg);border:2px solid var(--line)}
 .ugrp{margin:14px 4px 4px;font-weight:800;font-size:14px;color:var(--blue,#2b59ff)}
+.stepbox{border:1px solid #d9def2;border-radius:14px;padding:12px 14px;margin:12px 0;background:#fff}.stepbox h3{margin:0 0 8px;font-size:17px}.stepbox textarea{width:100%;box-sizing:border-box}
 </style>
 </head>
 <body>
@@ -98,11 +99,28 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
     <p class="note" id="lmsg">GitHub에 등록한 TEACHER_CODE를 넣으세요. 따로 만들지 않았다면 학원 코드(ACCESS_CODE)와 같아요.</p>
   </div>
 
-  <div class="tabs hidden" id="tabs"><button type="button" data-t="editor" aria-pressed="true">교과 과정</button><button type="button" data-t="students" aria-pressed="false">학생 관리</button><button type="button" data-t="groups" aria-pressed="false">👥 반·과제</button><button type="button" data-t="alerts" aria-pressed="false">🚨 알림 <span id="alertN" class="anum" hidden></span></button></div>
+  <div class="tabs hidden" id="tabs"><button type="button" data-t="start" aria-pressed="false">🚀 시작하기</button><button type="button" data-t="editor" aria-pressed="true">교과 과정</button><button type="button" data-t="students" aria-pressed="false">학생 관리</button><button type="button" data-t="groups" aria-pressed="false">👥 반·과제</button><button type="button" data-t="alerts" aria-pressed="false">🚨 알림 <span id="alertN" class="anum" hidden></span></button></div>
   <div id="alertBanner" class="abanner hidden" role="alert"></div>
   <div id="alerts" class="hidden"><div class="row" style="margin:6px 0 10px"><p class="note" style="flex:1;margin:0">엘리가 학생의 위험한 말이나 해서는 안 되는 말을 감지하면 여기로 알려 드려요. 위험도가 높으면 바로 학생과 이야기하고, 필요하면 보호자에게 연락해 주세요.</p><button type="button" id="aReadAll">모두 확인함</button></div><div id="aList"></div></div>
 
   <div id="groups" class="hidden"><p class="note">반을 만들어 학생을 넣고, 이번 주 과제(단원 + 할 일 + 마감일)를 내 보세요. 학생 화면 맨 위에 과제로 보이고, 여기서 완료 현황을 한눈에 볼 수 있어요. 과제를 낸 뒤의 기록만 완료로 쳐요.</p><div id="gNew" class="row"></div><p class="note" id="gMsg"></p><div id="gList"></div></div>
+  <div id="start" class="hidden">
+    <h2 style="margin:4px 0 2px">🚀 5분 만에 시작하기</h2>
+    <p class="note">① 교과서를 고르고 ② 학생 명단을 붙여 넣으면 ③ 학생·학부모께 보낼 안내문이 만들어져요. 문자·카톡은 자동으로 보내지 않아요. 복사해서 직접 붙여 넣으세요.</p>
+    <div class="stepbox"><h3>① 교과서 고르기</h3>
+      <div class="row"><select id="stLvl" style="width:auto"><option value="1">중1</option><option value="2" selected>중2</option><option value="3">중3</option></select><select id="stBook" style="flex:1"></select><button type="button" class="blue" id="stBookGo">이 교과서로 시작</button></div>
+      <p class="note" id="stBookMsg">고르면 그 교과서의 단원이 들어가고 바로 저장돼요. 나중에 「교과 과정」에서 고치면 돼요.</p></div>
+    <div class="stepbox"><h3>② 학생 명단 붙여 넣기</h3>
+      <textarea id="stList" rows="6" placeholder="엑셀에서 이름·학년 두 칸을 복사해서 여기에 붙여 넣으세요&#10;김민지  중2&#10;박서준  중2&#10;이하늘  3"></textarea>
+      <div class="row" style="margin-top:6px"><button type="button" class="blue" id="stListGo">명단 등록</button><span class="note" id="stListMsg" style="flex:1;margin:0">한 줄에 한 명. 학년은 중1·2학년·3처럼 써도 돼요. 이름 말고 다른 개인정보는 받지 않아요.</span></div></div>
+    <div class="stepbox"><h3>③ 학생·학부모 안내문</h3>
+      <p class="note" id="stGuideNote">학생이 한 명 이상 있으면 만들어져요.</p>
+      <div id="stGuide" class="hidden">
+        <div class="row" style="align-items:flex-start"><div style="flex:1"><label for="stTxtS">학생용 (카톡에 붙여 넣기)</label><textarea id="stTxtS" rows="9"></textarea><button type="button" id="stCpS">학생용 복사</button></div><div style="text-align:center"><img id="stQr" alt="접속 QR" style="width:150px;height:150px;image-rendering:pixelated;border:1px solid #ddd;border-radius:8px;background:#fff"><div class="note">QR · 종이에 붙이거나 화면에 띄워 주세요</div></div></div>
+        <label for="stTxtP" style="margin-top:10px">학부모용</label><textarea id="stTxtP" rows="7"></textarea>
+        <div class="row" style="margin-top:6px"><button type="button" id="stCpP">학부모용 복사</button><button type="button" id="stCpL">학생 코드표 복사 (엑셀용)</button></div>
+        <p class="note" id="stCpMsg"></p></div></div>
+  </div>
   <div id="students" class="hidden">
     <p class="note">학생 이름을 넣고 코드를 만들어 나눠 주세요. 학생은 타이거튜터 첫 화면에서 <b>학원 이름 + 자기 이름</b>을 넣고, 처음 한 번 비밀번호를 정해요. 같은 반에 이름이 같은 학생이 있으면 이름을 다르게(예: 김민준A) 저장해 두세요. 이름 말고 다른 개인정보는 받지 않아요.</p>
     <div class="row" style="margin-top:10px"><input id="sName" placeholder="학생 이름 (예: 김민지)" style="flex:2"><input id="sCode" placeholder="코드 (비우면 자동)" style="flex:1;text-transform:uppercase" maxlength="12"><select id="sLvl" style="flex:1"><option value="0">학년</option><option value="1">중1</option><option value="2">중2</option><option value="3">중3</option></select><button class="main" id="sAdd">코드 만들기</button></div>
@@ -126,11 +144,12 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
 <div class="bar hidden" id="bar"><div class="row"><span id="stat">저장 안 된 변경 없음</span><button class="main" id="save">저장</button></div></div>
 
 <script src="config.js?v=3"></script>
+<script src="qr.js?v=1"></script>
 <script src="curriculum.js?v=2"></script>
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261214023000";
+const APPV="20261214031500";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -160,7 +179,7 @@ async function load(){
     if(!C.units.length)C.units.push({id:uid(),name:"1단원",lvl:0,ex:[],words:[],text:""});
     /* 예전에 넣은 단원은 교재 이름이 없어서, 이름 모양으로 짐작해 채워 둠(저장하면 그대로 남음) */
     TT_GROUP_UNITS(C.units).forEach(G=>G.items.forEach(({u})=>{if(!u.book&&G.book!=="기타")u.book=G.book}));
-    $("login").classList.add("hidden");$("tabs").classList.remove("hidden");tab("editor");loadAlerts();setInterval(loadAlerts,60000);
+    $("login").classList.add("hidden");$("tabs").classList.remove("hidden");tab("editor");loadAlerts();setInterval(loadAlerts,60000);apiFetch("/students",{headers:H()}).then(r=>r.ok?r.json():null).then(d=>{if(d&&!(d.students||[]).length)tab("start")}).catch(()=>{});
     $("title").value=C.title;render();stdBooks();stat(d.updated?"마지막 저장: "+new Date(d.updated).toLocaleString("ko-KR"):"아직 저장한 적 없어요");
   }catch(e){$("lmsg").textContent="서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요."}
 }
@@ -273,7 +292,39 @@ function drawGroups(){const nb=$("gNew");nb.textContent="";const ni=el("input",{
     nf.append(el("div",{className:"row",style:"margin-top:8px"},us),el("div",{className:"row",style:"margin-top:6px"},cl,tl),el("div",{className:"row",style:"margin-top:6px"},el("span",{textContent:"마감일"}),due,go));
     card.append(nf);box.append(card)})}
 function tab(t){document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===t));
-  $("editor").classList.toggle("hidden",t!=="editor");$("bar").classList.toggle("hidden",t!=="editor");$("students").classList.toggle("hidden",t!=="students");$("groups").classList.toggle("hidden",t!=="groups");if(t==="groups")loadGroups();$("alerts").classList.toggle("hidden",t!=="alerts");if(t==="students")loadStu();if(t==="alerts")drawAlerts()}
+  $("start").classList.toggle("hidden",t!=="start");if(t==="start")startInit();$("editor").classList.toggle("hidden",t!=="editor");$("bar").classList.toggle("hidden",t!=="editor");$("students").classList.toggle("hidden",t!=="students");$("groups").classList.toggle("hidden",t!=="groups");if(t==="groups")loadGroups();$("alerts").classList.toggle("hidden",t!=="alerts");if(t==="students")loadStu();if(t==="alerts")drawAlerts()}
+/* ---------- 🚀 5분 시작: 교과서 → 명단 붙여넣기 → 안내문 ---------- */
+function stBooks(){const b=$("stBook"),l=$("stLvl").value;b.textContent="";const o=(v,t)=>{const e=document.createElement("option");e.value=v;e.textContent=t;b.appendChild(e)};
+  Object.entries(TB).filter(([,x])=>String(x.grade)===l).forEach(([id,x])=>o(id,x.name+" 교과서"));o("",`중${l} 기본 교육과정 (교과서 무관)`);if(C.book&&TB[C.book]&&String(TB[C.book].grade)===l)b.value=C.book}
+$("stLvl").onchange=stBooks;
+$("stBookGo").onclick=async()=>{const l=$("stLvl").value,bid=$("stBook").value;
+  if(C.units.some(u=>u.ex.length||(u.text||"").trim()||u.grammar)&&!confirm("이미 만들어 둔 단원이 있어요. 이 교과서 단원을 뒤에 더할까요?"))return;
+  $("stdLvl").value=l;stdBooks();$("stdBook").value=bid;$("stdLoad").onclick();
+  $("stBookMsg").textContent="저장 중…";
+  try{const r=await apiFetch("/curriculum",{method:"POST",headers:H(),body:JSON.stringify(C)});if(!r.ok)throw 0;const d=await r.json();C.current=d.current;dirty=false;stat("저장했어요");render();
+    $("stBookMsg").textContent=`✓ ${C.units.length}개 단원이 들어갔어요. 학생 화면에 바로 보여요.`}catch(e){$("stBookMsg").textContent="저장하지 못했어요. 「교과 과정」 탭에서 저장을 눌러 주세요."}};
+/* 엑셀 복사 줄 → [{name,lvl}] : 탭·쉼표·공백으로 나누고, 학년처럼 보이는 칸(중2·2학년·2)은 학년으로 */
+function parseRoster(t){const out=[];const G=/^(?:중학교|중)?\s*([1-3])\s*(?:학년)?$/;
+  String(t||"").split(/\r?\n/).forEach(line=>{line=line.trim();if(!line)return;let c=line.split(/\t|,/).map(x=>x.trim()).filter(Boolean);if(c.length===1)c=line.split(/\s+/);
+    let lvl=0;const nm=[];c.forEach(x=>{const m=x.match(G);if(m&&!lvl)lvl=+m[1];else nm.push(x)});
+    const name=nm.join(" ").slice(0,30);if(!name||/^(이름|성명|학생)(\s*(학년|반))?$/.test(name))return;out.push({name,lvl})});return out}
+$("stList").oninput=()=>{const L=parseRoster($("stList").value);$("stListMsg").textContent=L.length?`${L.length}명 인식: ${L.slice(0,4).map(x=>x.name+(x.lvl?`(중${x.lvl})`:"")).join(", ")}${L.length>4?" …":""}`:"한 줄에 한 명. 학년은 중1·2학년·3처럼 써도 돼요. 이름 말고 다른 개인정보는 받지 않아요."};
+$("stListGo").onclick=async()=>{const L=parseRoster($("stList").value);if(!L.length){$("stListMsg").textContent="붙여 넣은 명단이 없어요.";return}
+  if(L.length>200){$("stListMsg").textContent="한 번에 200명까지 넣을 수 있어요. 나눠서 넣어 주세요.";return}
+  $("stListGo").disabled=true;$("stListMsg").textContent="등록 중…";
+  try{const r=await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({addMany:L})});if(!r.ok)throw 0;const d=await r.json(),b=d.bulk||{added:[],skipped:[],full:[]};
+    $("stListMsg").textContent=`✓ ${b.added.length}명 등록`+(b.skipped.length?` · 이미 있는 이름 ${b.skipped.length}명은 건너뜀(${b.skipped.slice(0,3).join(", ")}${b.skipped.length>3?" …":""})`:"")+(b.full.length?` · 인원 한도로 ${b.full.length}명은 못 넣었어요`:"");
+    if(b.added.length)$("stList").value="";await loadStu();stGuide()}catch(e){$("stListMsg").textContent="등록하지 못했어요. 잠시 뒤 다시 눌러 주세요."}$("stListGo").disabled=false};
+function stLink(){return location.origin+"/"+(ACAD?"?ac="+encodeURIComponent(ACAD.access):"")}
+function stGuide(){const has=STU.length>0;$("stGuide").classList.toggle("hidden",!has);$("stGuideNote").classList.toggle("hidden",has);if(!has)return;
+  const name=(ACAD&&ACAD.name)||"우리 학원",link=stLink();
+  $("stTxtS").value=`[${name}] 🐯 타이거튜터 — 엘리 선생님과 영어 말하기 연습!\n\n1) 아래 링크를 눌러요\n${link}\n2) 내 이름을 넣고, 처음 한 번만 비밀번호를 정해요\n3) 오늘 배운 단원을 엘리와 말하면서 연습해요\n\n※ 같은 이름의 친구가 있으면 선생님께 학생 코드를 받아요.`;
+  $("stTxtP").value=`[${name}] 학부모님께\n\n저희 학원에서 AI 영어 말하기 도우미 「타이거튜터」를 쓰고 있어요. 학교 교과서 단원에 맞춰 호랑이 선생님 엘리와 영어로 말하며 연습합니다.\n\n• 아이는 링크에서 이름만 넣고 들어와요: ${link}\n• 녹음은 저장하지 않고, 학습 기록(말한 문장·교정)만 선생님이 봐요.\n• 이름 말고 다른 개인정보는 받지 않아요.\n\n궁금한 점은 학원으로 편하게 문의해 주세요.`;
+  try{const q=qrcode(0,"M");q.addData(link);q.make();$("stQr").src=q.createDataURL(6,2)}catch(e){$("stQr").removeAttribute("src")}}
+const stCopy=async(id,msg)=>{const t=$(id).value;try{await navigator.clipboard.writeText(t);$("stCpMsg").textContent=msg+" 복사했어요. 카톡·문자에 붙여 넣어 주세요."}catch(e){prompt("복사해서 쓰세요",t)}};
+$("stCpS").onclick=()=>stCopy("stTxtS","학생용");$("stCpP").onclick=()=>stCopy("stTxtP","학부모용");
+$("stCpL").onclick=async()=>{const t="이름\t학년\t학생 코드\n"+STU.map(x=>`${x.name}\t${x.lvl?"중"+x.lvl:""}\t${x.code}`).join("\n");try{await navigator.clipboard.writeText(t);$("stCpMsg").textContent="학생 코드표를 복사했어요. 엑셀에 붙여 넣을 수 있어요."}catch(e){prompt("복사해서 쓰세요",t)}};
+async function startInit(){stBooks();await loadStu();stGuide()}
 /* ---------- 학생 안전 알림 ---------- */
 let ALERTS=[];
 const ATYPE={safety:"위험 신호",bad:"해서는 안 되는 말",counsel:"개인 고민 상담"},ARISK={high:"높음",medium:"보통",low:"낮음"};
@@ -295,9 +346,9 @@ function drawAlerts(){const box=$("aList");box.textContent="";if(!ALERTS.length)
 $("aReadAll").onclick=()=>postAlert({readAll:true});
 $("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(b)tab(b.dataset.t)});
 const ago=t=>{if(!t)return"아직 안 들어옴";const m=Math.round((Date.now()-t)/6e4);return m<1?"방금":m<60?m+"분 전":m<1440?Math.round(m/60)+"시간 전":Math.round(m/1440)+"일 전"};
-let STU=[],stuOpen=null;
+let STU=[],stuOpen=null,ACAD=null;
 async function loadStu(){$("sMsg").textContent="불러오는 중…";
-  try{const r=await apiFetch("/students",{headers:H()});if(!r.ok)throw 0;const d=await r.json();STU=d.students||[];
+  try{const r=await apiFetch("/students",{headers:H()});if(!r.ok)throw 0;const d=await r.json();STU=d.students||[];ACAD=d.academy||null;
     $("sMsg").textContent=(d.academy?`${d.academy.name} · 학생 공용 코드 ${d.academy.access}${d.academy.maxStudents?` · 학생 ${d.academy.maxStudents}명까지`:""} · `:"")+(STU.length?`학생 ${STU.length}명`:"아직 학생이 없어요. 위에서 첫 학생 코드를 만들어 보세요.");
     if(d.academy){const link="https://tiger.jleemedia.co.kr/?ac="+encodeURIComponent(d.academy.access);let g=$("loginGuide");if(!g){g=el("div",{id:"loginGuide",className:"note",style:"margin:8px 0;padding:10px 12px;background:#f1f4ff;border-radius:12px;line-height:1.6"});$("sMsg").after(g)}
       g.innerHTML="";const cp=el("button",{type:"button",textContent:"링크 복사"});cp.onclick=async()=>{try{await navigator.clipboard.writeText(link);cp.textContent="복사됨 ✓"}catch(e){prompt("이 링크를 복사하세요",link)}};
