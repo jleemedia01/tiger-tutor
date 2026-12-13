@@ -85,6 +85,7 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
 .stu details{margin-top:6px}.stu summary{cursor:pointer;font-weight:700;font-size:14px;min-height:32px}
 .stu li{margin:4px 0;font-size:14px}
 .unit button{background:var(--bg);border:2px solid var(--line)}
+.ugrp{margin:14px 4px 4px;font-weight:800;font-size:14px;color:var(--blue,#2b59ff)}
 </style>
 </head>
 <body>
@@ -124,11 +125,11 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
 <div class="bar hidden" id="bar"><div class="row"><span id="stat">저장 안 된 변경 없음</span><button class="main" id="save">저장</button></div></div>
 
 <script src="config.js?v=3"></script>
-<script src="curriculum.js?v=1"></script>
+<script src="curriculum.js?v=2"></script>
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261213013045";
+const APPV="20261213170500";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -156,6 +157,8 @@ async function load(){
     store.set("ttTeacher",$("code").value.trim());
     C={title:d.title||"",book:d.book||"",units:Array.isArray(d.units)?d.units:[],current:d.current||""};
     if(!C.units.length)C.units.push({id:uid(),name:"1단원",lvl:0,ex:[],words:[],text:""});
+    /* 예전에 넣은 단원은 교재 이름이 없어서, 이름 모양으로 짐작해 채워 둠(저장하면 그대로 남음) */
+    TT_GROUP_UNITS(C.units).forEach(G=>G.items.forEach(({u})=>{if(!u.book&&G.book!=="기타")u.book=G.book}));
     $("login").classList.add("hidden");$("tabs").classList.remove("hidden");tab("editor");loadAlerts();setInterval(loadAlerts,60000);
     $("title").value=C.title;render();stdBooks();stat(d.updated?"마지막 저장: "+new Date(d.updated).toLocaleString("ko-KR"):"아직 저장한 적 없어요");
   }catch(e){$("lmsg").textContent="서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요."}
@@ -173,7 +176,9 @@ function render(){
   if(!C.units.some(u=>u.id===openId))openId=C.current||C.units[0]?.id||null;
   const list=el("div",{className:"ulist"});box.append(list);
   if(!C.units.length)list.append(el("p",{className:"note",textContent:"아직 단원이 없어요. 교과서를 불러오거나 교재 파일을 올리거나 ＋ 단원 추가를 눌러 주세요."}));
+  let lastBook=null;
   C.units.forEach((u,i)=>{
+    {const bk=(u.book||"").trim()||"교재 미정";if(bk!==lastBook){lastBook=bk;list.append(el("div",{className:"ugrp",textContent:"📚 "+bk}))}}
     const meta=[["","전체","중1","중2","중3"][(u.lvl||0)+1]||"",(u.ex||[]).length?`표현 ${(u.ex||[]).length}개`:"표현 없음",u.grammar?"문법 ✓":""].filter(Boolean).join(" · ");
     const row=el("button",{type:"button",className:"urow"+(u.id===openId?" on":"")+(u.id===C.current?" cur":"")});
     row.append(el("span",{className:"un",textContent:String(i+1)}),el("span",{className:"ut"},el("b",{textContent:u.name||"이름 없는 단원"}),el("small",{textContent:meta})));
@@ -189,6 +194,10 @@ function render(){
     const name=el("input",{value:u.name||"",placeholder:"예: 3과 My Weekend"});name.oninput=()=>{u.name=name.value;head.firstChild.textContent=`${i+1}. ${u.name||"이름 없는 단원"}`;mark()};
     const lvl=el("select");[["0","전체 학년"],["1","중1"],["2","중2"],["3","중3"]].forEach(([v,t])=>lvl.append(el("option",{value:v,textContent:t})));lvl.value=String(u.lvl||0);lvl.onchange=()=>{u.lvl=+lvl.value;mark()};
     const g=el("div",{className:"cols"});g.append(el("div",{},...field("단원 이름",name)),el("div",{},...field("학년",lvl)));card.append(g);
+    const books=[...new Set(C.units.map(x=>(x.book||"").trim()).filter(Boolean))];
+    const bk=el("input",{value:u.book||"",placeholder:"예: 비상(황종배) 교과서, 구문독해 Part 1"});bk.setAttribute("list","bookList");bk.oninput=()=>{u.book=bk.value.slice(0,40);mark()};bk.onchange=()=>render();
+    const dl=el("datalist",{id:"bookList"});books.forEach(b=>dl.append(el("option",{value:b})));
+    card.append(...field("교재 (학생 목록에서 이 이름으로 묶여요)",bk),dl);
     const ex=el("textarea",{className:"en",value:(u.ex||[]).join("\n"),placeholder:"한 줄에 하나씩\nI'm going to ~.\nWhat are you planning to do?"});ex.oninput=()=>{u.ex=lines(ex.value).slice(0,12);mark()};
     const wd=el("textarea",{className:"en",value:(u.words||[]).join(", "),placeholder:"plan, weekend, visit, museum …"});wd.oninput=()=>{u.words=lines(wd.value).slice(0,40);mark()};
     const g2=el("div",{className:"cols"});g2.append(el("div",{},...field("목표 표현 (최대 12개)",ex)),el("div",{},...field("핵심 단어",wd)));card.append(g2);
@@ -307,7 +316,7 @@ $("stdLoad").onclick=()=>{const l=$("stdLvl").value,bid=$("stdBook").value,bk=TB
   const list=bk?bk.units.map(x=>({name:x.name,ex:[],words:[],grammar:x.grammar,gex:"",func:x.func||""})):((window.TT_CURRICULUM||{})[l]||[]);if(!list.length)return;
   if(C.units.length===1&&!C.units[0].ex.length&&!(C.units[0].text||"").trim()&&!C.units[0].grammar)C.units=[];
   if(bk)C.book=bid;
-  list.forEach(x=>C.units.push({id:uid(),name:x.name,lvl:+l,ex:[...x.ex],words:[...x.words],text:"",grammar:x.grammar,gex:x.gex,func:x.func||""}));
+  const bkName=bk?bk.name+" 교과서":`기본 교육과정 중${l}`;list.forEach(x=>C.units.push({id:uid(),name:x.name,book:bkName,lvl:+l,ex:[...x.ex],words:[...x.words],text:"",grammar:x.grammar,gex:x.gex,func:x.func||""}));
   if(!C.units.some(u=>u.id===C.current))C.current=C.units[0].id;
   mark();render();$("stdMsg").textContent=`${bk?bk.name+" 교과서 ":"기본 교육과정 "}중${l} ${list.length}단원을 넣었어요. 확인하고 아래 저장을 눌러 주세요.`};
 $("add").onclick=()=>{const u={id:uid(),name:`${C.units.length+1}단원`,lvl:0,ex:[],words:[],text:""};C.units.push(u);openId=u.id;mark();render();document.querySelector(".unit")?.scrollIntoView({behavior:"smooth",block:"start"})};
@@ -351,7 +360,7 @@ $("docIn").onchange=async()=>{const f=$("docIn").files[0];$("docIn").value="";if
     units=[...byName.values()].slice(0,60);
     units=units.filter(u=>u.ex&&u.ex.length||u.grammar);if(!units.length)throw new Error("empty");
     if(C.units.length===1&&!C.units[0].ex.length&&!(C.units[0].text||"").trim()&&!C.units[0].grammar)C.units=[];
-    const l=+$("stdLvl").value;units.forEach(x=>C.units.push({id:uid(),name:x.name||"단원",lvl:l,ex:x.ex||[],words:x.words||[],text:x.text||"",grammar:x.grammar||"",gex:x.gex||"",func:x.func||""}));
+    const l=+$("stdLvl").value;const dBook=f.name.replace(/\.[^.]+$/,"").slice(0,40);units.forEach(x=>C.units.push({id:uid(),name:x.name||"단원",book:dBook,lvl:l,ex:x.ex||[],words:x.words||[],text:x.text||"",grammar:x.grammar||"",gex:x.gex||"",func:x.func||""}));
     if(!C.units.some(u=>u.id===C.current))C.current=C.units[0].id;
     mark();render();m.textContent=`'${f.name}'에서 ${units.length}개 단원을 만들었어요. 내용을 확인하고 아래 저장을 눌러 주세요.`;openId=C.units[C.units.length-units.length]?.id||openId;render();
   }catch(e){m.textContent=/type/.test(e.message)?"PDF, docx, hwpx 파일만 올릴 수 있어요.":"파일을 읽지 못했어요. 다른 형식(PDF)으로 저장해서 다시 올려 보세요."}};

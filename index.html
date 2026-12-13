@@ -454,11 +454,11 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <div class="bar"><div id="prac" class="prac" hidden></div><form id="f"><button type="button" id="mic" aria-label="말하기">🎤</button><input id="inp" class="en" placeholder="영어로 말하거나 써 보세요" autocomplete="off" enterkeyhint="send"><button id="send">보내기</button></form></div>
 
 <script src="config.js?v=3"></script>
-<script src="curriculum.js?v=1"></script>
+<script src="curriculum.js?v=2"></script>
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261213164000";
+const APPV="20261213170500";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -668,8 +668,12 @@ function units(keep){const u=$("unit"),l=$("lvl").value;u.textContent="";
   const add=(v,t,g)=>{const o=document.createElement("option");o.value=v;o.textContent=t;(g||u).appendChild(o)};
   const grp=t=>{const g=document.createElement("optgroup");g.label=t;u.appendChild(g);return g};
   add("","진도 없이 자유롭게");
-  const mine=TU.filter(x=>!x.lvl||String(x.lvl)===l);
-  if(mine.length){const g=grp("우리 학원 진도");mine.forEach(x=>add("t:"+x.id,x.name+(x.id===TCUR?" (이번 주)":""),g))}
+  /* 내용이 하나도 없는 빈 단원(선생님 화면의 기본 "1단원" 등)은 학생 목록에서 숨김 */
+  const mine=TU.filter(x=>(!x.lvl||String(x.lvl)===l)&&((x.ex||[]).length||x.grammar||x.func||(x.text||"").trim()));
+  if(mine.length){
+    /* 이번 주 진도는 맨 위에 따로, 나머지는 교재별로 묶어서 */
+    const now=mine.find(x=>x.id===TCUR);if(now)add("t:"+now.id,TT_UNIT_LABEL(now.name),grp("⭐ 이번 주 진도"));
+    TT_GROUP_UNITS(mine).forEach(G=>{const g=grp("우리 학원 · "+G.book);G.items.forEach(({u:x,label})=>add("t:"+x.id,label,g))})}
   const bk=BOOKS[$("book").value];
   if(bk){const g3=grp(`${bk.name} 중${l} 교과서`);bk.units.forEach((x,i)=>add("b:"+i,x.name,g3))}
   const g2=grp(`중${l} 기본 교육과정`);(STD[l]||[]).forEach((x,i)=>add("e:"+i,x.name,g2));
@@ -870,7 +874,7 @@ async function tryResume(){if(resumed)return;await Promise.race([meReady,new Pro
   if(r.done){doneCard(r);return}
   stat("지난번 보던 곳부터 이어서 열게요…");openLesson(r.i)}
 /* 강의를 끝내면 다음 단원으로: 다음에 들어오면 다음 단원이 골라져 있고 바로 시작할 수 있게 */
-function nextUnitVal(v){const opts=[...$("unit").options].map(o=>o.value);const k=opts.indexOf(v);if(k<0)return "";
+function nextUnitVal(v){const opts=[...$("unit").options].map(o=>o.value);const k=opts.lastIndexOf(v);if(k<0)return "";
   const pre=v.split(":")[0]+":";const n=opts.slice(k+1).find(x=>x.startsWith(pre));return n||""}
 function markDone(){try{if(!cur)return null;const doneName=cur.name,prevUnit=$("unit").value,nx=nextUnitVal(prevUnit);
   const o=$("unit").options[[...$("unit").options].findIndex(x=>x.value===nx)];

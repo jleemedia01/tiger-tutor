@@ -226,6 +226,7 @@ function sanitizeCurriculum(c) {
   const units = (Array.isArray(c?.units) ? c.units : []).slice(0, 80).map((u, i) => ({
     id: clean(u.id || `u${Date.now()}${i}`, 40),
     name: clean(u.name, 80) || `단원 ${i + 1}`,
+    book: clean(u.book, 40),
     lvl: [1, 2, 3].includes(+u.lvl) ? +u.lvl : 0,
     ex: (Array.isArray(u.ex) ? u.ex : []).map(x => clean(x, 120).trim()).filter(Boolean).slice(0, 12),
     words: (Array.isArray(u.words) ? u.words : []).map(x => clean(x, 60).trim()).filter(Boolean).slice(0, 40),

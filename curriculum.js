@@ -81,3 +81,31 @@ window.TT_CURRICULUM = {
       words: ["feel", "emotion", "touching", "upset", "proud", "embarrassed", "relieved", "memory"] }
   ]
 };
+
+/* 학원 진도 단원을 교재별로 묶어 보여 주기 (학생·선생님 화면 공용)
+   - 단원에 book(교재 이름)이 있으면 그걸로 묶음
+   - 없으면(예전에 넣은 단원) 이름 모양으로 짐작: "Part2 1강" → 독해 교재 Part 2, "3강 …" → 독해 교재, "1. Title" → 교과서
+   - 화면 이름만 다듬음(1강. / 11강 → "1강 ", "Part2 " 머리말 빼기). 저장된 이름은 그대로라 강의 저장 키도 그대로 */
+window.TT_UNIT_LABEL = function (name) {
+  return String(name || "").replace(/^\s*Part\s*\d+\s*/i, "").replace(/^(\d+)\s*강\s*\.?\s*/, "$1강 ").trim() || "이름 없는 단원";
+};
+window.TT_GROUP_UNITS = function (units) {
+  const list = Array.isArray(units) ? units : [];
+  const hasPart = list.some(u => !u.book && /^\s*Part\s*\d+/i.test(u.name || ""));
+  let part = hasPart ? 1 : 0;
+  const groups = [], byKey = new Map();
+  for (const u of list) {
+    const n = String(u.name || "");
+    let book = String(u.book || "").trim();
+    if (!book) {
+      const pm = n.match(/^\s*Part\s*(\d+)/i);
+      if (pm) part = +pm[1];
+      if (pm || /^\s*\d+\s*강/.test(n)) book = part ? `독해 교재 Part ${part}` : "독해 교재";
+      else if (/^\s*\d+\.\s*[A-Za-z]/.test(n)) book = "교과서";
+      else book = "기타";
+    }
+    if (!byKey.has(book)) { const g = { book, items: [] }; byKey.set(book, g); groups.push(g); }
+    byKey.get(book).items.push({ u, label: window.TT_UNIT_LABEL(n) });
+  }
+  return groups;
+};

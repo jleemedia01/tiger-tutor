@@ -151,6 +151,12 @@ await t("강의 끝 대화 연습: 엘리에게 다음 질문을 그대로 물�
   assert.ok(all.includes("PRACTICE MODE") && all.includes("Can I open the window?"));
 });
 
+await t("학원 진도 단원에 교재 이름(book)이 저장됨", async () => {
+  const [st, d] = await call("/curriculum", { units: [{ id: "a1", name: "1강 5형식", book: "구문독해 Part 1", ex: ["x"] }], current: "a1" }, "TCHFAKE1");
+  assert.equal(st, 200);
+  assert.equal(d.units[0].book, "구문독해 Part 1");
+});
+
 await t("서버 오류는 기록되고 /health 에 개수로 나옴", async () => {
   const waits = []; const ctx = { waitUntil(p) { waits.push(p); } };
   const realGet = DATA.get; DATA.get = async (k, ty) => { if (k === "boom") throw new Error("x"); return realGet(k, ty); };
