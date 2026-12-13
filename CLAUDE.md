@@ -64,4 +64,4 @@
 - 화면 확인: `python3 -m http.server 8765` + Playwright, `/lesson`·`/me` 등은 가짜 응답(route)으로.
 
 ## 주요 서버 경로
-`/login`(학원 이름·코드 + 이름 + 비밀번호 → 세션 토큰 `S…`) · `/me`(이어 보기 위치 포함) · `/chat` · `/lesson` · `/check`(말하기 채점) · `/tts` · `/stt` · `/translate` · `/progress`(진도·이어 보기) · `/students` `/curriculum` `/alerts`(선생님) · `/admin`(운영자) · `/health` · `/report`(공개, 토큰) · `/trial/start` · `/groups` · `/sample`(연습 서버 전용) · `/report`(공개·토큰) · `/trial/start` · `/groups` · `/sample`(연습 서버 전용)
+`/login`(학원 이름·코드 + 이름 + 비밀번호 → 세션 토큰 `S…`) · `/me`(이어 보기 위치 포함) · `/chat` · `/lesson` · `/check`(말하기 채점) · `/tts` · `/stt` · `/translate` · `/progress`(진도·이어 보기) · `/students` `/curriculum` `/alerts`(선생님) · `/admin`(운영자) · `/health` · `/report`(공개, 토큰) · `/trial/start` · `/groups` · `/sample`(연습 서버 전용)
