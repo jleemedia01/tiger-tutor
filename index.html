@@ -460,7 +460,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261214013000";
+const APPV="20261214023000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -691,7 +691,7 @@ function units(keep){const u=$("unit"),l=$("lvl").value;u.textContent="";
   u.value=pick;$("custom").classList.remove("on");setUnit(pick)}
 function setUnit(v){usedSet=new Set();$("custom").classList.toggle("on",v==="custom");
   if(v==="custom"){try{const s=JSON.parse(store.get("ellieCur")||"null");if(s){$("cName").value=s.name;$("cEx").value=s.ex.join("\n")}}catch(_){}cur=null}
-  else if(v.startsWith("t:")){const x=TU.find(y=>"t:"+y.id===v);cur=x?{name:x.name,ex:x.ex||[],words:x.words||[],text:x.text||"",grammar:x.grammar||"",gex:x.gex||"",func:x.func||""}:null}
+  else if(v.startsWith("t:")){const x=TU.find(y=>"t:"+y.id===v);cur=x?{name:x.name,ex:x.ex||[],exs:x.exs||[],words:x.words||[],text:x.text||"",grammar:x.grammar||"",gex:x.gex||"",func:x.func||""}:null}
   else if(v.startsWith("b:")){const bk=BOOKS[$("book").value],x=bk&&bk.units[+v.slice(2)];cur=x?{name:x.name,ex:[],words:[],grammar:x.grammar,gex:"",func:x.func||"",book:bk.name,est:x.est,story:x.story||""}:null}
   else if(v.startsWith("e:")){const x=STD[$("lvl").value][+v.slice(2)];cur={name:x.name,ex:x.ex,words:x.words,grammar:x.grammar,gex:x.gex}}
   else cur=null;

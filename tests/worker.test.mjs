@@ -19,6 +19,12 @@ globalThis.fetch = async (url, opt) => {
   aiCalls++;
   const body = JSON.parse(opt.body); lastAI = body;
   const p = body.messages[0].content;
+  if (p.includes("Split it into teaching units")) {
+    const u = { name: "Lesson 3", func: "수동태", grammar: "수동태 be + p.p. + by ~", gex: "The window was broken by Tom yesterday evening.",
+      ex: ["be + p.p. + by ~", "The window was broken by Tom yesterday evening.", "Can I ~?"], exs: ["The cake was made by Mina.", "The window was broken by Tom yesterday evening."],
+      words: ["break"], text: "톰이 어제 저녁에 창문을 깨뜨렸고 선생님은 누가 그랬는지 묻는다. ".repeat(12) };
+    return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify({ units: [u] }) }] }), { status: 200 });
+  }
   if (p.includes("Rewrite the reading passage")) {
     const lines = Array.from({ length: 10 }, (_, i) => ({ en: "Gall line " + i + ".", ko: "줄 " + i }));
     return new Response(JSON.stringify({ content: [{ type: "tool_use", input: { title_en: "Gall", title_ko: "갈", lines, qs: [{ q_ko: "q", options: ["1", "2", "3", "4"], answer: 1, a_ko: "a" }], teach_ko: "본문 읽자." } }] }), { status: 200 });
@@ -145,6 +151,20 @@ await t("체험: 저장소 목록 조회가 실패해도 앱은 멈추지 않음
   const [, d0] = await call("/trial/start", {}); const lo = DATA.list; DATA.list = async () => { throw new Error("kv down"); };
   const [s1] = await call("/chat", { lvl: 2, topic: "x", hist: [{ r: "Student", t: "Hi" }] }, d0.token); DATA.list = lo;
   assert.equal(s1, 200);
+});
+
+// ---------- 교재 단원 추출 다듬기 (A4) ----------
+await t("교재 추출: 교재 문장은 목표 표현에서 빼고 패턴만, 요약 300자, 경고, 새 예문 저장", async () => {
+  const doc = "Lesson 3 The window was broken by Tom yesterday evening. Teacher: Who did it? Can you tell me? 톰이 어제 저녁에 창문을 깨뜨렸고 선생님은 누가 그랬는지 묻는다. ".repeat(3);
+  const [s1, d1] = await call("/extract", { doc, lvl: 2 }, "TCHFAKE1"); assert.equal(s1, 200); const u = d1.units[0];
+  assert.deepEqual(u.ex, ["be + p.p. + by ~", "Can I ~?"]); // 교재 문장(~ 없는 문장)은 제외
+  assert.equal(u.gex, ""); assert.deepEqual(u.exs, ["The cake was made by Mina."]);
+  assert.ok(u.text.length <= 300); assert.ok(u.warn.length >= 3 && u.warn.some(w => /교재 문장/.test(w)) && u.warn.some(w => /300자/.test(w)));
+  assert.equal((await call("/extract", { doc }, tok))[0], 403); // 학생은 못 씀
+  const [, c] = await call("/curriculum", { units: [{ name: "L3", ex: u.ex, exs: [...u.exs, ""], text: "요약" }] }, "TCHFAKE1");
+  const g = (await call("/curriculum", null, "TCHFAKE1"))[1]; assert.deepEqual(g.units[0].exs, ["The cake was made by Mina."]);
+  await call("/chat", { lvl: 2, topic: "x", cur: { name: "L3", ex: u.ex, exs: u.exs }, hist: [] }, "TCHFAKE1");
+  assert.match(lastAI.messages[0].content, /Model sentences for these patterns[^:]*: The cake was made by Mina/);
 });
 
 // ---------- 영작 첨삭 (B4) ----------

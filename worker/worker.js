@@ -34,6 +34,8 @@ ${ex.map((x, i) => `  [${i}] ${x}`).join("\n")}
     if (gram) cur += `- This unit's grammar point: ${gram}${b.cur.gex ? ` (e.g. "${clean(b.cur.gex, 160)}")` : ""}. Use it naturally in your own sentences, and when the student uses it wrongly, correct it in "fix".\n`;
     const words = (Array.isArray(b.cur.words) ? b.cur.words : []).slice(0, 40).map(x => String(x).slice(0, 60)).filter(Boolean);
     if (words.length) cur += `- This unit's key words (use some of them naturally): ${words.join(", ")}\n`;
+    const exs = (Array.isArray(b.cur.exs) ? b.cur.exs : []).slice(0, 12).map(x => clean(x, 160)).filter(Boolean);
+    if (exs.length) cur += `- Model sentences for these patterns (use them as your own examples in the chat): ${exs.join(" | ")}\n`;
     const text = String(b.cur.text || "").slice(0, 4000).trim();
     if (text) cur += `- The teacher's lesson material for this unit is below. Base the conversation on its topic, situations, characters and vocabulary, and ask the student about it or connect it to their own life. Never read it aloud or quote long parts of it.
 <lesson_material>
@@ -237,6 +239,7 @@ function sanitizeCurriculum(c) {
     grammar: clean(u.grammar, 120),
     gex: clean(u.gex, 160),
     func: clean(u.func, 160),
+    exs: (Array.isArray(u.exs) ? u.exs : []).map(x => clean(x, 160).trim()).filter(Boolean).slice(0, 12),
   }));
   const current = units.some(u => u.id === c?.current) ? c.current : (units[0]?.id || "");
   return { title: clean(c?.title, 60), book: clean(c?.book, 40), units, current, updated: new Date().toISOString() };
@@ -484,12 +487,27 @@ async function translate(b, env, cors) {
   return json({ ko: o.ko }, 200, cors);
 }
 
+// 교재 본문 그대로 베낀 문장·요약을 걸러 내고 경고를 만든다 (저작권): 교재 글자(공백·기호 뺀 것)에 그대로 들어 있으면 베낀 것으로 본다
+const normC = t => String(t || "").toLowerCase().replace(/[^a-z0-9가-힣]+/g, "");
+const verbatim = (x, docN) => { const n = normC(x); return n.length >= 14 && docN.includes(n); };
+function copiedRun(text, docN, win = 24) { const n = normC(text); for (let i = 0; i + win <= n.length; i += 6) if (docN.includes(n.slice(i, i + win))) return true; return false; }
+const SUM_MAX = 300;
+function guardUnit(u, docN) { // 추출 결과를 정리: 패턴 + 새 예문, 요약 300자, 베낀 흔적은 빼고 경고
+  const warn = []; let removed = 0;
+  const ex = (u.ex || []).map(x => clean(x, 120).trim()).filter(Boolean).filter(x => { if (/~/.test(x) || !docN || !verbatim(x, docN)) return true; removed++; return false; });
+  if (removed) warn.push(`목표 표현 ${removed}개가 교재 문장 그대로라 뺐어요. 패턴(예: be + p.p. + by ~)으로 직접 고쳐 넣어 주세요.`);
+  let gex = clean(u.gex, 160).trim(); if (gex && docN && verbatim(gex, docN)) { gex = ""; warn.push("문법 예문이 교재 문장 그대로라 뺐어요. 새 예문을 넣어 주세요."); }
+  let exs = (u.exs || []).map(x => clean(x, 160).trim()).filter(Boolean); const n0 = exs.length; exs = exs.filter(x => !docN || !verbatim(x, docN)); if (exs.length < n0) warn.push("새 예문 중 교재 문장과 같은 것은 뺐어요.");
+  let text = clean(u.text, 2000).trim(); if (text.length > SUM_MAX) { text = text.slice(0, SUM_MAX); warn.push(`단원 요약이 길어서 ${SUM_MAX}자로 줄였어요. 교재 본문을 옮기지 말고 짧게 요약해 주세요.`); }
+  if (docN && text && copiedRun(text, docN)) warn.push("단원 요약에 교재 본문과 같은 문장이 있는 것 같아요. 직접 다시 요약해 주세요 (저작권).");
+  return { ex, gex, exs: exs.slice(0, 12), text, warn };
+}
 async function extractDoc(b, env, cors) {
   const doc = String(b.doc || "").replace(/\s+\n/g, "\n").slice(0, 60000);
   const lvl = [1, 2, 3].includes(+b.lvl) ? +b.lvl : 0;
   const prompt = `Below is the text of an English learning material that a Korean middle school English academy (학원) uses${lvl ? ` for grade ${lvl} (중${lvl})` : ""}: a workbook, handout, or the academy's own textbook. Split it into teaching units (one per lesson/chapter/week; if it is one short handout, return one unit; at most 10).
 For each unit return:
-{"name":"short unit name (keep the material's own lesson title if it has one, e.g. \"Lesson 3. My Weekend\")","func":"communicative function(s) in Korean, e.g. 계획 묻고 답하기","grammar":"main grammar point(s) in Korean with the English form, e.g. to부정사의 명사적 용법 / 수여동사","gex":"one short example sentence of that grammar from the material","ex":["4-8 key communicative expressions / sentence patterns students should be able to SAY, using ~ for blanks"],"words":["up to 20 key English words or phrases"],"text":"a SHORT Korean summary (2-4 sentences, max 300 characters) of the topic, situation and characters. Do NOT copy the reading or dialogue text."}
+{"name":"short unit name (keep the material's own lesson title if it has one, e.g. \"Lesson 3. My Weekend\")","func":"communicative function(s) in Korean, e.g. 계획 묻고 답하기","grammar":"main grammar point(s) in Korean with the English form, e.g. to부정사의 명사적 용법 / 수여동사","gex":"one NEW short example sentence of that grammar that you write yourself (not a sentence from the material)","ex":["4-8 key sentence PATTERNS students should learn to SAY, written as patterns with ~ for blanks (e.g. \"be + p.p. + by ~\", \"Can I ~?\", \"I'm going to ~.\"). NEVER copy a sentence from the material here."],"exs":["one NEW example sentence you write yourself for each pattern above, in the same order. It must NOT appear in the material."],"words":["up to 20 key English words or phrases"],"text":"a SHORT Korean summary (2-3 sentences, max 300 characters) of the topic and situation, in your own words. Do NOT copy or translate the reading or dialogue text."}
 Return ONLY JSON: {"units":[...]}
 --- MATERIAL ---
 ${doc}`;
@@ -504,8 +522,9 @@ ${doc}`;
   const s = t.indexOf("{"), e = t.lastIndexOf("}");
   try {
     const o = JSON.parse(t.slice(s, e + 1));
-    const units = (Array.isArray(o.units) ? o.units : []).slice(0, 10).map(u => ({ name: clean(u.name, 80), func: clean(u.func, 160), grammar: clean(u.grammar, 120), gex: clean(u.gex, 160),
-      ex: (u.ex || []).slice(0, 12).map(x => clean(x, 120)), words: (u.words || []).slice(0, 30).map(x => clean(x, 60)), text: clean(u.text, 600) }));
+    const docN = normC(doc);
+    const units = (Array.isArray(o.units) ? o.units : []).slice(0, 10).map(u => { const g = guardUnit(u, docN);
+      return { name: clean(u.name, 80), func: clean(u.func, 160), grammar: clean(u.grammar, 120), gex: g.gex, ex: g.ex.slice(0, 12), exs: g.exs, words: (u.words || []).slice(0, 30).map(x => clean(x, 60)), text: g.text, warn: g.warn }; });
     return json({ units }, 200, cors);
   } catch { return json({ error: "parse" }, 502, cors); }
 }
@@ -516,7 +535,7 @@ async function extract(b, env, cors) {
   if (!m) return json({ error: "image" }, 400, cors);
   if (m[2].length > 7_000_000) return json({ error: "too_big" }, 413, cors);
   const prompt = `This is a photo of a page from a Korean middle school English textbook or academy workbook that the teacher uses in class.
-Return ONLY JSON: {"name":"short unit name in Korean (e.g. 3과 My Weekend)","ex":["3-6 key communicative expressions/sentence patterns from the page, using ~ for blanks"],"words":["up to 20 key English words or phrases"],"text":"a SHORT Korean summary (2-4 sentences, max 300 characters) of the situation, characters and topic on the page. Do NOT transcribe or quote the page's dialogue or reading text."}
+Return ONLY JSON: {"name":"short unit name in Korean (e.g. 3과 My Weekend)","ex":["3-6 key sentence PATTERNS from the page, written as patterns with ~ for blanks (e.g. \"be + p.p. + by ~\", \"Can I ~?\"). NEVER copy a sentence from the page here."],"exs":["one NEW example sentence you write yourself for each pattern, in the same order (not a sentence from the page)"],"words":["up to 20 key English words or phrases"],"text":"a SHORT Korean summary (2-3 sentences, max 300 characters) of the situation and topic on the page, in your own words. Do NOT transcribe, quote or translate the page's dialogue or reading text."}
 If something is not on the page, use an empty value.`;
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -528,7 +547,7 @@ If something is not on the page, use an empty value.`;
   if (!r.ok) return json({ error: "claude", detail: j?.error?.message || r.status }, 502, cors);
   const t = (j.content || []).map(c => c.text || "").join("").replace(/```(?:json)?/gi, "");
   const s = t.indexOf("{"), e = t.lastIndexOf("}");
-  try { const o = JSON.parse(t.slice(s, e + 1)); return json({ name: clean(o.name, 80), ex: (o.ex || []).map(x => clean(x, 120)), words: (o.words || []).map(x => clean(x, 60)), text: clean(o.text, 6000) }, 200, cors); }
+  try { const o = JSON.parse(t.slice(s, e + 1)); const g = guardUnit(o, ""); return json({ name: clean(o.name, 80), ex: g.ex, exs: g.exs, words: (o.words || []).map(x => clean(x, 60)), text: g.text, warn: g.warn }, 200, cors); }
   catch { return json({ error: "parse" }, 502, cors); }
 }
 

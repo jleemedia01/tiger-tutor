@@ -130,7 +130,7 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261214013000";
+const APPV="20261214023000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -201,14 +201,20 @@ function render(){
     card.append(...field("교재 (학생 목록에서 이 이름으로 묶여요)",bk),dl);
     const ex=el("textarea",{className:"en",value:(u.ex||[]).join("\n"),placeholder:"한 줄에 하나씩\nI'm going to ~.\nWhat are you planning to do?"});ex.oninput=()=>{u.ex=lines(ex.value).slice(0,12);mark()};
     const wd=el("textarea",{className:"en",value:(u.words||[]).join(", "),placeholder:"plan, weekend, visit, museum …"});wd.oninput=()=>{u.words=lines(wd.value).slice(0,40);mark()};
-    const g2=el("div",{className:"cols"});g2.append(el("div",{},...field("목표 표현 (최대 12개)",ex)),el("div",{},...field("핵심 단어",wd)));card.append(g2);
-    const tx=el("textarea",{className:"en",value:u.text||"",placeholder:"이번 단원의 상황·주제를 짧게 요약해 넣으세요. (예: 친구에게 주말 계획을 묻고, 박물관에 가자고 제안하는 대화)",style:"min-height:130px"});tx.oninput=()=>{u.text=tx.value.slice(0,6000);mark()};
+    if(u.review){const rv=el("div",{style:"background:#fff7e0;border:2px solid #f2b705;border-radius:14px;padding:10px 12px;margin:8px 0"});
+      rv.append(el("b",{textContent:"🔎 AI가 교재에서 뽑은 단원이에요. 저장 전에 꼭 확인해 주세요."}),el("div",{className:"note",textContent:"① 목표 표현은 교재 문장이 아니라 패턴(예: be + p.p. + by ~)이어야 해요. ② 새 예문은 교재에 없는 문장이어야 해요. ③ 요약은 교재 본문을 옮기지 않은 짧은 글이어야 해요."}));
+      (u.warn||[]).forEach(w=>rv.append(el("div",{textContent:"⚠️ "+w,style:"color:#a33;font-weight:700;margin-top:4px"})));
+      const ok=el("button",{type:"button",className:"blue",textContent:"✓ 확인했어요",style:"margin-top:8px"});ok.onclick=()=>{delete u.review;delete u.warn;mark();render()};rv.append(ok);card.append(rv)}
+    const exsT=el("textarea",{className:"en",value:(u.exs||[]).join("\n"),placeholder:"위 표현과 같은 순서로, 한 줄에 하나씩\nThe window was broken by Tom."});exsT.oninput=()=>{u.exs=lines(exsT.value).slice(0,12);mark()};
+    const g2=el("div",{className:"cols"});g2.append(el("div",{},...field("목표 표현 (패턴, 최대 12개)",ex)),el("div",{},...field("핵심 단어",wd)));card.append(g2);
+    card.append(...field("새 예문 (선택 · 교재에 없는 문장, 엘리가 모범 문장으로 써요)",exsT));
+    const tx=el("textarea",{className:"en",value:u.text||"",placeholder:"이번 단원의 상황·주제를 짧게 요약해 넣으세요. (예: 친구에게 주말 계획을 묻고, 박물관에 가자고 제안하는 대화)",style:"min-height:130px"});const tc=el("div",{className:"note"});const tcu=()=>{const n=tx.value.length;tc.textContent=n+"자"+(n>600?" · ⚠️ 교재 본문을 붙여 넣은 것 같아요. 저작권 때문에 짧은 요약(300자 안팎)만 넣어 주세요.":" (300자 안팎 권장)");tc.style.color=n>600?"#a33":"";tc.style.fontWeight=n>600?"700":""};tx.oninput=()=>{u.text=tx.value.slice(0,6000);tcu();mark()};tcu();
     const gr=el("input",{value:u.grammar||"",placeholder:"예: 현재완료 (경험) have + p.p."});gr.oninput=()=>{u.grammar=gr.value.slice(0,120);mark()};
     const ge=el("input",{className:"en",value:u.gex||"",placeholder:"예: Have you ever tried kimchi?"});ge.oninput=()=>{u.gex=ge.value.slice(0,160);mark()};
     const fn=el("input",{value:u.func||"",placeholder:"예: 경험 묻고 답하기 / 기대 표현하기"});fn.oninput=()=>{u.func=fn.value.slice(0,160);mark()};
     card.append(...field("의사소통 기능",fn));
     const g3=el("div",{className:"cols"});g3.append(el("div",{},...field("문법",gr)),el("div",{},...field("문법 예문",ge)));card.append(g3);
-    card.append(...field("단원 내용 요약 (선택)",tx));
+    card.append(...field("단원 내용 요약 (선택)",tx),tc);
     card.append(el("p",{className:"note",textContent:"⚠️ 교과서·시판 교재의 본문을 통째로 붙여 넣지 마세요. 저작권 문제가 생길 수 있어요. 주제·상황 요약과 핵심 표현·단어만 넣어도 엘리가 충분히 맞춰 줘요."}));
     const msg=el("p",{className:"note"});
     const photo=el("label",{className:"photo",style:"margin:0"});const pb=el("span",{textContent:"📷 교재 사진으로 채우기",style:"display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:var(--blue);color:#fff;font-weight:700;font-size:15px"});
@@ -217,7 +223,7 @@ function render(){
       try{const data=await shrink(f);const r=await apiFetch("/extract",{method:"POST",headers:H(),body:JSON.stringify({image:data})});
         if(!r.ok)throw new Error(r.status);const d=await r.json();
         if(d.name&&(!u.name.trim()||/^\d+단원$/.test(u.name)))u.name=d.name;
-        u.ex=[...new Set([...(u.ex||[]),...(d.ex||[])])].slice(0,12);u.words=[...new Set([...(u.words||[]),...(d.words||[])])].slice(0,40);
+        u.ex=[...new Set([...(u.ex||[]),...(d.ex||[])])].slice(0,12);u.exs=[...new Set([...(u.exs||[]),...(d.exs||[])])].slice(0,12);u.review=true;u.warn=[...new Set([...(u.warn||[]),...(d.warn||[])])];u.words=[...new Set([...(u.words||[]),...(d.words||[])])].slice(0,40);
         if(d.text)u.text=((u.text||"").trim()?u.text.trim()+"\n\n":"")+d.text;
         mark();render();stat("사진에서 채웠어요. 확인하고 저장을 눌러 주세요.");
       }catch(e){msg.textContent="사진을 읽지 못했어요. 더 밝고 반듯하게 찍어서 다시 해 보세요."}};
@@ -404,7 +410,8 @@ $("docIn").onchange=async()=>{const f=$("docIn").files[0];$("docIn").value="";if
     let units=[];
     /* 같은 이름의 단원은 합치기 (책 한 권을 여러 조각으로 나눠 읽기 때문) */
     const byName=new Map();const merge=x=>{if(!x||!x.name)return;const k=x.name.toLowerCase().replace(/\s+/g," ").trim();const u=byName.get(k);
-      if(!u){byName.set(k,{name:x.name,ex:[...(x.ex||[])],words:[...(x.words||[])],text:x.text||"",grammar:x.grammar||"",gex:x.gex||"",func:x.func||""});return}
+      if(!u){byName.set(k,{name:x.name,ex:[...(x.ex||[])],exs:[...(x.exs||[])],warn:[...(x.warn||[])],words:[...(x.words||[])],text:x.text||"",grammar:x.grammar||"",gex:x.gex||"",func:x.func||""});return}
+      u.exs=[...new Set([...(u.exs||[]),...(x.exs||[])])].slice(0,12);u.warn=[...new Set([...(u.warn||[]),...(x.warn||[])])];
       u.ex=[...new Set([...u.ex,...(x.ex||[])])].slice(0,12);u.words=[...new Set([...u.words,...(x.words||[])])].slice(0,30);
       for(const f of ["text","grammar","gex","func"])if(!u[f]&&x[f])u[f]=x[f]};
     if(imgs.length){let cur="";
@@ -419,14 +426,17 @@ $("docIn").onchange=async()=>{const f=$("docIn").files[0];$("docIn").value="";if
     units=[...byName.values()].slice(0,60);
     units=units.filter(u=>u.ex&&u.ex.length||u.grammar);if(!units.length)throw new Error("empty");
     if(C.units.length===1&&!C.units[0].ex.length&&!(C.units[0].text||"").trim()&&!C.units[0].grammar)C.units=[];
-    const l=+$("stdLvl").value;const dBook=f.name.replace(/\.[^.]+$/,"").slice(0,40);units.forEach(x=>C.units.push({id:uid(),name:x.name||"단원",book:dBook,lvl:l,ex:x.ex||[],words:x.words||[],text:x.text||"",grammar:x.grammar||"",gex:x.gex||"",func:x.func||""}));
+    const l=+$("stdLvl").value;const dBook=f.name.replace(/\.[^.]+$/,"").slice(0,40);units.forEach(x=>C.units.push({id:uid(),name:x.name||"단원",book:dBook,lvl:l,ex:x.ex||[],exs:x.exs||[],words:x.words||[],text:x.text||"",grammar:x.grammar||"",gex:x.gex||"",func:x.func||"",review:true,warn:x.warn||[]}));
     if(!C.units.some(u=>u.id===C.current))C.current=C.units[0].id;
-    mark();render();m.textContent=`'${f.name}'에서 ${units.length}개 단원을 만들었어요. 내용을 확인하고 아래 저장을 눌러 주세요.`;openId=C.units[C.units.length-units.length]?.id||openId;render();
+    mark();render();m.textContent=`'${f.name}'에서 ${units.length}개 단원을 만들었어요. 단원마다 🔎 확인 표시가 있어요. 목표 표현(패턴)과 새 예문, 요약을 확인하고 "확인했어요"를 누른 뒤 저장해 주세요.`;openId=C.units[C.units.length-units.length]?.id||openId;render();
   }catch(e){m.textContent=/type/.test(e.message)?"PDF, docx, hwpx 파일만 올릴 수 있어요.":"파일을 읽지 못했어요. 다른 형식(PDF)으로 저장해서 다시 올려 보세요."}};
 
 function shrink(file){return new Promise((ok,no)=>{const img=new Image();img.onload=()=>{const m=1600,s=Math.min(1,m/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);ok(c.toDataURL("image/jpeg",.85))};img.onerror=no;img.src=URL.createObjectURL(file)})}
 
 $("save").onclick=async()=>{
+  const nr=C.units.filter(u=>u.review).length,nl=C.units.filter(u=>(u.text||"").length>600).length;
+  if(nr&&!confirm(`🔎 확인하지 않은 AI 추출 단원이 ${nr}개 있어요.\n목표 표현(패턴)·새 예문·요약을 확인했나요? 그래도 저장할까요?`))return;
+  if(nl&&!confirm(`요약이 600자를 넘는 단원이 ${nl}개 있어요. 교재 본문을 길게 붙여 넣으면 저작권 문제가 생길 수 있어요.\n그래도 저장할까요?`))return;
   stat("저장 중…");
   try{const r=await apiFetch("/curriculum",{method:"POST",headers:H(),body:JSON.stringify(C)});
     if(!r.ok)throw new Error(r.status);const d=await r.json();C.current=d.current;dirty=false;
