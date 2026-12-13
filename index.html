@@ -461,7 +461,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261214073000";
+const APPV="20261214015500";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -582,7 +582,11 @@ let speakSeq=0;
 let paused=false,pauseAt=0,pauseAcc=0;
 function setPause(on){if(!ctx||paused===on)return;paused=on;
   if(on){pauseAt=performance.now();ctx.suspend()}else{pauseAcc+=performance.now()-pauseAt;ctx.resume()}}
-function stopVoice(){if(paused)setPause(false);try{myPlay&&myPlay.stop()}catch(e){}myPlay=null;speakSeq++;try{if(src){src.onended=null;src.stop()}}catch(e){}src=null}
+/* 음성 서버가 바쁘거나 실패하면 휴대폰 기본 목소리로 대신 읽음 (소리가 끊기는 것보다 낫게) */
+function sayBrowser(text,lang){return new Promise(done=>{try{const ss=window.speechSynthesis;if(!ss)return done(false);const t=String(text).replace(/\[[^\]]*\]\s*/g,"").trim();if(!t)return done(true);
+  const u=new SpeechSynthesisUtterance(t);u.lang=lang==="ko"||/[가-힣]/.test(t)?"ko-KR":"en-US";u.rate=.95;let fin=false;const end=ok=>{if(!fin){fin=true;done(ok)}};u.onend=()=>end(true);u.onerror=()=>end(false);
+  ss.cancel();ss.speak(u);setTimeout(()=>end(true),Math.min(30000,2500+t.length*90))}catch(e){done(false)}})}
+function stopVoice(){try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}if(paused)setPause(false);try{myPlay&&myPlay.stop()}catch(e){}myPlay=null;speakSeq++;try{if(src){src.onended=null;src.stop()}}catch(e){}src=null}
 function splitVoice(v){if(v.length>220){const ss=v.match(/[^.!?。]+[.!?。]*\s*/g)||[v];const out=[];let cur="";for(const x of ss){if((cur+x).length>(out.length?400:120)&&cur){out.push(cur.trim());cur=""}cur+=x}if(cur.trim())out.push(cur.trim());return out}
   const m=v.match(/^(.{12,}?[.!?])\s+(\S[\s\S]{8,})$/);return m?[m[1],m[2]]:[v]}
 async function ttsBuf(t,voice,lang){const r=await apiFetch("/tts",{method:"POST",headers:headers(),body:JSON.stringify(voice?{text:t,voice}:lang?{text:t,lang}:{text:t})});
@@ -606,8 +610,12 @@ async function speak(voiceText,voice,lang){
   const parts=splitVoice(String(voiceText||""));const jobs=parts.map(t=>ttsBuf(t,voice,lang));jobs.forEach(j=>j.catch(()=>{}));
   mood=moodOf(voiceText);let first=true;
   try{
-    for(const j of jobs){
-      const ab=await j;if(id!==speakSeq)return;
+    for(let k=0;k<jobs.length;k++){const j=jobs[k];
+      let ab;try{ab=await j}catch(err){if(/코드/.test(err.message||""))throw err;if(id!==speakSeq)return;
+        /* 남은 문장은 휴대폰 목소리로: 자막은 문장 전체를 바로 보여 줌 */
+        for(let q=k;q<parts.length;q++){if(id!==speakSeq)return;if(first){first=false;stat("")}say.textContent=parts[q].replace(/\[[^\]]*\]\s*/g,"");say.dataset.v="";if(!await sayBrowser(parts[q],lang)&&q===k)throw err}
+        return}
+      if(id!==speakSeq)return;
       const b=await new Promise((ok,no)=>c.decodeAudioData(ab,ok,no));if(id!==speakSeq)return;
       if(first){first=false;moodUntil=mood!=="idle"?performance.now()+650:0;stat("")}
       const part=parts[jobs.indexOf(j)]||"";

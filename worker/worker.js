@@ -128,7 +128,7 @@ async function addAlert(env, aid, a) {
   await env.DATA.put(key, JSON.stringify(L.slice(0, 200)));
 }
 async function chat(b, env, cors, ctx, student, who) {
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
+  const r = await upFetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({ model: env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: 700,
@@ -215,16 +215,18 @@ async function tts(b, env, cors) {
     const ck = "tts:ko:" + await sha(JSON.stringify([kv, t]));
     let buf = env.DATA ? await env.DATA.get(ck, "arrayBuffer") : null; const hitKo = !!buf;
     if (!buf) {
-      const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${kv}?output_format=mp3_44100_128`, { method: "POST",
+      const r = await upFetch(`https://api.elevenlabs.io/v1/text-to-speech/${kv}?output_format=mp3_44100_128`, { method: "POST",
         headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "content-type": "application/json", accept: "audio/mpeg" },
         body: JSON.stringify({ text: t, model_id: env.KO_MODEL || "eleven_v4", language_code: "ko", voice_settings: { stability: 0.5, similarity_boost: 0.8 } }) });
       if (r.ok) { buf = await r.arrayBuffer(); if (env.DATA) await env.DATA.put(ck, buf, { expirationTtl: 60 * 60 * 24 * 120 }); }
-      else cors = { ...cors, "x-tts-err": ("ko " + r.status + " " + (await r.text())).slice(0, 150), "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") };
+      else { cors = { ...cors, "x-tts-err": ("ko " + r.status + " " + (await r.text())).slice(0, 150), "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") };
+        // 일레븐랩스가 바쁘거나 실패하면 타입캐스트 한국어 목소리로 대신 (키가 있을 때)
+        if (env.TYPECAST_API_KEY && env.KO_ENGINE !== "typecast") { try { const tb = await typecast(t, env); return new Response(tb, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": "typecast-fallback" } }); } catch (e) {} } }
     }
     if (buf) return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": hitKo ? "cache" : "eleven-ko", "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") } });
   }
   const voice = /^[A-Za-z0-9]{10,40}$/.test(b.voice || "") ? b.voice : (env.VOICE_ID || "21m00Tcm4TlvDq8ikWAM");
-  const call = model => fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_128`, {
+  const call = model => upFetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_128`, {
     method: "POST",
     headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "content-type": "application/json", accept: "audio/mpeg" },
     body: JSON.stringify({ text, model_id: model, voice_settings: { stability: 0.4, similarity_boost: 0.8 } }),
@@ -270,7 +272,7 @@ async function stt(req, env, cors) {
   if (buf.byteLength > 15_000_000) return json({ error: "too_big" }, 413, cors);
   const ext = type.includes("mp4") || type.includes("m4a") || type.includes("aac") ? "m4a" : type.includes("ogg") ? "ogg" : type.includes("wav") ? "wav" : "webm";
   const call = model => { const fd = new FormData(); fd.append("model_id", model); fd.append("tag_audio_events", "false"); fd.append("file", new Blob([buf], { type }), "speech." + ext);
-    return fetch("https://api.elevenlabs.io/v1/speech-to-text", { method: "POST", headers: { "xi-api-key": env.ELEVENLABS_API_KEY }, body: fd }); };
+    return upFetch("https://api.elevenlabs.io/v1/speech-to-text", { method: "POST", headers: { "xi-api-key": env.ELEVENLABS_API_KEY }, body: fd }); };
   let r = await call(env.STT_MODEL || "scribe_v2");
   if (!r.ok && r.status !== 401 && r.status !== 403) r = await call("scribe_v1");
   if (!r.ok) return json({ error: "stt", status: r.status, detail: (await r.text()).slice(0, 200) }, 502, cors);
@@ -308,7 +310,7 @@ async function fillTeachAll(env, steps, ban, lvl, title) {
   return n > 0;
 }
 async function claudeJSON(env, prompt, max, model, noTool) {
-  const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
+  const r = await upFetch("https://api.anthropic.com/v1/messages", { method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({ model: model || env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: max,
       ...(noTool === true ? {} : { tools: [{ name: "answer", description: "Return the requested JSON object.", input_schema: { type: "object", additionalProperties: true } }],
@@ -487,7 +489,7 @@ async function translate(b, env, cors) {
   const text = stripTags(b.text).slice(0, 800);
   if (!text) return json({ ko: "" }, 200, cors);
   const ask = async model => {
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
+    const r = await upFetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({ model, max_tokens: 1200,
@@ -528,7 +530,7 @@ For each unit return:
 Return ONLY JSON: {"units":[...]}
 --- MATERIAL ---
 ${doc}`;
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
+  const r = await upFetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({ model: env.DOC_MODEL || "claude-sonnet-5-5", max_tokens: 8000, messages: [{ role: "user", content: prompt }] }),
@@ -554,7 +556,7 @@ async function extract(b, env, cors) {
   const prompt = `This is a photo of a page from a Korean middle school English textbook or academy workbook that the teacher uses in class.
 Return ONLY JSON: {"name":"short unit name in Korean (e.g. 3과 My Weekend)","ex":["3-6 key sentence PATTERNS from the page, written as patterns with ~ for blanks (e.g. \"be + p.p. + by ~\", \"Can I ~?\"). NEVER copy a sentence from the page here."],"exs":["one NEW example sentence you write yourself for each pattern, in the same order (not a sentence from the page)"],"words":["up to 20 key English words or phrases"],"text":"a SHORT Korean summary (2-3 sentences, max 300 characters) of the situation and topic on the page, in your own words. Do NOT transcribe, quote or translate the page's dialogue or reading text."}
 If something is not on the page, use an empty value.`;
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
+  const r = await upFetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({ model: env.VISION_MODEL || env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: 2500,
@@ -853,8 +855,8 @@ async function handle(req, env, ctx) {
     let path = new URL(req.url).pathname;
     if (path === "/report-data") path = "/report"; else if (path === "/admin-data") path = "/admin";
     if (req.method === "GET" && path === "/") return json({ ok: true, name: "tiger-tutor-api" }, 200, cors);
-    if (req.method === "GET" && path === "/health") { let kv = "none"; try { if (env.DATA) { await env.DATA.get("students"); kv = "ok"; } } catch (e) { kv = "err " + String(e.message || e).slice(0, 80); } let errors = null, lastBackup = null; try { if (env.DATA) { const e = await errStats(env); errors = { hour: e.hour, day: e.day }; } if (env.BACKUP) lastBackup = await env.BACKUP.get("latest", "json"); } catch (e) {}
-      return json({ kv, errors, lastBackup, bindings: Object.keys(env).filter(k => !/KEY|CODE|TOKEN/.test(k)) }, 200, cors); }
+    if (req.method === "GET" && path === "/health") { let kv = "none"; try { if (env.DATA) { await env.DATA.get("students"); kv = "ok"; } } catch (e) { kv = "err " + String(e.message || e).slice(0, 80); } let errors = null, busy = null, lastBackup = null; try { if (env.DATA) { const e = await errStats(env); errors = { hour: e.hour, day: e.day }; busy = await busyStats(env).catch(() => null); } if (env.BACKUP) lastBackup = await env.BACKUP.get("latest", "json"); } catch (e) {}
+      return json({ kv, errors, busy, lastBackup, bindings: Object.keys(env).filter(k => !/KEY|CODE|TOKEN/.test(k)) }, 200, cors); }
     if (!ok) return json({ error: "origin" }, 403, cors);
 
     // ---- 원장님 체험 시작: 로그인 없이 4시간짜리 체험 토큰 ----
@@ -1160,6 +1162,34 @@ async function handle(req, env, ctx) {
     return json({ error: "not found" }, 404, cors);
 }
 
+/* ---------- 바쁨(동시 사용 한도) 대비 ---------- */
+// AI·음성 업체가 "지금 바빠요"(429·529)나 일시 오류(500·502·503·504)를 주면 잠깐 쉬고 최대 2번 다시 시도.
+// 바쁨 횟수는 시간별로 세어 /health 의 busy 로 보여 줌 → 매시간 감시가 한도에 가까워지는 걸 미리 알림
+const RETRY_ST = new Set([429, 500, 502, 503, 504, 529]);
+let busyMem = { h: "", n: 0, pend: 0, at: 0 };
+function noteBusy() { const h = hourKey(); if (busyMem.h !== h) busyMem = { h, n: 0, pend: 0, at: 0 }; busyMem.n++; busyMem.pend++; }
+async function flushBusy(env) {
+  if (!env.DATA || !busyMem.pend || Date.now() - busyMem.at < 5000) return; // 같은 키를 1초에 여러 번 쓰지 않게 5초에 한 번만
+  const add = busyMem.pend, h = busyMem.h; busyMem.pend = 0; busyMem.at = Date.now();
+  try { const k = "busy:" + h; const cur = (await env.DATA.get(k, "json")) || { n: 0 }; cur.n += add; await env.DATA.put(k, JSON.stringify(cur), { expirationTtl: 60 * 60 * 24 * 8 }); }
+  catch (e) { busyMem.pend += add; }
+}
+async function busyStats(env) {
+  const now = Date.now(); let hour = 0, day = 0;
+  for (let i = 0; i < 24; i++) { const c = await env.DATA.get("busy:" + hourKey(new Date(now - i * 3600e3)), "json"); if (!c) continue; day += c.n; if (i === 0) hour = c.n; }
+  return { hour, day };
+}
+async function upFetch(url, init, tries = 2) {
+  let r;
+  for (let i = 0; ; i++) {
+    try { r = await fetch(url, init); } catch (e) { if (i >= tries) throw e; noteBusy(); await new Promise(ok => setTimeout(ok, (globalThis.__UP_DELAY ?? 600) * (i + 1))); continue; }
+    if (r.ok || !RETRY_ST.has(r.status) || i >= tries) return r;
+    if (r.status === 429 || r.status === 529 || r.status === 503) noteBusy();
+    const ra = Math.min(2000, (+r.headers.get("retry-after") || 0) * 1000);
+    await new Promise(ok => setTimeout(ok, ra || (globalThis.__UP_DELAY ?? 600) * (i + 1)));
+  }
+}
+
 /* ---------- 오류 기록 (감시용) ---------- */
 // 서버 오류(500대)와 예외를 시간별로 세어 둔다 → /health 에서 보고, 매시간 감시(GitHub Actions)가 많으면 실패 메일
 let errMem = { h: "", n: 0 };
@@ -1200,6 +1230,7 @@ export default {
     try { res = await handle(req, env, ctx); }
     catch (e) { noteErr(env, ctx, new URL(req.url).pathname, e && e.message); return json({ error: "server", detail: "잠시 후 다시 해 주세요" }, 500, { "Access-Control-Allow-Origin": req.headers.get("Origin") || "*" }); }
     if (res.status >= 500) noteErr(env, ctx, new URL(req.url).pathname, "status " + res.status);
+    if (busyMem.pend) ctx.waitUntil(flushBusy(env));
     return res;
   },
   async scheduled(event, env, ctx) {

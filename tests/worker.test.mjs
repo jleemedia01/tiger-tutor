@@ -443,4 +443,16 @@ await t("서버 오류는 기록되고 /health 에 개수로 나옴", async () =
   assert.ok(h.errors && typeof h.errors.hour === "number");
 });
 
+await t("AI·음성 업체가 바쁘면(429·529) 잠깐 쉬고 다시 시도, 바쁨 횟수는 /health 에 나옴", async () => {
+  globalThis.__UP_DELAY = 1; const real = globalThis.fetch; let n = 0;
+  globalThis.fetch = async (u, o) => { n++; if (n <= 2) return new Response("{}", { status: n === 1 ? 429 : 529 }); return real(u, o); };
+  const [s] = await call("/chat", { lvl: 2, topic: "food", hist: [{ r: "Student", t: "Hi" }] }, tok);
+  assert.equal(s, 200); assert.equal(n, 3);
+  n = -100; const [s2] = await call("/chat", { lvl: 2, topic: "food", hist: [{ r: "Student", t: "Hi" }] }, tok); // 계속 바쁘면 3번 시도 후 포기
+  assert.equal(s2, 502);
+  globalThis.fetch = real;
+  const h = await (await w.fetch(new Request("https://x/health"), env, { waitUntil() {} })).json();
+  assert.ok(h.busy && h.busy.day >= 2, JSON.stringify(h.busy));
+});
+
 console.log(`\n${passed}개 통과${process.exitCode ? " (실패 있음)" : ""}`);

@@ -20,6 +20,9 @@ jobs:
           h=$(echo "$r" | jq -r '.errors.hour // 0'); d=$(echo "$r" | jq -r '.errors.day // 0')
           echo "최근 1시간 오류 $h건, 24시간 $d건"
           [ "$h" -le 20 ] || { echo "::error::최근 1시간 서버 오류가 $h건이에요"; exit 1; }
+          bh=$(echo "$r" | jq -r '.busy.hour // 0'); bd=$(echo "$r" | jq -r '.busy.day // 0')
+          echo "최근 1시간 AI·음성 업체 바쁨 $bh번, 24시간 $bd번"
+          [ "$bh" -le 50 ] || { echo "::error::AI·음성 업체가 최근 1시간에 $bh번 '바빠요'라고 했어요. 동시 사용 한도를 올릴 때예요"; exit 1; }
           b=$(echo "$r" | jq -r '.lastBackup.at // 0'); now=$(date +%s%3N)
           if [ "$b" != "0" ] && [ $(( (now - b) / 3600000 )) -gt 30 ]; then echo "::error::마지막 백업이 30시간 넘게 지났어요"; exit 1; fi
           echo "정상"
