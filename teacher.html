@@ -149,7 +149,7 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261214031500";
+const APPV="20261214043000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -258,11 +258,11 @@ function render(){
 addEventListener("resize",(()=>{let w=innerWidth>=1024;return()=>{const n=innerWidth>=1024;if(n!==w){w=n;render()}}})());
 
 /* ---------- 반·과제 ---------- */
-let GR=[],GST={};
+let GR=[],GST={},GPS={};
 const STEPN={lesson:"강의 끝까지 듣기",talk:"엘리와 대화 3번 이상"};
 async function loadGroups(){$("gMsg").textContent="불러오는 중…";
   try{if(!STU.length){const r0=await apiFetch("/students",{headers:H()});if(r0.ok)STU=(await r0.json()).students||[]}
-    const r=await apiFetch("/groups",{headers:H()});if(!r.ok)throw 0;const d=await r.json();GR=d.groups||[];GST=d.status||{};$("gMsg").textContent="";drawGroups()}catch(e){$("gMsg").textContent="불러오지 못했어요. 잠시 뒤 다시 눌러 주세요."}}
+    const r=await apiFetch("/groups",{headers:H()});if(!r.ok)throw 0;const d=await r.json();GR=d.groups||[];GST=d.status||{};GPS=d.pstatus||{};$("gMsg").textContent="";drawGroups()}catch(e){$("gMsg").textContent="불러오지 못했어요. 잠시 뒤 다시 눌러 주세요."}}
 async function saveGroups(msg){$("gMsg").textContent="저장 중…";try{const r=await apiFetch("/groups",{method:"POST",headers:H(),body:JSON.stringify({groups:GR})});if(!r.ok)throw 0;await loadGroups();$("gMsg").textContent=msg||"저장했어요."}catch(e){$("gMsg").textContent="저장하지 못했어요. 잠시 뒤 다시 눌러 주세요."}}
 function drawGroups(){const nb=$("gNew");nb.textContent="";const ni=el("input",{placeholder:"새 반 이름 (예: 중2 A반)",maxLength:30,style:"flex:2"}),nbt=el("button",{type:"button",className:"blue",textContent:"반 만들기"});
   nbt.onclick=()=>{if(!ni.value.trim())return;GR.push({id:"g"+Date.now().toString(36),name:ni.value.trim(),members:[],assign:[]});saveGroups("반을 만들었어요. 아래에서 학생을 넣어 주세요.")};nb.append(ni,nbt);
@@ -282,6 +282,24 @@ function drawGroups(){const nb=$("gNew");nb.textContent="";const ni=el("input",{
       const bar=el("div",{className:"lbar2"}),f=el("i");f.style.width=(codes.length?Math.round(100*grp.done.length/codes.length):0)+"%";bar.append(f);ac.append(bar);
       ac.append(el("div",{textContent:`✅ 완료 ${grp.done.length} · ⏳ 진행 중 ${grp.doing.length} · ⬜ 미시작 ${grp.none.length}`,style:"font-weight:700;margin:6px 0"}));
       [["✅ 완료",grp.done],["⏳ 진행 중",grp.doing],["⬜ 미시작",grp.none]].forEach(([l,a2])=>{if(a2.length)ac.append(el("div",{className:"note",textContent:`${l}: ${a2.join(", ")}`}))});card.append(ac)});
+    /* 🎤 내신 말하기 수행평가 대비 */
+    (g.perf||[]).forEach(pf=>{const R=(GPS[g.id]||{})[pf.id]||{},codes=g.members.filter(nm),done=codes.filter(c=>R[c]);
+      const pc=el("div",{className:"acard"});const top=el("div",{className:"row"});top.append(el("b",{style:"flex:1",textContent:`🎤 ${pf.title}`}),el("span",{className:"note",textContent:`질문 ${pf.qs.length}개 · 연습한 학생 ${done.length}/${codes.length}`+(pf.due?` · 마감 ${pf.due}`:"")}));
+      const rm=el("button",{type:"button",textContent:"✕",style:"min-height:32px;padding:0 10px"});rm.onclick=()=>{if(!confirm("이 수행평가 연습을 지울까요? 학생 화면에서도 사라져요."))return;g.perf=g.perf.filter(x=>x!==pf);saveGroups("수행평가 연습을 지웠어요.")};top.append(rm);pc.append(top);
+      if(pf.conds)pc.append(el("div",{className:"note",textContent:"📋 "+pf.conds}));
+      const tb=el("table",{style:"width:100%;border-collapse:collapse;font-size:14px;margin-top:6px"});
+      const star=v=>"★".repeat(v||0)+"☆".repeat(5-(v||0));
+      tb.append(el("tr",{},...["학생","내용","정확성","유창성","날짜"].map(h=>el("th",{textContent:h,style:"text-align:left;border-bottom:1px solid #ddd;padding:3px 4px"}))));
+      codes.forEach(c=>{const r=R[c];const tr=el("tr");const cell=t=>el("td",{textContent:t,style:"padding:3px 4px;border-bottom:1px solid #eee"});
+        tr.append(cell(nm(c)),cell(r?star(r.c):"-"),cell(r?star(r.a):"-"),cell(r?star(r.f):"-"),cell(r?new Date(r.at).toLocaleDateString("ko-KR",{month:"numeric",day:"numeric"})+(r.n>1?` (${r.n}회)`:""):"아직"));tb.append(tr);
+        if(r&&r.cm){const t2=el("tr");const td=el("td",{colSpan:5,textContent:"💬 "+r.cm+(r.tip?" 💡 "+r.tip:""),style:"padding:0 4px 6px;font-size:13px;opacity:.75"});t2.append(td);tb.append(t2)}});
+      pc.append(tb);if(!codes.length)pc.append(el("p",{className:"note",textContent:"이 반에 학생을 먼저 넣어 주세요."}));card.append(pc)});
+    const pn=el("details");pn.append(el("summary",{textContent:"🎤 내신 말하기 수행평가 연습 만들기"}));
+    const pt=el("input",{placeholder:"주제 (예: 내가 좋아하는 장소 소개)",maxLength:40}),pcn=el("textarea",{rows:2,placeholder:"채점 조건 (예: 5문장 이상, 과거시제 1번 이상, because 사용)",maxLength:400}),pq=el("textarea",{rows:4,placeholder:"엘리가 물어볼 질문을 한 줄에 하나씩 (최대 5개)\nWhere do you like to go?\nWhy do you like it?\nWhat did you do there last weekend?"}),pd=el("input",{type:"date",style:"width:auto"}),pm=el("p",{className:"note"});
+    const pb=el("button",{type:"button",className:"blue",textContent:"연습 내기"});pb.onclick=()=>{const qs=pq.value.split(/\n/).map(x=>x.trim()).filter(Boolean).slice(0,5);if(!pt.value.trim()||!qs.length){pm.textContent="주제와 질문을 하나 이상 넣어 주세요.";return}
+      if((g.perf||[]).length>=6){pm.textContent="한 반에 수행평가 연습은 6개까지예요. 하나를 지우고 만들어 주세요.";return}
+      g.perf=g.perf||[];g.perf.push({id:"p"+Date.now().toString(36),title:pt.value.trim(),conds:pcn.value.trim(),qs,due:pd.value||""});saveGroups("수행평가 연습을 냈어요. 학생 화면 맨 위에 보여요.")};
+    pn.append(pt,pcn,pq,el("div",{className:"row"},el("span",{className:"note",textContent:"마감(선택)"}),pd,pb),pm,el("p",{className:"note",textContent:"엘리가 실전처럼 질문하고, 끝나면 내용·정확성·유창성을 5점으로 알려 줘요(말한 내용을 글자로 바꿔 채점하는 방식이라 발음 점수는 아니에요). 질문마다 평소 대화와 같은 AI 호출만 쓰고, 채점은 마지막 답변에 함께 담겨서 따로 늘어나는 호출은 없어요. 중간엔 고치지 않고 마지막에 한꺼번에 알려 줘요."}));card.append(pn);
     const nf=el("details");nf.append(el("summary",{textContent:"➕ 이번 주 과제 내기"}));
     const us=el("select");(C.units||[]).filter(u=>(u.ex||[]).length||u.grammar||u.func||(u.text||"").trim()).forEach(u=>us.append(el("option",{value:u.id,textContent:(u.book?u.book+" · ":"")+u.name})));
     const cl=el("label",{style:"display:flex;gap:4px;align-items:center"}),cc=el("input",{type:"checkbox",checked:true,disabled:true});cl.append(cc,STEPN.lesson);

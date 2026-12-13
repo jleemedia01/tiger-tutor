@@ -32,7 +32,7 @@
 
 .fix.help{align-self:stretch;max-width:none;background:#fff4d6;color:#3a2a00;border:2px solid #ffc94a}.fix.help a{color:#b45309;font-weight:800}
 
-.brandbox{min-width:0}.acname{font-size:12px;font-weight:700;color:#ffd27a;margin-top:1px;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;word-break:keep-all}
+.rubric b.rt{display:block;margin-bottom:4px}.rubric .rr{display:flex;gap:8px;align-items:center;margin:2px 0}.rubric .rr span:first-child{width:58px;font-weight:700}.rubric .rs{color:#ffd27a;letter-spacing:1px}.rubric small{display:block;opacity:.8;margin-top:6px;font-weight:400}.brandbox{min-width:0}.acname{font-size:12px;font-weight:700;color:#ffd27a;margin-top:1px;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;word-break:keep-all}
 .brand{font-family:'IBM Plex Sans KR','Noto Sans KR',sans-serif!important;font-weight:700!important;letter-spacing:-.02em}
 
 .introlink{display:block;text-align:center;margin:18px 0 4px;padding:12px;border-radius:14px;border:1.5px dashed var(--line);color:var(--mute);font-size:14px;font-weight:700;text-decoration:none}
@@ -246,7 +246,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
   <p class="note" style="text-align:center;margin-top:14px">🛡️ 엘리와의 대화에서 위험하거나 해서는 안 되는 말은 학생 보호를 위해 선생님께 알려져요.</p>
   <a class="introlink" href="intro.html">📄 원장님·선생님용 소개서 보기</a>
 </section>
-<div class="wrap mainc"><div id="trialGuide" class="trialguide" hidden><h3>🐯 5분 체험</h3><div>샘플 단원 하나로 엘리 수업을 그대로 체험해 보세요.</div><ol><li>📘 <b>강의 듣기</b> — 엘리가 한국어로 설명해 줘요</li><li>🎤 <b>말하기 연습</b> — 강의 중간중간 따라 말해 보기</li><li>💬 <b>엘리와 대화</b> — 강의 끝에서 이어져요 (대화 횟수 제한이 있어요)</li><li>🖨️ <b>학습지</b> — 강의 마지막에서 인쇄·PDF</li></ol></div><div id="tasks" class="tasks" hidden></div><div class="chat" id="chat"><div class="empty"><span class="book-only">교과서와 단원을 고르고 📘 강의 듣기를 눌러 보세요. 바로 영어로 말을 걸어도 돼요.</span><span class="talk-only">주제를 고르거나, 아래 입력창에 바로 영어로 말을 걸어 보세요.</span></div></div></div>
+<div class="wrap mainc"><div id="trialGuide" class="trialguide" hidden><h3>🐯 5분 체험</h3><div>샘플 단원 하나로 엘리 수업을 그대로 체험해 보세요.</div><ol><li>📘 <b>강의 듣기</b> — 엘리가 한국어로 설명해 줘요</li><li>🎤 <b>말하기 연습</b> — 강의 중간중간 따라 말해 보기</li><li>💬 <b>엘리와 대화</b> — 강의 끝에서 이어져요 (대화 횟수 제한이 있어요)</li><li>🖨️ <b>학습지</b> — 강의 마지막에서 인쇄·PDF</li></ol></div><div id="perfs" class="tasks" hidden></div><div id="tasks" class="tasks" hidden></div><div class="chat" id="chat"><div class="empty"><span class="book-only">교과서와 단원을 고르고 📘 강의 듣기를 눌러 보세요. 바로 영어로 말을 걸어도 돼요.</span><span class="talk-only">주제를 고르거나, 아래 입력창에 바로 영어로 말을 걸어 보세요.</span></div></div></div>
 
 
 <style>
@@ -461,7 +461,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261214033000";
+const APPV="20261214041500";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -742,14 +742,33 @@ function drawTasks(list){const box=$("tasks");if(!box)return;box.textContent="";
       const id=(a.unit.k||"").replace(/^t:/,"");const x=TU.find(y=>y.id===id);if(!x){alert(K("이 단원을 찾지 못했어요. 선생님께 알려 주세요.","이 단원을 못 찾았어. 선생님께 알려 줘."));return}
       if(a.unit.lvl&&$("lvl").value!==String(a.unit.lvl)){$("lvl").value=String(a.unit.lvl);books()}units("t:"+id);if(!a.lesson)openLesson(0);else window.scrollTo({top:document.body.scrollHeight,behavior:"smooth"})};d.append(b)}
     box.append(d)})}
-async function refreshTasks(){try{const c=$("code").value.trim();if(!API||!c)return;const r=await apiFetch("/me",{headers:{"X-Access-Code":c}});if(r.ok)drawTasks((await r.json()).tasks)}catch(e){}}
+function stars(n){n=Math.max(0,Math.min(5,+n||0));return "★".repeat(n)+"☆".repeat(5-n)}
+function drawPerf(list){const box=$("perfs");if(!box)return;box.textContent="";const L=Array.isArray(list)?list:[];if(!L.length){box.hidden=true;return}box.hidden=false;
+  const E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};box.append(E("h3","","🎤 "+K("수행평가 말하기 연습","수행평가 말하기 연습")));
+  L.forEach(p=>{const d=E("div","tk"+(p.result?" done":""));d.append(E("div","tt",p.title));if(p.conds)d.append(E("div","ts","📋 "+p.conds));
+    if(p.result){d.append(E("div","td",`내용 ${stars(p.result.c)}  정확성 ${stars(p.result.a)}  유창성 ${stars(p.result.f)}`))}
+    if(p.due)d.append(E("div","td","마감 "+p.due.slice(5).replace("-","/")));
+    const b=E("button","","🎤 "+(p.result?K("다시 도전","다시 도전"):K("실전처럼 연습 시작","실전처럼 연습 시작")));b.type="button";b.onclick=()=>perfStart(p);d.append(b);box.append(d)})}
+function perfStart(p){if(busy)return;if(prac&&!confirm(K("하던 연습을 멈추고 수행평가 연습을 시작할까요?","하던 연습 멈추고 수행평가 연습을 시작할까?")))return;
+  if(!topic){topic=T[0];hist=[];chat.querySelector(".empty")?.remove();document.querySelector('#topics button[data-i="0"]')?.setAttribute("aria-pressed","true")}
+  hist=[];prac={steps:p.qs.map(q=>({q,ko:"",hints:[]})),k:0,done:null,perf:{id:p.id,title:p.title,conds:p.conds||"",answers:[]}};
+  const m="Let's start the speaking test practice! 🎤 "+p.title;add("ai",m,null,K("수행평가처럼 연습해요. 엘리가 하나씩 물어볼게요. 영어로 대답해 보세요!","수행평가처럼 연습해 보자. 엘리가 하나씩 물어볼게. 영어로 대답해 봐!"),m);
+  guide("📋 "+(p.conds?p.conds+" · ":"")+K("끝나면 내용·정확성·유창성을 점수로 알려 줘요. (고치는 건 마지막에 한꺼번에 해요)","끝나면 내용·정확성·유창성 점수로 알려 줄게. (고치는 건 마지막에 한꺼번에 해)"));
+  pracAsk()}
+function showRubric(r,pf){const d=document.createElement("div");d.className="fix rubric";const t=document.createElement("b");t.className="rt";t.textContent="🎤 "+pf.title+" — "+K("엘리의 채점","엘리의 채점");d.append(t);
+  [["내용",r.content],["정확성",r.accuracy],["유창성",r.fluency]].forEach(([k,v])=>{const row=document.createElement("div");row.className="rr";const a=document.createElement("span");a.textContent=k;const b=document.createElement("span");b.className="rs";b.textContent=stars(v);const c=document.createElement("span");c.textContent=v+"/5";row.append(a,b,c);d.append(row)});
+  if(r.comment_ko){const x=document.createElement("div");x.textContent=r.comment_ko;d.append(x)}
+  if(r.tip_ko){const x=document.createElement("div");x.textContent="💡 "+r.tip_ko;d.append(x)}
+  (r.fixes||[]).forEach(f=>{const x=document.createElement("div");const e=document.createElement("b");e.textContent=f.better;x.append("✏️ ",e,f.why?" · "+f.why:"");d.append(x)});
+  const n=document.createElement("small");n.textContent=K("말한 내용을 글자로 바꿔서 채점해요. 발음 점수는 아니에요.","말한 내용을 글자로 바꿔서 채점해. 발음 점수는 아니야.");d.append(n);chat.appendChild(d);seeEnd(d)}
+async function refreshTasks(){try{const c=$("code").value.trim();if(!API||!c)return;const r=await apiFetch("/me",{headers:{"X-Access-Code":c}});if(r.ok){const j=await r.json();drawTasks(j.tasks);drawPerf(j.perf)}}catch(e){}}
 async function whoAmI(){const c=$("code").value.trim();if(!API||!c){meReadyRes();return}
   try{const r=await apiFetch("/me",{headers:{"X-Access-Code":c}});
     if(r.status===401){showLogin("다시 로그인해 주세요");return}
     if(r.status===403){const e=await r.json().catch(()=>({}));showLogin(e.detail||"지금은 들어올 수 없어요");return}
     const d=await r.json();{const an=$("acName"),nm=d.role==="student"&&d.academy?String(d.academy):"";an.hidden=!nm;an.textContent=nm?"🏫 "+nm:"";document.title=nm?nm+" · 타이거튜터":"타이거튜터"}$("who2").textContent=d.role==="student"?`${d.name}${d.academy?` · ${d.academy}`:""}`:d.role==="teacher"||d.role==="admin"?"선생님 (체험)":"학원 공용";if(d.role==="student"||d.role==="demo"){const hi=d.role==="demo"?"":" "+d.name;show(`Hi${hi}! I'm Ellie. Let's chat!`,(d.role==="demo"?"":`${d.name} 학생, `)+`반가워요! 아무 말이나 영어로 걸어 보세요.`,`[excited] Hi! I'm Ellie. Let's chat!`);
       if(d.lvl&&$("lvl").value!==String(d.lvl)){$("lvl").value=String(d.lvl);books();units()}}
-    srvResume=d.resume||null;drawTasks(d.tasks)}catch(e){}finally{meReadyRes()}}
+    srvResume=d.resume||null;drawTasks(d.tasks);drawPerf(d.perf)}catch(e){}finally{meReadyRes()}}
 let codeT=0,lastCode="";function applyCode(){const v=$("code").value.trim().toUpperCase();if(!v||v===lastCode)return;lastCode=v;store.set("ellieCode",v);whoAmI();loadCur()}
 $("code").addEventListener("change",()=>{$("code").value=$("code").value.trim().toUpperCase();applyCode()});
 $("code").addEventListener("input",()=>{clearTimeout(codeT);codeT=setTimeout(applyCode,700)});
@@ -796,7 +815,7 @@ function guide(t){const g=document.createElement("div");g.className="nextguide";
 function hintTxt(s){return s&&s.hints&&s.hints.length?" 💡 "+K("이렇게 대답할 수 있어요: ","이렇게 대답하면 돼: ")+s.hints.join(" / "):""}
 function pracBar(){const b=$("prac");if(!prac){b.hidden=true;b.textContent="";return}
   const qs=prac.steps.length,s=prac.steps[prac.k];b.hidden=false;b.textContent="";
-  const t=document.createElement("span");t.className="pt";t.textContent=s.mission?"✍️ 마지막 미션":`🎯 대화 연습 ${prac.k+1}/${prac.steps.filter(x=>!x.mission).length}`;
+  const t=document.createElement("span");t.className="pt";t.textContent=prac.perf?`🎤 수행평가 ${prac.k+1}/${prac.steps.length}`:s.mission?"✍️ 마지막 미션":`🎯 대화 연습 ${prac.k+1}/${prac.steps.filter(x=>!x.mission).length}`;
   const dots=document.createElement("span");dots.className="pd";prac.steps.forEach((x,j)=>{const d=document.createElement("i");if(j<prac.k)d.className="ok";else if(j===prac.k)d.className="now";dots.appendChild(d)});
   const mk=(l,fn)=>{const x=document.createElement("button");x.type="button";x.textContent=l;x.onclick=fn;return x};
   b.append(t,dots,mk("💡 힌트",()=>{const c=prac&&prac.steps[prac.k];if(!c)return;guide(c.mission?c.ko+K(" — 세 문장을 한 번에 써서 보내 주세요."," — 세 문장을 한 번에 써서 보내 줘."):(c.ko?"「"+c.ko+"」 ":"")+(hintTxt(c)||K(" 짧게 한 문장으로 대답해 보세요."," 짧게 한 문장으로 대답해 봐.")))}),
@@ -805,7 +824,7 @@ function pracAsk(){const s=prac.steps[prac.k];pracBar();
   if(s.mission){const m="Last mission! ✍️ Write 3 sentences in English.";add("ai",m,null,s.ko,m);hist.push({r:"Ellie",t:m});guide("🎯 "+s.ko+K(" 세 문장을 한 번에 써서 보내 주세요. 엘리가 고쳐 줄게요."," 세 문장을 한 번에 써서 보내 줘. 엘리가 고쳐 줄게!"));show(m,s.ko,m);autoSpeak(m);return}
   add("ai",s.q,null,s.ko,s.q);hist.push({r:"Ellie",t:s.q});if(s.hints.length)guide(hintTxt(s).trim());show(s.q,s.ko,s.q);autoSpeak(s.q)}
 function pracNext(ask){if(!prac)return;prac.k++;
-  if(prac.k>=prac.steps.length){let d=prac.done;if(!d)try{d=JSON.parse(store.get("ellieResume")||"null")}catch(e){}if(d&&!d.done)d=null;prac=null;pracBar();
+  if(prac.k>=prac.steps.length){const wasPerf=!!prac.perf;let d=prac.done;if(!d&&!wasPerf)try{d=JSON.parse(store.get("ellieResume")||"null")}catch(e){}if(d&&!d.done)d=null;prac=null;pracBar();
     const m=K("You did it! 🎉 연습 끝! 정말 잘했어요.","You did it! 🎉 연습 끝! 진짜 잘했어.");add("ai","You did it! 🎉",null,K("해냈어요! 연습 끝!","해냈어! 연습 끝!"),"[excited] You did it!");show("You did it! 🎉",K("연습 끝! 정말 잘했어요.","연습 끝! 진짜 잘했어."),"[excited] You did it!");autoSpeak("[excited] You did it!");
     if(d)doneCard(d);showRecap();guide(K("더 이야기하고 싶으면 아래에 자유롭게 써도 돼요.","더 이야기하고 싶으면 아래에 자유롭게 써도 돼!"));return}
   if(ask||prac.steps[prac.k].mission)pracAsk();else{pracBar();const s=prac.steps[prac.k];if(s.hints.length)guide(hintTxt(s).trim())}}
@@ -818,13 +837,13 @@ $("f").addEventListener("submit",async e=>{
   e.preventDefault();audioCtx();
   const text=inp.value.trim();if(!text||busy)return;
   if(!topic){topic=T[0];hist=[];chat.querySelector(".empty")?.remove();document.querySelector('#topics button[data-i="0"]').setAttribute("aria-pressed","true")} /* 진행 중인 강의는 지우지 않음 */
-  inp.value="";add("me",text);hist.push({r:"Student",t:text});
+  inp.value="";add("me",text);hist.push({r:"Student",t:text});if(prac&&prac.perf&&/[A-Za-z]{2}/.test(text))prac.perf.answers.push(text.slice(0,300));
   const danger=RISKY.test(text.replace(/\s+/g,""));if(danger)helpCard();
   st.s++;st.w+=(text.match(/[A-Za-z']+/g)||[]).length;report();
   busy=true;const wait=add("ai","","dots");
   try{
     if(!API)throw new Error("서버 주소가 아직 설정되지 않았어요");
-    const r=await apiFetch("/chat",{method:"POST",headers:headers(),body:JSON.stringify({lvl:$("lvl").value,tone:$("tone").value,topic:topic.en,lesson:!prac&&chat.querySelector(".lesson:not(.donecard)")?lessonNow:null,practice:prac?(()=>{const c=prac.steps[prac.k],n=prac.steps[prac.k+1];return{q:c.mission?c.ko:c.q,next:n&&!n.mission?n.q:"",n:prac.k+1,total:prac.steps.length,mission:!!c.mission}})():null,hist,cur:talkMode()?null:cur,unused:cur&&!talkMode()?cur.ex.map((x,i)=>usedSet.has(i)?null:i).filter(x=>x!==null):[]})});
+    const r=await apiFetch("/chat",{method:"POST",headers:headers(),body:JSON.stringify({lvl:$("lvl").value,tone:$("tone").value,topic:topic.en,lesson:!prac&&chat.querySelector(".lesson:not(.donecard)")?lessonNow:null,practice:prac?(()=>{const c=prac.steps[prac.k],n=prac.steps[prac.k+1];return{q:c.mission?c.ko:c.q,next:n&&!n.mission?n.q:"",n:prac.k+1,total:prac.steps.length,mission:!!c.mission}})():null,perf:prac&&prac.perf?{id:prac.perf.id,title:prac.perf.title,conds:prac.perf.conds,answers:prac.perf.answers.slice(-6),last:!prac.steps[prac.k+1]}:null,hist,cur:talkMode()||(prac&&prac.perf)?null:cur,unused:cur&&!talkMode()&&!(prac&&prac.perf)?cur.ex.map((x,i)=>usedSet.has(i)?null:i).filter(x=>x!==null):[]})});
     if(r.status===401){showLogin("다시 로그인해 주세요");throw new Error("다시 로그인해 주세요")}
     if(r.status===429||r.status===403){const e=await r.json().catch(()=>({}));throw new Error(e.detail||"지금은 사용할 수 없어요")}
     if(!r.ok)throw new Error("서버 오류 ("+r.status+")");
@@ -846,6 +865,7 @@ $("f").addEventListener("submit",async e=>{
     chips();
     const reply=String(a.reply||"Tell me more!"),v=String(a.voice||reply),ko=String(a.ko||"");
     add("ai",reply,null,ko,v);hist.push({r:"Ellie",t:reply});show(reply,String(a.cheer||""),v);autoSpeak(v);
+    if(prac&&prac.perf&&a.rubric&&!prac.steps[prac.k+1]){showRubric(a.rubric,prac.perf);setTimeout(refreshTasks,2500)}
     if(prac&&!askedKo){const c=prac.steps[prac.k],n=prac.steps[prac.k+1];
       if(c.mission){const ns=text.split(/[.!?\n]+/).filter(x=>(x.match(/[A-Za-z']+/g)||[]).length>=3).length;
         if(API&&ns>=1){const wu=[...tk.used];try{apiFetch("/progress",{method:"POST",headers:headers(),keepalive:true,body:JSON.stringify({writing:{unit:(cur&&cur.name)||"",n:ns,text:text.slice(0,500),used:wu,fx:fxs.length?fxs:(a.fix&&a.fix.better?[{said:text.slice(0,200),better:a.fix.better,why:a.fix.why||""}]:[])}})}).catch(()=>{})}catch(e){}}

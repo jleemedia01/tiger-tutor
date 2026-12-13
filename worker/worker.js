@@ -65,7 +65,16 @@ THE STUDENT IS DOING THE LESSON'S FINAL WRITING MISSION: "${pq}". Their message 
 - If they wrote 3 or more English sentences, celebrate that the mission is complete. If fewer, say how many more to write.
 - Do not ask a new question. Keep reply to 2 short sentences.
 `;
-    else pracCtx = `
+    else if (b.perf && typeof b.perf === "object" && String(b.perf.title || "").trim()) {
+      const pf = b.perf, ans = (Array.isArray(pf.answers) ? pf.answers : []).slice(-6).map((x, i) => `${i + 1}. ${String(x || "").slice(0, 300)}`).join("\n");
+      pracCtx = `
+SCHOOL SPEAKING TEST PRACTICE (수행평가 모의 연습). Test topic: "${String(pf.title).slice(0, 60)}". Teacher's conditions: ${String(pf.conds || "none given").slice(0, 400)}.
+You are acting like the examiner of a Korean middle-school speaking test. You asked: "${pq}". The student's message is their answer (it comes from speech-to-text, so ignore missing punctuation or capitalization and do not judge pauses).
+- Do NOT correct mistakes during the test: "fix" is null and "fixes" is [] except on the final answer. React in ONE short, neutral-warm sentence, like "Okay, thank you."
+- ${pf.last ? `This was the LAST question. Do not ask anything new. Say a short thank-you, then fill "rubric" about ALL the student's answers:\n${ans}\n  rubric = { content: 1-5 (did they answer fully and meet the teacher's conditions?), accuracy: 1-5 (grammar and word choice), fluency: 1-5 (natural flow and sentence length), comment_ko: 2 Korean sentences naming what was good and what is missing against the conditions, tip_ko: 1 Korean sentence on the single most useful next step, fixes: up to 3 {said, better, why in Korean} for real mistakes }. Be fair and encouraging for a middle-school student; 3 is a solid pass, 5 is excellent.` : (pn ? `Then ask EXACTLY this next question, word for word: "${pn}"` : "Ask nothing new.")}
+- Keep reply to at most 2 short sentences plus the question.
+`;
+    } else pracCtx = `
 PRACTICE MODE (this overrides "follow the student's lead" and "do not end every turn with a question"): after the lesson, you are asking the student a few practice questions one by one.
 You just asked: "${pq}". The student's message is their answer.
 - First react to their answer in ONE short, warm sentence. Put a correction in "fix" as usual if needed.
@@ -106,6 +115,7 @@ const REPLY_TOOL = { name: "reply", description: "Ellie's next turn in the conve
     voice: { type: "string", description: "Ellie's reply: simple English with 1-3 ElevenLabs audio tags like [excited]; in Korean only when the special-message rules say so" },
     fix: { type: ["object", "null"], properties: { better: { type: "string" }, why: { type: "string", description: "한국어 한 문장" } } },
     fixes: { type: "array", description: "only in the final writing mission: one entry per sentence that needs a correction (max 3)", items: { type: "object", properties: { said: { type: "string" }, better: { type: "string" }, why: { type: "string", description: "한국어 한 문장" } } } },
+    rubric: { type: "object", description: "only on the last question of a school speaking test practice", properties: { content: { type: "integer" }, accuracy: { type: "integer" }, fluency: { type: "integer" }, comment_ko: { type: "string" }, tip_ko: { type: "string" }, fixes: { type: "array", items: { type: "object", properties: { said: { type: "string" }, better: { type: "string" }, why: { type: "string" } } } } } },
     cheer: { type: "string", description: "짧은 한국어 칭찬 5~12자" },
     used: { type: "array", items: { type: "integer" } },
     flag: { type: "string", enum: ["", "offtopic", "bad", "counsel", "safety"], description: "special message type, empty for normal English practice" },
@@ -140,6 +150,13 @@ async function chat(b, env, cors, ctx, student, who) {
 
 // Claude 답에서 JSON만 꺼내기. ```json 감싸기나 중간 잘림이 있어도 엘리 대사는 살린다
 const stripTags = v => String(v || "").replace(/\[[^\]]{1,30}\]\s*/g, "").replace(/\s+/g, " ").trim();
+function cleanRubric(r) {
+  if (!r || typeof r !== "object") return null;
+  const n = v => { const x = Math.round(+v); return Number.isFinite(x) ? Math.max(1, Math.min(5, x)) : 0; };
+  const o = { content: n(r.content), accuracy: n(r.accuracy), fluency: n(r.fluency), comment_ko: String(r.comment_ko || "").slice(0, 300), tip_ko: String(r.tip_ko || "").slice(0, 200),
+    fixes: (Array.isArray(r.fixes) ? r.fixes : []).slice(0, 3).filter(f => f && f.better).map(f => ({ said: String(f.said || "").slice(0, 200), better: String(f.better).slice(0, 200), why: String(f.why || "").slice(0, 200) })) };
+  return o.content && o.accuracy && o.fluency ? o : null;
+}
 function parseReply(text) {
   const t = String(text).replace(/```(?:json)?/gi, "").trim();
   const s = t.indexOf("{"), e = t.lastIndexOf("}");
@@ -150,7 +167,7 @@ function parseReply(text) {
     o = { voice: field("voice") || field("reply") || (s < 0 ? t : ""), cheer: field("cheer"), fix: null, used: [] };
   }
   const voice = String(o.voice || o.reply || "Haha, tell me more!");
-  return { reply: o.reply ? String(o.reply) : stripTags(voice) || "Haha, tell me more!", voice, ko: o.ko || "", fix: o.fix || (Array.isArray(o.fixes) && o.fixes[0] ? { better: String(o.fixes[0].better || ""), why: String(o.fixes[0].why || "") } : null), fixes: (Array.isArray(o.fixes) ? o.fixes : []).slice(0, 3).filter(f => f && f.better).map(f => ({ said: String(f.said || "").slice(0, 200), better: String(f.better).slice(0, 200), why: String(f.why || "").slice(0, 200) })), cheer: o.flag ? "" : (o.cheer || ""), used: Array.isArray(o.used) ? o.used : [], flag: ["offtopic", "bad", "counsel", "safety"].includes(o.flag) ? o.flag : "", risk: ["low", "medium", "high"].includes(o.risk) ? o.risk : "", alert_ko: String(o.alert_ko || "").slice(0, 200) };
+  return { reply: o.reply ? String(o.reply) : stripTags(voice) || "Haha, tell me more!", voice, ko: o.ko || "", fix: o.fix || (Array.isArray(o.fixes) && o.fixes[0] ? { better: String(o.fixes[0].better || ""), why: String(o.fixes[0].why || "") } : null), fixes: (Array.isArray(o.fixes) ? o.fixes : []).slice(0, 3).filter(f => f && f.better).map(f => ({ said: String(f.said || "").slice(0, 200), better: String(f.better).slice(0, 200), why: String(f.why || "").slice(0, 200) })), cheer: o.flag ? "" : (o.cheer || ""), used: Array.isArray(o.used) ? o.used : [], flag: ["offtopic", "bad", "counsel", "safety"].includes(o.flag) ? o.flag : "", risk: ["low", "medium", "high"].includes(o.risk) ? o.risk : "", alert_ko: String(o.alert_ko || "").slice(0, 200), rubric: cleanRubric(o.rubric) };
 }
 
 // 한국어가 대부분인 문장은 타입캐스트(한국어 성우)로, 영어는 일레븐랩스로 읽는다.
@@ -598,6 +615,10 @@ async function recordStats(env, code, b, out) {
   if (b.cur && b.cur.name) { const un = clean(b.cur.name, 80); st.tu = st.tu || {}; st.tu[un] = { ts: [...((st.tu[un] && st.tu[un].ts) || []), Date.now()].slice(-12) };
     const ks = Object.keys(st.tu); if (ks.length > 20) ks.sort((a, c) => (st.tu[a].ts.slice(-1)[0] || 0) - (st.tu[c].ts.slice(-1)[0] || 0)).slice(0, ks.length - 20).forEach(k => delete st.tu[k]); } // 반 과제 "대화 3번" 확인용
   Object.keys(st.dn).sort().slice(0, -21).forEach(k => delete st.dn[k]); // 최근 21일만 (주간 리포트용)
+  if (b.perf && b.perf.last && out.rubric && /^[A-Za-z0-9_-]{1,24}$/.test(String(b.perf.id || ""))) { // 수행평가 연습 결과: 마지막 질문 답에서 한 번만 기록(같은 연습은 최신 결과로 덮어씀)
+    st.perf = st.perf || {}; const old = st.perf[b.perf.id];
+    st.perf[b.perf.id] = { at: Date.now(), c: out.rubric.content, a: out.rubric.accuracy, f: out.rubric.fluency, cm: clean(out.rubric.comment_ko, 300), tip: clean(out.rubric.tip_ko, 200), n: ((old && old.n) || 0) + 1 };
+    const ks = Object.keys(st.perf).sort((x, y) => st.perf[y].at - st.perf[x].at); ks.slice(PERF_KEEP).forEach(k => delete st.perf[k]); }
   if (out.flag) { st.flags = st.flags || {}; st.flags[out.flag] = (st.flags[out.flag] || 0) + 1; st.flagLog = [{ t: out.flag, at: Date.now() }, ...(st.flagLog || [])].slice(0, 20); }
   const nrm = x => String(x || "").toLowerCase().replace(/[^a-z0-9가-힣]+/g, "");
   if (out.fix && out.fix.better && nrm(out.fix.better) === nrm(said)) out.fix = null;
@@ -670,7 +691,11 @@ function sanitizeGroups(inp, old, valid) {
     assign: (Array.isArray(g.assign) ? g.assign : []).slice(0, 8).map((a, k) => {
       const id = clean(a.id || "a" + Date.now().toString(36) + k, 24).replace(/[^A-Za-z0-9_-]/g, "") || "a" + k, prev = oldA.get(id);
       return { id, at: (prev && prev.at) || Date.now(), due: validDay(a.due) ? a.due : "", steps: TASK_STEPS.filter(x => (Array.isArray(a.steps) ? a.steps : []).includes(x)).length ? TASK_STEPS.filter(x => (a.steps || []).includes(x)) : ["lesson"],
-        unit: { k: clean(a.unit && a.unit.k, 60), name: clean(a.unit && a.unit.name, 80), lvl: [1, 2, 3].includes(+(a.unit && a.unit.lvl)) ? +a.unit.lvl : 0 } }; }).filter(a => a.unit.name) }));
+        unit: { k: clean(a.unit && a.unit.k, 60), name: clean(a.unit && a.unit.name, 80), lvl: [1, 2, 3].includes(+(a.unit && a.unit.lvl)) ? +a.unit.lvl : 0 } }; }).filter(a => a.unit.name),
+    // 내신 말하기 수행평가 대비: 주제 + 조건 + 엘리가 물을 질문(최대 5개)
+    perf: (Array.isArray(g.perf) ? g.perf : []).slice(0, 6).map((p, k) => ({
+      id: clean(p.id || "p" + Date.now().toString(36) + k, 24).replace(/[^A-Za-z0-9_-]/g, "") || "p" + k, title: clean(p.title, 40).trim(), conds: clean(p.conds, 400).trim(),
+      qs: (Array.isArray(p.qs) ? p.qs : []).map(x => clean(x, 200).trim()).filter(Boolean).slice(0, 5), due: validDay(p.due) ? p.due : "" })).filter(p => p.title && p.qs.length) }));
 }
 // 한 학생의 한 과제 진행 상태 (강의 끝까지 + 대화 3번, 과제를 낸 뒤의 기록만 셈)
 function taskState(st, a) {
@@ -680,9 +705,18 @@ function taskState(st, a) {
   const need = a.steps || ["lesson"], done = need.every(x => x === "lesson" ? lesson : talk);
   return { lesson, talk, talkN: Math.min(n, TALK_NEED), state: done ? "done" : (started || n > 0 || lesson || talk) ? "doing" : "none" };
 }
-async function myTasks(env, aid, code, st) {
+const PERF_KEEP = 30;
+function perfResult(st, pid) { const r = ((st && st.perf) || {})[pid]; return r ? { at: r.at, c: r.c, a: r.a, f: r.f, cm: r.cm || "", tip: r.tip || "", n: r.n || 1 } : null; }
+function myPerf(groups, code, st) {
   const today = kday(), out = [];
-  for (const g of await getGroups(env, aid)) if (g.members.includes(code)) for (const a of g.assign) {
+  for (const g of groups) if (g.members.includes(code)) for (const p of (g.perf || [])) {
+    if (p.due && addDays(p.due, 14) < today) continue;
+    out.push({ id: p.id, group: g.name, title: p.title, conds: p.conds, qs: p.qs, due: p.due, result: perfResult(st, p.id) }); }
+  return out;
+}
+async function myTasks(env, aid, code, st, groups) {
+  const today = kday(), out = [];
+  for (const g of groups || await getGroups(env, aid)) if (g.members.includes(code)) for (const a of g.assign) {
     if (a.due && addDays(a.due, 14) < today) continue;
     out.push({ id: a.id, group: g.name, unit: a.unit, steps: a.steps, due: a.due, ...taskState(st, a) }); }
   return out;
@@ -895,8 +929,8 @@ async function handle(req, env, ctx) {
 
     if (role === "demo" && path === "/me") return json({ role: "demo", academy: "", name: "체험", lvl: 2, resume: null, tasks: [] }, 200, cors);
     if (role === "demo" && path === "/curriculum" && req.method === "GET") { const { lvl, ...u } = DEMO_UNIT; return json({ title: "체험", book: "", units: [{ ...u, lvl }], current: "demo1", teacher: false, academy: "" }, 200, cors); }
-    if (path === "/me") { let resume = null, tasks = []; if (student && env.DATA) { const s0 = await env.DATA.get("stats:" + student, "json"); resume = (s0 && s0.resume) || null; if (env.DATA) tasks = await myTasks(env, aid, student, s0 || {}).catch(() => []); }
-      return json({ role: isAdmin ? "admin" : role, academy: acad ? acad.name : "", name: sInfo ? sInfo.name : "", lvl: sInfo ? sInfo.lvl || 0 : 0, resume, tasks }, 200, cors); }
+    if (path === "/me") { let resume = null, tasks = [], perf = []; if (student && env.DATA) { const s0 = await env.DATA.get("stats:" + student, "json"); resume = (s0 && s0.resume) || null; if (env.DATA) { const gs = await getGroups(env, aid).catch(() => []); tasks = await myTasks(env, aid, student, s0 || {}, gs).catch(() => []); perf = myPerf(gs, student, s0 || {}); } }
+      return json({ role: isAdmin ? "admin" : role, academy: acad ? acad.name : "", name: sInfo ? sInfo.name : "", lvl: sInfo ? sInfo.lvl || 0 : 0, resume, tasks, perf }, 200, cors); }
 
     // ---- 운영자: 학원 관리 ----
     if (path === "/admin") {
@@ -956,7 +990,11 @@ async function handle(req, env, ctx) {
       for (const g of groups) for (const a of g.assign) for (const c of g.members) {
         const st = cache[c] || (cache[c] = (await env.DATA.get("stats:" + c, "json")) || {});
         ((status[g.id] = status[g.id] || {})[a.id] = status[g.id][a.id] || {})[c] = taskState(st, a); }
-      return json({ groups, status }, 200, cors);
+      const pstatus = {};
+      for (const g of groups) for (const p of (g.perf || [])) for (const c of g.members) {
+        const st = cache[c] || (cache[c] = (await env.DATA.get("stats:" + c, "json")) || {});
+        const r = perfResult(st, p.id); if (r) ((pstatus[g.id] = pstatus[g.id] || {})[p.id] = pstatus[g.id][p.id] || {})[c] = r; }
+      return json({ groups, status, pstatus }, 200, cors);
     }
     if (path === "/curriculum" && req.method === "GET") {
       if (!env.DATA) return json({ units: [] }, 200, cors);

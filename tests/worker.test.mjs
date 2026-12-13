@@ -33,6 +33,9 @@ globalThis.fetch = async (url, opt) => {
     const lines = Array.from({ length: 8 }, (_, i) => ({ who: i % 2 ? "Mina" : "Ellie", en: "Line " + i + ".", ko: "줄 " + i }));
     return new Response(JSON.stringify({ content: [{ type: "tool_use", input: { say: "Hi!", partner: "Mina", lines, teach_ko: "자, 대화 들어 보자." } }] }), { status: 200 });
   }
+  if (p.includes("SCHOOL SPEAKING TEST PRACTICE") && p.includes("This was the LAST question")) {
+    return new Response(JSON.stringify({ content: [{ type: "tool_use", input: { voice: "[warm] Thank you!", rubric: { content: 4, accuracy: 3, fluency: 9, comment_ko: "내용이 좋아요. 과거시제를 더 써 보세요.", tip_ko: "because로 이유를 붙여 보세요.", fixes: [{ said: "I go park", better: "I went to the park.", why: "과거시제" }] } } }] }), { status: 200 });
+  }
   if (p.includes("For each lesson step")) {
     const items = [...p.matchAll(/"i":(\d+)/g)].map(m => ({ i: +m[1], teach_ko: "설명 " + m[1] }));
     return new Response(JSON.stringify({ content: [{ type: "tool_use", input: { items } }] }), { status: 200 });
@@ -325,6 +328,27 @@ await t("예전 강의의 읽기 본문도 처음 열 때 한 번만 다시 씀"
   const r = a.steps.find(x => x.type === "reading");
   assert.equal(r.lines.length, 10); assert.equal(r.title_en, "Gall"); assert.equal(a.rv, 2); assert.equal(r.qs[0].answer, 1);
   const n = aiCalls; await call("/lesson", { lvl: 2, unit }, "MAINAC"); assert.equal(aiCalls, n);
+});
+
+// ---------- 내신 말하기 수행평가 대비 ----------
+await t("수행평가: 반에 주제·조건·질문 넣기 → 학생 화면에 보임 → 마지막 답에서 채점 기록 → 선생님이 반별로 봄", async () => {
+  const [, L0] = await call("/students", null, "TCHFAKE1"); const me = L0.students.find(x => x.name === "테스트"), other = L0.students.find(x => x.name === "다른아이");
+  const perf = [{ id: "p1", title: "내가 좋아하는 장소 소개", conds: "5문장 이상, 과거시제 1번 이상", qs: ["Where do you like to go?", "Why do you like it?", "", "What did you do there last weekend?"], due: kdayT }];
+  const [s1, d1] = await call("/groups", { groups: [{ id: "g9", name: "중2 B반", members: [me.code], assign: [], perf }] }, "TCHFAKE1");
+  assert.equal(s1, 200); assert.equal(d1.groups[0].perf[0].qs.length, 3); // 빈 질문은 걸러짐
+  const [, m] = await call("/me", null, tok); assert.equal(m.perf.length, 1); assert.equal(m.perf[0].title, "내가 좋아하는 장소 소개"); assert.equal(m.perf[0].result, null);
+  // 중간 질문: 고치지 않고 다음 질문을 그대로 묻게
+  await call("/chat", { lvl: 2, topic: "x", practice: { q: "Where do you like to go?", next: "Why do you like it?" }, perf: { id: "p1", title: "내가 좋아하는 장소 소개", conds: "5문장 이상", answers: ["I like park."], last: false }, hist: [{ r: "Student", t: "I like park." }] }, tok);
+  assert.match(lastAI.messages[0].content, /SCHOOL SPEAKING TEST PRACTICE/); assert.match(lastAI.messages[0].content, /Do NOT correct mistakes during the test/); assert.match(lastAI.messages[0].content, /ask EXACTLY this next question/);
+  assert.equal((await call("/me", null, tok))[1].perf[0].result, null); // 아직 기록 없음
+  const n0 = aiCalls;
+  const [, a] = await call("/chat", { lvl: 2, topic: "x", practice: { q: "What did you do there?", next: "" }, perf: { id: "p1", title: "내가 좋아하는 장소 소개", conds: "5문장 이상", answers: ["I like park.", "It is quiet.", "I went there."], last: true }, hist: [{ r: "Student", t: "I went there." }] }, tok);
+  assert.equal(aiCalls - n0, 1); // 채점도 같은 한 번의 호출
+  assert.equal(a.rubric.content, 4); assert.equal(a.rubric.fluency, 5); assert.equal(a.rubric.fixes[0].better, "I went to the park."); // 점수는 1~5로 맞춤
+  const [, m2] = await call("/me", null, tok); assert.equal(m2.perf[0].result.c, 4); assert.equal(m2.perf[0].result.a, 3); assert.equal(m2.perf[0].result.f, 5); assert.match(m2.perf[0].result.cm, /과거시제/);
+  const [, G] = await call("/groups", null, "TCHFAKE1"); assert.equal(G.pstatus.g9.p1[me.code].c, 4); assert.ok(!G.pstatus.g9.p1[other.code]);
+  assert.equal((await call("/groups", { groups: [] }, tok))[0], 403);
+  await call("/groups", { groups: [] }, "TCHFAKE1");
 });
 
 await t("학생 명단 한 번에 등록: 같은 이름 건너뛰고, 코드는 서로 다르고, 학년 인식", async () => {
