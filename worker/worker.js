@@ -570,7 +570,10 @@ async function recordStats(env, code, b, out) {
   const st = (await env.DATA.get(key, "json")) || { n: 0, w: 0, fixes: [], used: {}, days: [] };
   const said = [...(Array.isArray(b.hist) ? b.hist : [])].reverse().find(h => h.r === "Student")?.t || "";
   const td = kday(); st.today = st.today && st.today.d === td ? { d: td, n: st.today.n + 1 } : { d: td, n: 1 };
-  st.n += 1; st.w += (String(said).match(/[A-Za-z']+/g) || []).length;
+  const wn = (String(said).match(/[A-Za-z']+/g) || []).length;
+  st.n += 1; st.w += wn;
+  st.dn = st.dn || {}; st.dn[td] = { n: ((st.dn[td] && st.dn[td].n) || 0) + 1, w: ((st.dn[td] && st.dn[td].w) || 0) + wn };
+  Object.keys(st.dn).sort().slice(0, -21).forEach(k => delete st.dn[k]); // 최근 21일만 (주간 리포트용)
   if (out.flag) { st.flags = st.flags || {}; st.flags[out.flag] = (st.flags[out.flag] || 0) + 1; st.flagLog = [{ t: out.flag, at: Date.now() }, ...(st.flagLog || [])].slice(0, 20); }
   const nrm = x => String(x || "").toLowerCase().replace(/[^a-z0-9가-힣]+/g, "");
   if (out.fix && out.fix.better && nrm(out.fix.better) === nrm(said)) out.fix = null;
@@ -586,6 +589,26 @@ async function recordStats(env, code, b, out) {
   await env.DATA.put(key, JSON.stringify(st));
 }
 
+// ---------- 학부모 주간 리포트: 한 학생의 한 주 기록만 만든다 (다른 학생·코드·연락처는 절대 넣지 않음) ----------
+const dayOf = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
+const addDays = (d, n) => new Date(new Date(d + "T00:00:00Z").getTime() + n * 864e5).toISOString().slice(0, 10);
+const mondayOf = d => { const x = new Date(d + "T00:00:00Z"); return addDays(d, -((x.getUTCDay() + 6) % 7)); };
+const validDay = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ""));
+async function buildReport(env, aid, code, week) {
+  const all = await getStudents(env, aid), me = all[code]; if (!me) return null;
+  const st = (await env.DATA.get("stats:" + code, "json")) || {};
+  const end = addDays(week, 6), inW = d => d >= week && d <= end;
+  let spoken = 0, words = 0; for (const [d, v] of Object.entries(st.dn || {})) if (inW(d)) { spoken += v.n || 0; words += v.w || 0; }
+  const talks = (st.talks || []).filter(t => inW(t.d));
+  const used = [...new Set(talks.flatMap(t => t.used || []))].slice(0, 12);
+  const seen = new Set(), fixes = [];
+  const addFx = f => { const k = String(f.better).toLowerCase(); if (f.better && !seen.has(k) && fixes.length < 3) { seen.add(k); fixes.push({ said: clean(f.said, 200), better: clean(f.better, 200), why: clean(f.why, 200) }); } };
+  talks.forEach(t => (t.fx || []).forEach(addFx));
+  (st.fixes || []).filter(f => f.at && inW(dayOf(f.at))).forEach(addFx);
+  const units = (st.lessons || []).filter(l => l.of && l.step >= l.of && l.at && inW(dayOf(l.at))).map(l => clean(l.u || l.t, 80));
+  const ac = aid === "main" ? "" : ((await getAcademies(env))[aid] || {}).name || "";
+  return { name: me.name, academy: clean(ac, 40), week, end, days: (st.days || []).filter(inW).length, spoken, words, talks: talks.length, units: [...new Set(units)], used, fixes, comment: clean((me.cmt || {})[week], 300) };
+}
 async function progress(env, code, b) {
   const key = "stats:" + code;
   const st = (await env.DATA.get(key, "json")) || { n: 0, w: 0, fixes: [], used: {}, days: [] };
@@ -651,6 +674,16 @@ async function handle(req, env, ctx) {
     if (req.method === "GET" && path === "/health") { let kv = "none"; try { if (env.DATA) { await env.DATA.get("students"); kv = "ok"; } } catch (e) { kv = "err " + String(e.message || e).slice(0, 80); } let errors = null, lastBackup = null; try { if (env.DATA) { const e = await errStats(env); errors = { hour: e.hour, day: e.day }; } if (env.BACKUP) lastBackup = await env.BACKUP.get("latest", "json"); } catch (e) {}
       return json({ kv, errors, lastBackup, bindings: Object.keys(env).filter(k => !/KEY|CODE|TOKEN/.test(k)) }, 200, cors); }
     if (!ok) return json({ error: "origin" }, 403, cors);
+
+    // ---- 학부모 리포트 공개 조회: 추측 불가능한 긴 주소(토큰)로만, 그 학생 한 명의 한 주 리포트만 ----
+    if (path === "/report" && req.method === "GET") {
+      const tok = new URL(req.url).searchParams.get("t") || "";
+      const h = { ...cors, "cache-control": "no-store", "x-robots-tag": "noindex" };
+      if (!/^[a-f0-9]{48}$/.test(tok) || !env.DATA) return new Response(JSON.stringify({ error: "expired" }), { status: 404, headers: { ...h, "content-type": "application/json; charset=utf-8" } });
+      const sh = await env.DATA.get("share:" + tok, "json");
+      const r = sh && sh.exp > Date.now() ? await buildReport(env, sh.aid, sh.code, sh.week) : null;
+      return new Response(JSON.stringify(r ? { ok: true, exp: sh.exp, ...r } : { error: "expired" }), { status: r ? 200 : 404, headers: { ...h, "content-type": "application/json; charset=utf-8" } });
+    }
 
     // ---- 학생 로그인: 학원 코드 + 학생 코드 + 비밀번호 → 접속 토큰 ----
     if (path === "/login" && req.method === "POST") {
@@ -825,7 +858,18 @@ async function handle(req, env, ctx) {
         if (want && (!/^[A-Z0-9]{4,12}$/.test(want) || taken.has(want))) return json({ error: "code_taken" }, 400, cors);
         const c = want || newCode(taken); all[c] = { name: clean(b.add.name, 30) || "학생", lvl: [1, 2, 3].includes(+b.add.lvl) ? +b.add.lvl : 0, created: Date.now() };
         if (idx) idx[c] = aid; }
-      if (b.remove && all[b.remove]) { delete all[b.remove]; if (idx) delete idx[b.remove]; await env.DATA.delete("stats:" + b.remove); }
+      let shareOut = null;
+      if (b.comment && all[b.comment.code] && validDay(b.comment.week)) { const s1 = all[b.comment.code]; s1.cmt = s1.cmt || {}; const wk = mondayOf(b.comment.week);
+        const tx = clean(b.comment.text, 300).trim(); if (tx) s1.cmt[wk] = tx; else delete s1.cmt[wk];
+        Object.keys(s1.cmt).sort().slice(0, -8).forEach(k => delete s1.cmt[k]); }
+      if (b.share && all[b.share.code]) { const s1 = all[b.share.code]; const wk = mondayOf(validDay(b.share.week) ? b.share.week : kday());
+        const days = Math.max(1, Math.min(60, Math.floor(+b.share.days || 30)));
+        if (s1.share && s1.share.tok) await env.DATA.delete("share:" + s1.share.tok); // 새 링크를 만들면 예전 링크는 바로 막힘
+        const tok = [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16).padStart(2, "0")).join(""), exp = Date.now() + days * 864e5;
+        await env.DATA.put("share:" + tok, JSON.stringify({ aid, code: b.share.code, week: wk, exp }), { expirationTtl: days * 86400 + 3600 });
+        s1.share = { tok, week: wk, exp }; shareOut = { tok, week: wk, exp }; }
+      if (b.unshare && all[b.unshare]) { const s1 = all[b.unshare]; if (s1.share && s1.share.tok) await env.DATA.delete("share:" + s1.share.tok); delete s1.share; }
+      if (b.remove && all[b.remove]) { if (all[b.remove].share && all[b.remove].share.tok) await env.DATA.delete("share:" + all[b.remove].share.tok); delete all[b.remove]; if (idx) delete idx[b.remove]; await env.DATA.delete("stats:" + b.remove); }
       if (b.score && all[b.score.code]) { const s0 = all[b.score.code]; s0.scores = Array.isArray(s0.scores) ? s0.scores : [];
         if (b.score.del != null) s0.scores.splice(+b.score.del, 1);
         else { const v = Math.max(0, Math.min(100, +b.score.v)); if (Number.isFinite(v)) s0.scores.push({ d: /^\d{4}-\d{2}-\d{2}$/.test(b.score.d || "") ? b.score.d : kday(), v, label: clean(b.score.label, 40) || "시험" }); }
@@ -835,7 +879,7 @@ async function handle(req, env, ctx) {
       if (Object.keys(all).length > 500) return json({ error: "too_many" }, 400, cors);
       await env.DATA.put(sKey(aid), JSON.stringify(all));
       if (idx) await env.DATA.put("scodes", JSON.stringify(idx));
-      return json({ ok: true }, 200, cors);
+      return json({ ok: true, share: shareOut }, 200, cors);
     }
     if (path === "/alerts") {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);

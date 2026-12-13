@@ -129,7 +129,7 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261213190000";
+const APPV="20261213203000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -282,6 +282,24 @@ function stuDetail(x){const st=x.stats||{n:0,w:0,fixes:[],used:{},days:[]};
     const ks=Object.keys(N).filter(k=>fl[k]);if(ks.length){const ul=el("ul",{className:"fixl"});
       ks.forEach(k=>{const last=(st.flagLog||[]).find(y=>y.t===k);ul.append(el("li",{textContent:`${N[k]} ${fl[k]}번${last?` · 마지막 ${ago(last.at)}`:""}`,style:k==="safety"?"border:2px solid #ffc94a":""}))});
       const box=el("div");box.append(ul,el("p",{className:"note",textContent:"엘리가 정중히 거절하거나 안내한 대화 횟수예요. 대화 내용은 저장하지 않아요. '도움이 필요해 보이는 말'이 있으면 학생과 직접 이야기해 보세요."}));sec("⚠️ 살펴볼 대화",box)}}
+  {const box=el("div");const mon=d=>{const t=new Date(d+"T00:00:00");t.setDate(t.getDate()-((t.getDay()+6)%7));return t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0")};
+    const today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10),thisW=mon(today),lastW=mon(new Date(new Date(thisW+"T00:00:00").getTime()-864e5*3).toISOString().slice(0,10));
+    const sel=el("select",{style:"max-width:230px"});[[thisW,"이번 주 ("+thisW+" 시작)"],[lastW,"지난주 ("+lastW+" 시작)"]].forEach(([v,l])=>sel.append(el("option",{value:v,textContent:l})));
+    const cm=el("textarea",{rows:3,maxLength:300,placeholder:"선생님 한 줄 코멘트 (예: 이번 주 말하기가 많이 늘었어요!)",style:"width:100%"});
+    const upd=()=>{cm.value=(x.cmt||{})[sel.value]||""};sel.onchange=upd;upd();
+    const msg=el("p",{className:"note"}),linkBox=el("div");
+    const show=sh=>{linkBox.textContent="";if(!sh)return;const url=location.origin+"/report.html#"+sh.tok;
+      const inp=el("input",{value:url,readOnly:true,style:"width:100%"});inp.onfocus=()=>inp.select();
+      const cp=el("button",{type:"button",className:"blue",textContent:"링크 복사"});cp.onclick=async()=>{try{await navigator.clipboard.writeText(url);cp.textContent="복사했어요 ✓"}catch(e){inp.select();cp.textContent="길게 눌러 복사하세요"}};
+      const op=el("a",{href:url,target:"_blank",rel:"noopener",textContent:"리포트 열어 보기·인쇄/PDF",style:"margin-left:10px"});
+      linkBox.append(inp,el("div",{className:"row",style:"margin-top:6px"},cp,op),el("p",{className:"note",textContent:`${sh.week} 주 리포트 · ${new Date(sh.exp).toLocaleDateString("ko-KR")}까지 열려요. 링크를 아는 사람은 이 학생의 리포트만 볼 수 있어요. 새 링크를 만들면 예전 링크는 닫혀요.`}))};
+    if(x.share&&x.share.exp>Date.now())show(x.share);
+    const mk=el("button",{type:"button",className:"blue",textContent:"코멘트 저장 + 학부모 공유 링크 만들기"});
+    mk.onclick=async()=>{mk.disabled=true;msg.textContent="만드는 중…";try{const r=await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({comment:{code:x.code,week:sel.value,text:cm.value},share:{code:x.code,week:sel.value}})});
+      const j=await r.json();if(!r.ok||!j.share)throw 0;x.cmt=x.cmt||{};if(cm.value.trim())x.cmt[sel.value]=cm.value.trim();else delete x.cmt[sel.value];x.share=j.share;show(j.share);msg.textContent="링크를 만들었어요. 복사해서 학부모님께 보내 주세요."}catch(e){msg.textContent="만들지 못했어요. 잠시 뒤 다시 눌러 주세요."}mk.disabled=false};
+    const off=el("button",{type:"button",textContent:"공유 링크 닫기",style:"margin-left:8px"});off.onclick=async()=>{await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({unshare:x.code})});delete x.share;linkBox.textContent="";msg.textContent="링크를 닫았어요."};
+    box.append(el("div",{className:"row"},sel),cm,el("div",{className:"row",style:"margin-top:8px"},mk,off),msg,linkBox,el("p",{className:"note",textContent:"문자·카카오 자동 발송은 아직 없어요. 링크를 복사해 직접 보내 주세요. 이 학생 한 명의 기록만 보여요."}));
+    sec("📨 학부모 주간 리포트",box)}
   {const sc=x.scores||[];const box=el("div");
     if(sc.length){const ul=el("ul",{className:"fixl"});sc.forEach((y,k)=>{const li=el("li",{className:"row"});li.append(el("span",{style:"flex:1",textContent:`${y.d} · ${y.label}`}),el("b",{textContent:y.v+"점"}));const rm=el("button",{type:"button",textContent:"✕",style:"min-height:32px;padding:0 10px"});rm.onclick=async()=>{await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({score:{code:x.code,del:k}})});loadStu()};li.append(rm);ul.append(li)});box.append(ul)}
     const lb=el("input",{placeholder:"시험 이름 (예: 1학기 중간)"}),v=el("input",{type:"number",min:0,max:100,placeholder:"점수",style:"max-width:110px"}),d=el("input",{type:"date",style:"max-width:170px"}),ad=el("button",{type:"button",className:"blue",textContent:"점수 넣기"});

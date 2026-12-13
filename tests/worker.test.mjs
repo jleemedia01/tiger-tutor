@@ -51,6 +51,8 @@ const call = async (p, body, code) => {
   return [r.status, await r.json().catch(() => null)];
 };
 
+const kdayT = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+const handleReport = async tk => { const r = await w.fetch(new Request("https://x/report?t=" + tk, { headers: { origin: "https://tiger.jleemedia.co.kr" } }), env, { waitUntil() {} }); return [r.status, await r.json().catch(() => null)]; };
 let passed = 0;
 const t = async (name, fn) => { try { await fn(); passed++; console.log("✓", name); } catch (e) { console.error("✗", name, "\n ", e.message); process.exitCode = 1; } };
 
@@ -127,6 +129,22 @@ await t("오늘의 대화 요약: 글만 저장, 같은 id는 덮어쓰기, 선�
   const [, d] = await call("/students", null, "TCHFAKE1");
   const me = d.students.find(x => x.name === "테스트"); const tk = me.stats.talks;
   assert.equal(tk.length, 1); assert.equal(tk[0].n, 7); assert.equal(tk[0].fx.length, 1); assert.equal(tk[0].fx[0].audio, undefined);
+});
+
+// ---------- 학부모 리포트 ----------
+await t("학부모 리포트: 링크로만 그 학생 기록, 다른 학생·코드는 안 보임, 새 링크면 예전 링크 닫힘", async () => {
+  await call("/students", { add: { name: "다른아이" } }, "TCHFAKE1");
+  const [, L0] = await call("/students", null, "TCHFAKE1"); const me = L0.students.find(x => x.name === "테스트");
+  const [s1, o1] = await call("/students", { comment: { code: me.code, week: kdayT, text: "잘했어요!" }, share: { code: me.code, week: kdayT } }, "TCHFAKE1");
+  assert.equal(s1, 200); assert.match(o1.share.tok, /^[a-f0-9]{48}$/);
+  const pub = tk => handleReport(tk);
+  const r1 = await pub(o1.share.tok); assert.equal(r1[0], 200); assert.equal(r1[1].name, "테스트"); assert.equal(r1[1].comment, "잘했어요!");
+  const txt = JSON.stringify(r1[1]); assert.ok(!txt.includes("다른아이")); assert.ok(!txt.includes(me.code)); assert.ok(!/TCHFAKE1|pin/i.test(txt));
+  assert.equal((await pub("a".repeat(48)))[0], 404); assert.equal((await pub("../x"))[0], 404);
+  const [, o2] = await call("/students", { share: { code: me.code, week: kdayT } }, "TCHFAKE1");
+  assert.equal((await pub(o1.share.tok))[0], 404); assert.equal((await pub(o2.share.tok))[0], 200);
+  await call("/students", { unshare: me.code }, "TCHFAKE1"); assert.equal((await pub(o2.share.tok))[0], 404);
+  assert.equal((await call("/students", { share: { code: me.code } }, tok))[0], 403); // 학생은 링크를 못 만듦
 });
 
 // ---------- 강의 ----------
