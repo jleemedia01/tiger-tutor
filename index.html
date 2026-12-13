@@ -89,6 +89,11 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
   .mini-t,.mini-p{display:none!important}
 }
 @media (min-width:700px) and (max-width:1279px){.stage .char .say,.stage .char.duo .say{font-size:28px}.stage .say{height:140px}}
+
+/* 말풍선이 비었을 때(목소리 준비 중 등) 빈 칸 대신 "말하는 중" 점 세 개 */
+.say:empty{display:flex;align-items:center;justify-content:center}.ebar .et .em:empty{display:flex;align-items:center;justify-content:center;height:100%}
+.say:empty::before,.ebar .et .em:empty::before{content:"● ● ●";display:block;letter-spacing:6px;font-size:22px;color:#9aa3c7;animation:dots 1.2s ease-in-out infinite}
+@keyframes dots{0%,100%{opacity:.35}50%{opacity:1}}
 </style>
 </head>
 <body>
@@ -453,7 +458,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261213040200";
+const APPV="20261213104000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
