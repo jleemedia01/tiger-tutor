@@ -119,6 +119,16 @@ await t("이어 보기: 서버에 저장·불러오기·지우기", async () => 
   assert.equal((await call("/me", null, tok))[1].resume, null);
 });
 
+// ---------- 오늘의 대화 요약 ----------
+await t("오늘의 대화 요약: 글만 저장, 같은 id는 덮어쓰기, 선생님이 봄", async () => {
+  const talk = { id: "s1|8과", unit: "8과", n: 5, s: 4, tot: 3, used: ["May I ~?"], fx: [{ said: "I go school", better: "I go to school.", why: "to가 필요해요", audio: "XXX" }, { said: "", better: "" }] };
+  await call("/progress", { talk }, tok);
+  await call("/progress", { talk: { ...talk, n: 7 } }, tok);
+  const [, d] = await call("/students", null, "TCHFAKE1");
+  const me = d.students.find(x => x.name === "테스트"); const tk = me.stats.talks;
+  assert.equal(tk.length, 1); assert.equal(tk[0].n, 7); assert.equal(tk[0].fx.length, 1); assert.equal(tk[0].fx[0].audio, undefined);
+});
+
 // ---------- 강의 ----------
 await t("강의: 도입이 맨 앞, 모든 단계에 엘리 설명", async () => {
   const [s, d] = await call("/lesson", { lvl: 2, tone: "ban", unit: { name: "8과", grammar: "g", ex: ["May I ~?"] } }, tok);

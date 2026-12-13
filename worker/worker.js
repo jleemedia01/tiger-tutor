@@ -594,7 +594,16 @@ async function progress(env, code, b) {
     if (r && typeof r === "object") st.resume = { lvl: clean(r.lvl, 2), book: clean(r.book, 60), unit: clean(r.unit, 40), name: clean(r.name, 120), i: Math.max(0, Math.min(99, Math.floor(+r.i || 0))), t: Date.now(), done: clean(r.done, 120), prevUnit: clean(r.prevUnit, 40), last: !!r.last };
     else delete st.resume;
   }
-  const title = clean(b.title, 120); if (!title) { if ("resume" in b) await env.DATA.put(key, JSON.stringify(st)); return; }
+  if (b.talk && typeof b.talk === "object") { // 오늘의 대화 요약 (글만 저장, 녹음·대화 전문은 저장하지 않음)
+    const t = b.talk, n0 = (v, m) => Math.max(0, Math.min(m, Math.floor(+v || 0)));
+    const e = { id: clean(t.id, 60), d: kday(), at: Date.now(), unit: clean(t.unit, 80), n: n0(t.n, 999), s: n0(t.s, 999), tot: n0(t.tot, 99),
+      used: (Array.isArray(t.used) ? t.used : []).slice(0, 12).map(x => clean(x, 120)),
+      fx: (Array.isArray(t.fx) ? t.fx : []).slice(0, 3).map(f => ({ said: clean(f && f.said, 200), better: clean(f && f.better, 200), why: clean(f && f.why, 200) })).filter(f => f.better) };
+    st.talks = [e, ...(Array.isArray(st.talks) ? st.talks : []).filter(x => !e.id || x.id !== e.id)].slice(0, 20);
+    if (!st.days || st.days[0] !== e.d) st.days = [e.d, ...(st.days || [])].slice(0, 60);
+    st.last = Date.now();
+  }
+  const title = clean(b.title, 120); if (!title) { if ("resume" in b || b.talk) await env.DATA.put(key, JSON.stringify(st)); return; }
   const num = (v, max) => Math.max(0, Math.min(max, Math.floor(+v || 0)));
   const L = Array.isArray(st.lessons) ? st.lessons : [];
   let e = L.find(x => x.t === title);
