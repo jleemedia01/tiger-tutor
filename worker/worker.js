@@ -605,18 +605,38 @@ const DEMO_UNIT = { id: "demo1", name: "체험 단원 · 허락 구하기", lvl:
   words: ["borrow", "pen", "window", "sure", "sorry", "ask", "permission", "classroom"],
   text: "교실에서 친구나 선생님께 물건을 빌리거나 허락을 구하는 상황. 공손하게 부탁하고, 허락하거나 거절하는 말을 연습한다." };
 const DEMO_MSG = { chat: "체험 대화는 여기까지예요! 엘리와 신나게 이야기해 주셔서 고마워요 🐯", check: "체험 말하기 연습 횟수를 모두 썼어요. 즐겁게 체험해 주셔서 감사합니다!", tts: "체험 음성 횟수를 모두 썼어요. 글로 계속 볼 수 있어요.", stt: "체험 음성 인식 횟수를 모두 썼어요. 글로 입력해 주세요.", translate: "체험 번역 횟수를 모두 썼어요.", lesson: "체험 강의 횟수를 모두 썼어요." };
-const demoDayKey = () => "demoday:" + kday();
-async function demoCheck(env, tok, doc, kind) { // 상한을 넘었으면 안내 문구, 아니면 null
-  const cap = demoCaps(env)[kind]; if (!cap) return null;
-  const day = (await env.DATA.get(demoDayKey(), "json")) || {};
-  if ((doc[kind] || 0) >= cap[0]) return DEMO_MSG[kind] || "체험 횟수를 모두 썼어요.";
-  if ((day[kind] || 0) >= cap[1]) return "오늘 체험 이용이 많아 잠시 쉬어요. 내일 다시 열어 주세요.";
+// 체험 횟수 기록: 같은 키를 반복해서 쓰지 않는다 (KV는 같은 키 1초 1번 제한, CLAUDE.md 규칙 8).
+// 한 번 쓸 때마다 "겹치지 않는 새 키"(시각+무작위)를 하나 쓰고, 상한은 그 키들을 세어서(list) 확인한다.
+//   dc:<체험토큰>:<종류>:<id>  = 이 체험의 횟수 (4시간 뒤 사라짐)   dd:<날짜>:<종류>:<id> = 오늘 전체 횟수 (3일 뒤 사라짐)
+// 시각이 앞에 붙어 있어 정렬하면 도착 순서에 가깝다 → 상한 안에 든 순번만 통과시킨다 (동시에 여러 개 와도 상한이 거의 새지 않음).
+// 저장소가 실패하면 앱은 멈추지 않는다(허용). 대신 같은 서버 안에서의 횟수(memDemo)로 한 번 더 막는다.
+const memDemo = new Map();
+const demoEvt = () => Date.now().toString(36).padStart(9, "0") + Math.random().toString(36).slice(2, 8);
+async function demoTake(env, tok, kind, mode) { // mode: "take"(확인+기록) | "check"(확인만) | "mark"(기록만). 상한 넘으면 안내 문구, 아니면 null
+  const cap = demoCaps(env)[kind]; if (!cap || !env.DATA) return null;
+  const day = kday(), mk = tok + "|" + kind, trialCap = tok ? cap[0] : 0;
+  if (mode !== "mark" && trialCap && (memDemo.get(mk) || 0) >= trialCap) return DEMO_MSG[kind] || "체험 횟수를 모두 썼어요.";
+  const over = async (prefix, limit, own) => { // 이 prefix의 기록 개수가 상한을 넘었는지 (own = 방금 쓴 내 키)
+    const l = await env.DATA.list({ prefix, limit: limit + 2 }); const names = (l.keys || []).map(k => k.name);
+    if (own) { const i = names.indexOf(own); return i < 0 ? names.length >= limit + 2 : i >= limit; } // 목록 끝에도 내 키가 안 보이면(상한 한참 뒤) 초과
+    return names.length >= limit; };
+  try {
+    if (mode !== "mark") {
+      if (trialCap && await over(`dc:${tok}:${kind}:`, trialCap)) return DEMO_MSG[kind] || "체험 횟수를 모두 썼어요.";
+      if (cap[1] && await over(`dd:${day}:${kind}:`, cap[1])) return "오늘 체험 이용이 많아 잠시 쉬어요. 내일 다시 열어 주세요.";
+    }
+    if (mode !== "check") {
+      const id = demoEvt(), k1 = `dc:${tok}:${kind}:${id}`, k2 = `dd:${day}:${kind}:${id}`;
+      if (trialCap) await env.DATA.put(k1, "1", { expirationTtl: 4 * 3600 });
+      await env.DATA.put(k2, "1", { expirationTtl: 3 * 86400 });
+      if (mode === "take") {
+        if (trialCap && await over(`dc:${tok}:${kind}:`, trialCap, k1)) return DEMO_MSG[kind] || "체험 횟수를 모두 썼어요.";
+        if (cap[1] && await over(`dd:${day}:${kind}:`, cap[1], k2)) return "오늘 체험 이용이 많아 잠시 쉬어요. 내일 다시 열어 주세요.";
+      }
+    }
+  } catch (e) { console.log("demo count skipped", kind, String(e).slice(0, 80)); }
+  if (mode !== "check") { if (memDemo.size > 5000) memDemo.clear(); memDemo.set(mk, (memDemo.get(mk) || 0) + 1); }
   return null;
-}
-async function demoCount(env, tok, doc, kind) {
-  doc[kind] = (doc[kind] || 0) + 1; const day = (await env.DATA.get(demoDayKey(), "json")) || {}; day[kind] = (day[kind] || 0) + 1;
-  await env.DATA.put("demo:" + tok, JSON.stringify(doc), { expirationTtl: 4 * 3600 });
-  await env.DATA.put(demoDayKey(), JSON.stringify(day), { expirationTtl: 3 * 86400 });
 }
 
 // ---------- 반(그룹)과 주간 과제 ----------
@@ -748,11 +768,9 @@ async function handle(req, env, ctx) {
     // ---- 원장님 체험 시작: 로그인 없이 4시간짜리 체험 토큰 ----
     if (path === "/trial/start" && req.method === "POST") {
       if (!env.DATA) return json({ error: "storage" }, 500, cors);
-      const day = (await env.DATA.get(demoDayKey(), "json")) || {};
-      if ((day.start || 0) >= demoCaps(env).start[1]) return json({ error: "limit", detail: "오늘 체험 이용이 많아 잠시 쉬어요. 내일 다시 열어 주세요." }, 429, cors);
+      const m0 = await demoTake(env, "", "start", "take"); if (m0) return json({ error: "limit", detail: m0 }, 429, cors);
       let tk = "D"; for (const x of crypto.getRandomValues(new Uint8Array(24))) tk += ALPH[x % ALPH.length];
-      day.start = (day.start || 0) + 1;
-      try { await env.DATA.put("demo:" + tk, JSON.stringify({ at: Date.now() }), { expirationTtl: 4 * 3600 }); await env.DATA.put(demoDayKey(), JSON.stringify(day), { expirationTtl: 3 * 86400 }); }
+      try { await env.DATA.put("demo:" + tk, JSON.stringify({ at: Date.now() }), { expirationTtl: 4 * 3600 }); }
       catch { return json({ error: "busy", detail: "잠시 뒤 다시 열어 주세요" }, 503, cors); }
       return json({ ok: true, token: tk }, 200, cors);
     }
@@ -936,8 +954,8 @@ async function handle(req, env, ctx) {
     }
     const count = kind => role === "demo" ? 0 : ctx.waitUntil(addUsage(env, aid, { [kind]: 1, act: kind === "chat" || kind === "check" || kind === "stt" ? (student || "") : "" }).catch(() => {}));
 
-    const dgate = async kind => { if (role !== "demo") return null; const m = await demoCheck(env, code, demoDoc, kind); return m ? json({ error: "limit", detail: m }, 429, cors) : null; };
-    if (path === "/stt") { const g = await dgate("stt"); if (g) return g; if (role === "demo") await demoCount(env, code, demoDoc, "stt"); count("stt"); return stt(req, env, cors); }
+    const dgate = async (kind, mode) => { if (role !== "demo") return null; const m = await demoTake(env, code, kind, mode || "take"); return m ? json({ error: "limit", detail: m }, 429, cors) : null; };
+    if (path === "/stt") { const g = await dgate("stt"); if (g) return g; count("stt"); return stt(req, env, cors); }
     const b = await req.json().catch(() => ({}));
     if (path === "/groups") {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
@@ -1002,12 +1020,12 @@ async function handle(req, env, ctx) {
       return json(c, 200, cors);
     }
     if (path === "/progress") { if (role === "demo") return json({ ok: true }, 200, cors); if (student && env.DATA) { const dl = await progress(env, student, b); if (dl) ctx.waitUntil(addUsage(env, aid, { ...dl, act: student }).catch(() => {})); } return json({ ok: true }, 200, cors); }
-    if (path === "/chat") { const g = await dgate("chat"); if (g) return g; if (role === "demo") await demoCount(env, code, demoDoc, "chat"); count("chat"); return chat(b, env, cors, ctx, student, role === "demo" ? null : { aid, name: sInfo ? sInfo.name : "" }); }
-    if (path === "/tts") { const g = await dgate("tts"); if (g) return g; const r = await tts(b, env, cors); if (r.headers.get("x-tts") !== "cache") { count("tts"); if (role === "demo") await demoCount(env, code, demoDoc, "tts"); } return r; }
-    if (path === "/translate") { const g = await dgate("translate"); if (g) return g; if (role === "demo") await demoCount(env, code, demoDoc, "translate"); count("translate"); return translate(b, env, cors); }
-    if (path === "/lesson") { let bb = b; if (role === "demo") { const g = await dgate("lesson"); if (g) return g; bb = { lvl: 2, tone: "jon", unit: DEMO_UNIT }; } // 체험은 샘플 단원 하나만 (한 번 만들면 저장해 모두가 재사용)
-      const r = await lesson(bb, env, cors); if (r.headers.get("x-lesson") === "new") { count("lesson"); if (role === "demo") await demoCount(env, code, demoDoc, "lesson"); } return r; }
-    if (path === "/check") { const g = await dgate("check"); if (g) return g; if (role === "demo") await demoCount(env, code, demoDoc, "check"); count("check"); return check(b, env, cors); }
+    if (path === "/chat") { const g = await dgate("chat"); if (g) return g; count("chat"); return chat(b, env, cors, ctx, student, role === "demo" ? null : { aid, name: sInfo ? sInfo.name : "" }); }
+    if (path === "/tts") { const g = await dgate("tts", "check"); if (g) return g; const r = await tts(b, env, cors); if (r.headers.get("x-tts") !== "cache") { count("tts"); if (role === "demo") await demoTake(env, code, "tts", "mark"); } return r; }
+    if (path === "/translate") { const g = await dgate("translate"); if (g) return g; count("translate"); return translate(b, env, cors); }
+    if (path === "/lesson") { let bb = b; if (role === "demo") { const g = await dgate("lesson", "check"); if (g) return g; bb = { lvl: 2, tone: "jon", unit: DEMO_UNIT }; } // 체험은 샘플 단원 하나만 (한 번 만들면 저장해 모두가 재사용)
+      const r = await lesson(bb, env, cors); if (r.headers.get("x-lesson") === "new") { count("lesson"); if (role === "demo") await demoTake(env, code, "lesson", "mark"); } return r; }
+    if (path === "/check") { const g = await dgate("check"); if (g) return g; count("check"); return check(b, env, cors); }
     return json({ error: "not found" }, 404, cors);
 }
 
@@ -1035,7 +1053,7 @@ async function errStats(env) {
 // 학생·학원·진도·알림 같은 '다시 만들 수 없는' 기록만 BACKUP 저장소에 날짜별로 14일 보관 (음성·강의 캐시는 제외)
 async function backup(env) {
   if (!env.DATA || !env.BACKUP) return { ok: false, why: "no binding" };
-  const skip = /^(tts:|lesson:|sess:|err:)/; const out = {}; let cursor, n = 0;
+  const skip = /^(tts:|lesson:|sess:|err:|demo:|dc:|dd:)/; const out = {}; let cursor, n = 0;
   do { const l = await env.DATA.list({ cursor, limit: 1000 }); cursor = l.list_complete ? null : l.cursor;
     for (const k of l.keys) { if (skip.test(k.name)) continue; const v = await env.DATA.get(k.name); if (v != null) { out[k.name] = v; n++; } }
   } while (cursor);

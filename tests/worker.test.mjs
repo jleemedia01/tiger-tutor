@@ -10,7 +10,7 @@ const DATA = {
   get: async (k, t) => { const v = kv.get(k); return v == null ? null : (t === "json" ? JSON.parse(v) : v); },
   put: async (k, v) => { kv.set(k, typeof v === "string" ? v : v); },
   delete: async k => kv.delete(k),
-  list: async () => ({ keys: [] }),
+  list: async (o = {}) => ({ keys: [...kv.keys()].filter(k => k.startsWith(o.prefix || "")).sort().slice(0, o.limit || 1000).map(name => ({ name })), list_complete: true }),
 };
 
 // 가짜 Anthropic: 강의 만들기 요청엔 설명이 빠진 강의를, 설명 채우기 요청엔 설명을 돌려줌
@@ -132,6 +132,21 @@ await t("오늘의 대화 요약: 글만 저장, 같은 id는 덮어쓰기, 선�
   assert.equal(tk.length, 1); assert.equal(tk[0].n, 7); assert.equal(tk[0].fx.length, 1); assert.equal(tk[0].fx[0].audio, undefined);
 });
 
+await t("체험: 동시에 25개가 와도 상한(15) 안 새고, 같은 키를 반복해서 쓰지 않음", async () => {
+  const [, d0] = await call("/trial/start", {}); const dt = d0.token; const wr = [];
+  const putOrig = DATA.put; DATA.put = async (k, v, o) => { wr.push(k); return putOrig(k, v, o); };
+  const res = await Promise.all(Array.from({ length: 25 }, () => call("/chat", { lvl: 2, topic: "x", hist: [{ r: "Student", t: "Hi there" }] }, dt)));
+  DATA.put = putOrig;
+  assert.equal(res.filter(r => r[0] === 200).length, 15); assert.equal(res.filter(r => r[0] === 429).length, 10);
+  const dc = wr.filter(k => k.startsWith("dc:" + dt)); assert.equal(new Set(dc).size, dc.length); // 기록 키가 모두 서로 다름
+  assert.ok(!wr.some(k => k === "demo:" + dt || k.startsWith("demoday:")));
+});
+await t("체험: 저장소 목록 조회가 실패해도 앱은 멈추지 않음", async () => {
+  const [, d0] = await call("/trial/start", {}); const lo = DATA.list; DATA.list = async () => { throw new Error("kv down"); };
+  const [s1] = await call("/chat", { lvl: 2, topic: "x", hist: [{ r: "Student", t: "Hi" }] }, d0.token); DATA.list = lo;
+  assert.equal(s1, 200);
+});
+
 // ---------- 영작 첨삭 (B4) ----------
 await t("영작: 문장별 교정이 학생 기록·학부모 리포트에 남음", async () => {
   const mission = { q: "오늘 표현으로 3문장", mission: true, n: 4, total: 4 };
@@ -166,9 +181,9 @@ await t("체험: 로그인 없이 시작, 샘플 단원만, 대화 15번 상한,
 await t("체험: 하루 전체 상한(체험 시작 횟수)", async () => {
   const e2 = { ...env, DEMO_CAPS: JSON.stringify({ start: [0, 2] }) }; let c = 0;
   const hit = async () => (await w.fetch(new Request("https://x/trial/start", { method: "POST", headers: { origin: "https://tiger.jleemedia.co.kr", "content-type": "application/json" }, body: "{}" }), e2, { waitUntil() {} })).status;
-  const kd = "demoday:" + kdayT; kv.delete(kd);
+  const clr = () => [...kv.keys()].filter(k => k.startsWith("dd:")).forEach(k => kv.delete(k)); clr();
   assert.equal(await hit(), 200); assert.equal(await hit(), 200); assert.equal(await hit(), 429);
-  kv.delete(kd);
+  clr();
 });
 
 // ---------- 대화 지시문 (A2) ----------
