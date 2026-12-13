@@ -44,7 +44,7 @@ html{word-break:keep-all;overflow-wrap:break-word;line-break:strict}
    PICTURE: 코발트 무대 위 호랑이 엘리(입·눈이 움직임)
    COLOUR/TYPE: 코발트+코랄+형광 노랑 / Jua 제목, Nunito 영어, Noto Sans KR 본문
    LAYOUT: 무대 → 주제 → 대화 → 입력줄(하단 고정) → 리포트 */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1330);--ink:light-dark(#141a33,#eef1ff);--mute:light-dark(#5b6280,#a8b0d6);--blue:#2b5cff;--deep:light-dark(#1d3fc4,#1a2a78);--coral:#ff6b4a;--hi:light-dark(#fff1a6,#5a4c0a);--card:light-dark(#f3f5ff,#161e45);--line:light-dark(#dfe3f5,#2a3466)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121419);--ink:light-dark(#141a33,#eef0f6);--mute:light-dark(#5b6280,#a3a8b8);--blue:#2b5cff;--deep:light-dark(#1d3fc4,#1a2a78);--coral:#ff6b4a;--hi:light-dark(#fff1a6,#5a4c0a);--card:light-dark(#f3f5ff,#1b1e26);--line:light-dark(#dfe3f5,#2e323d)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
@@ -458,7 +458,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261213170500";
+const APPV="20261213173000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
