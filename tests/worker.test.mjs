@@ -351,6 +351,28 @@ await t("수행평가: 반에 주제·조건·질문 넣기 → 학생 화면에
   await call("/groups", { groups: [] }, "TCHFAKE1");
 });
 
+// ---------- 연습 서버 same-origin GET / 학원 이름 바꾸기 ----------
+await t("연습 서버(STAGING)만 Origin 없는 same-origin 요청 허용, 실제 서버는 그대로 403", async () => {
+  const g = (e, hdr) => w.fetch(new Request("https://x/curriculum", { headers: { "X-Access-Code": "MAINAC", ...hdr } }), e, { waitUntil() {} });
+  assert.equal((await g({ ...env, STAGING: "1" }, { "Sec-Fetch-Site": "same-origin" })).status, 200);
+  assert.equal((await g({ ...env, STAGING: "1" }, { "Sec-Fetch-Site": "cross-site" })).status, 403);
+  assert.equal((await g({ ...env, STAGING: "1" }, {})).status, 403);
+  assert.equal((await g(env, { "Sec-Fetch-Site": "same-origin" })).status, 403);
+  assert.equal((await g({ ...env, STAGING: "1" }, { "Sec-Fetch-Site": "same-origin", Origin: "https://evil.example" })).status, 403);
+});
+
+await t("선생님이 학원 이름을 직접 바꿈: 학생 화면(/me)에 반영, 같은 이름 다른 학원·빈 이름은 거절, 학생은 못 바꿈", async () => {
+  await call("/admin", { add: { name: "다른학원" } }, "ADM1");
+  const [s0, d0] = await call("/students", { academyName: "  가산 타이거영어 " }, "JLEET"); assert.equal(s0, 200); assert.equal(d0.name, "가산 타이거영어");
+  const [, L] = await call("/students", null, "JLEET"); assert.equal(L.academy.name, "가산 타이거영어");
+  assert.equal((await call("/students", { academyName: "다른 학원" }, "JLEET"))[0], 400);
+  assert.equal((await call("/students", { academyName: "   " }, "JLEET"))[0], 400);
+  assert.equal((await call("/students", { academyName: "x" }, "MAINAC"))[0], 403);
+  const [, lg] = await call("/login", { academy: "JLEE", student: "김철수", pin: "abcd" }); const [, me] = await call("/me", null, lg.token); assert.equal(me.academy, "가산 타이거영어");
+  assert.equal((await call("/students", { academyName: "x" }, lg.token))[0], 403);
+  assert.equal((await call("/students", { academyName: "테스트 영어" }, "TCHFAKE1"))[0], 200); assert.equal((await call("/students", null, "TCHFAKE1"))[1].academy.name, "테스트 영어");
+});
+
 await t("학생 명단 한 번에 등록: 같은 이름 건너뛰고, 코드는 서로 다르고, 학년 인식", async () => {
   await call("/students", { add: { name: "일괄기존" } }, "JLEET");
   const [st, a] = await call("/students", { addMany: [{ name: "일괄가", lvl: 2 }, { name: "일괄 나", lvl: 9 }, { name: "일괄기존" }, { name: "일괄가" }, { name: "" }] }, "JLEET");

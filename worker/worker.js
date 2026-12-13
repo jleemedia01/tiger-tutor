@@ -727,6 +727,8 @@ const dayOf = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const addDays = (d, n) => new Date(new Date(d + "T00:00:00Z").getTime() + n * 864e5).toISOString().slice(0, 10);
 const mondayOf = d => { const x = new Date(d + "T00:00:00Z"); return addDays(d, -((x.getUTCDay() + 6) % 7)); };
 const validDay = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ""));
+// 학원 이름: 일반 학원은 academies 문서의 name, 기본(테스트) 학원은 acname:main 에 따로 저장
+const academyName = async (env, aid, acad) => acad ? acad.name : aid === "main" ? clean(await env.DATA.get("acname:main").catch(() => ""), 40) : "";
 async function buildReport(env, aid, code, week) {
   const all = await getStudents(env, aid), me = all[code]; if (!me) return null;
   const st = (await env.DATA.get("stats:" + code, "json")) || {};
@@ -741,7 +743,7 @@ async function buildReport(env, aid, code, week) {
   talks.forEach(t => (t.fx || []).forEach(addFx));
   (st.fixes || []).filter(f => f.at && inW(dayOf(f.at))).forEach(addFx);
   const units = (st.lessons || []).filter(l => l.of && l.step >= l.of && l.at && inW(dayOf(l.at))).map(l => clean(l.u || l.t, 80));
-  const ac = aid === "main" ? "" : ((await getAcademies(env))[aid] || {}).name || "";
+  const ac = aid === "main" ? await academyName(env, "main", null) : ((await getAcademies(env))[aid] || {}).name || "";
   return { name: me.name, academy: clean(ac, 40), week, end, days: (st.days || []).filter(inW).length, spoken, words, talks: talks.length, units: [...new Set(units)], used, fixes, writing: { count: writes.length, sentences: writes.reduce((a, w) => a + (w.n || 0), 0), units: [...new Set(writes.map(w => w.unit).filter(Boolean))].slice(0, 6) }, comment: clean((me.cmt || {})[week], 300) };
 }
 async function progress(env, code, b) {
@@ -804,7 +806,9 @@ async function handle(req, env, ctx) {
     env = safeKV(env);
     const origin = req.headers.get("Origin") || "";
     const allowed = [...new Set([...DEFAULT_ORIGINS, ...String(env.ALLOWED_ORIGINS || "").split(",").map(s => s.trim()).filter(Boolean)])];
-    const ok = allowed.includes(origin);
+    // 연습 서버(env.STAGING)는 화면과 서버가 같은 주소라 브라우저가 GET에 Origin을 안 붙임 → Sec-Fetch-Site가 same-origin이면 허용. 실제 서버는 그대로 막힘
+    const stagingSame = !origin && !!env.STAGING && req.headers.get("Sec-Fetch-Site") === "same-origin";
+    const ok = allowed.includes(origin) || stagingSame;
     const cors = {
       "Access-Control-Allow-Origin": ok ? origin : (allowed[0] || ""),
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -930,7 +934,7 @@ async function handle(req, env, ctx) {
     if (role === "demo" && path === "/me") return json({ role: "demo", academy: "", name: "체험", lvl: 2, resume: null, tasks: [] }, 200, cors);
     if (role === "demo" && path === "/curriculum" && req.method === "GET") { const { lvl, ...u } = DEMO_UNIT; return json({ title: "체험", book: "", units: [{ ...u, lvl }], current: "demo1", teacher: false, academy: "" }, 200, cors); }
     if (path === "/me") { let resume = null, tasks = [], perf = []; if (student && env.DATA) { const s0 = await env.DATA.get("stats:" + student, "json"); resume = (s0 && s0.resume) || null; if (env.DATA) { const gs = await getGroups(env, aid).catch(() => []); tasks = await myTasks(env, aid, student, s0 || {}, gs).catch(() => []); perf = myPerf(gs, student, s0 || {}); } }
-      return json({ role: isAdmin ? "admin" : role, academy: acad ? acad.name : "", name: sInfo ? sInfo.name : "", lvl: sInfo ? sInfo.lvl || 0 : 0, resume, tasks, perf }, 200, cors); }
+      return json({ role: isAdmin ? "admin" : role, academy: await academyName(env, aid, acad), name: sInfo ? sInfo.name : "", lvl: sInfo ? sInfo.lvl || 0 : 0, resume, tasks, perf }, 200, cors); }
 
     // ---- 운영자: 학원 관리 ----
     if (path === "/admin") {
@@ -978,7 +982,7 @@ async function handle(req, env, ctx) {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
       const all = await getStudents(env, aid);
       const list = await Promise.all(Object.entries(all).map(async ([c, v]) => { const { pin, fails, lockUntil, ...rest } = v; return { code: c, ...rest, hasPin: !!pin, stats: (await env.DATA.get("stats:" + c, "json")) || null }; }));
-      return json({ students: list.sort((a, b) => (a.created || 0) - (b.created || 0)), academy: acad ? { name: acad.name, access: acad.access, maxStudents: acad.maxStudents } : null }, 200, cors);
+      return json({ students: list.sort((a, b) => (a.created || 0) - (b.created || 0)), academy: acad ? { name: acad.name, access: acad.access, maxStudents: acad.maxStudents } : { name: await academyName(env, "main", null), access: "", maxStudents: 0, main: true } }, 200, cors);
     }
     if (path === "/alerts" && req.method === "GET") {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
@@ -1029,6 +1033,13 @@ async function handle(req, env, ctx) {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
       if (!env.DATA) return json({ error: "storage" }, 500, cors);
       const all = await getStudents(env, aid);
+      if (typeof b.academyName === "string") { // 선생님이 학생 화면 맨 위 학원 이름을 직접 바꿈 (저장 한 번)
+        const nm = clean(b.academyName, 40).trim(); if (!nm) return json({ error: "name", detail: "학원 이름을 넣어 주세요" }, 400, cors);
+        if (acad) { const ac = academies || await getAcademies(env), norm = x => String(x || "").replace(/\s+/g, "").toLowerCase();
+          if (Object.entries(ac).some(([id, a]) => id !== aid && norm(a.name) === norm(nm))) return json({ error: "dup_name", detail: "같은 이름의 다른 학원이 있어요. 조금 다르게 적어 주세요" }, 400, cors);
+          ac[aid] = { ...ac[aid], name: nm }; await env.DATA.put("academies", JSON.stringify(ac)); }
+        else await env.DATA.put("acname:main", nm);
+        return json({ ok: true, name: nm }, 200, cors); }
       const idx = aid === "main" ? null : ((await env.DATA.get("scodes", "json")) || {});
       if (b.add) {
         if (acad && acad.maxStudents && Object.keys(all).length >= acad.maxStudents) return json({ error: "too_many", detail: `학생은 ${acad.maxStudents}명까지 등록할 수 있어요` }, 400, cors);
