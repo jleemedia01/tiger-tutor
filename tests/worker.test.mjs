@@ -42,13 +42,14 @@ globalThis.fetch = async (url, opt) => {
 
 const w = (await import(path.join(here, "..", "worker", "worker.js"))).default;
 const env = { DATA, ACCESS_CODE: "MAINAC", TEACHER_CODE: "TCHFAKE1", ADMIN_CODE: "ADM1", ANTHROPIC_API_KEY: "x" };
+const pend = [];
 const call = async (p, body, code) => {
   const r = await w.fetch(new Request("https://x" + p, {
     method: body ? "POST" : "GET",
     headers: { "content-type": "application/json", origin: "https://tiger.jleemedia.co.kr", ...(code ? { "X-Access-Code": code } : {}) },
     body: body ? JSON.stringify(body) : undefined,
-  }), env, { waitUntil() {} });
-  return [r.status, await r.json().catch(() => null)];
+  }), env, { waitUntil(p) { pend.push(Promise.resolve(p).catch(() => {})); } });
+  const out = [r.status, await r.json().catch(() => null)]; await Promise.all(pend.splice(0)); return out;
 };
 
 const kdayT = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
@@ -129,6 +130,24 @@ await t("오늘의 대화 요약: 글만 저장, 같은 id는 덮어쓰기, 선�
   const [, d] = await call("/students", null, "TCHFAKE1");
   const me = d.students.find(x => x.name === "테스트"); const tk = me.stats.talks;
   assert.equal(tk.length, 1); assert.equal(tk[0].n, 7); assert.equal(tk[0].fx.length, 1); assert.equal(tk[0].fx[0].audio, undefined);
+});
+
+// ---------- 반·과제 ----------
+await t("반 과제: 반 만들기·과제 내기·학생 화면에 보임·완료 현황", async () => {
+  await call("/students", { add: { name: "다른아이" } }, "TCHFAKE1");
+  const [, L0] = await call("/students", null, "TCHFAKE1"); const me = L0.students.find(x => x.name === "테스트"), other = L0.students.find(x => x.name === "다른아이");
+  const g = [{ id: "g1", name: "중2 A반", members: [me.code, "NOPE"], assign: [{ id: "a1", due: kdayT, steps: ["lesson", "talk"], unit: { k: "t:u1", name: "8과 Welcome", lvl: 2 } }] }];
+  const [s1, d1] = await call("/groups", { groups: g }, "TCHFAKE1"); assert.equal(s1, 200); assert.deepEqual(d1.groups[0].members, [me.code]); // 없는 학생 코드는 걸러짐
+  assert.equal((await call("/groups", { groups: g }, tok))[0], 403); assert.equal((await call("/groups", null, tok))[0], 403); // 학생은 못 건드림
+  let tasks = (await call("/me", null, tok))[1].tasks; assert.equal(tasks.length, 1); assert.equal(tasks[0].state, "none"); assert.equal(tasks[0].unit.name, "8과 Welcome");
+  assert.ok(!JSON.stringify(tasks).includes(other.code) && !JSON.stringify(tasks).includes("다른아이")); // 다른 학생 정보 없음
+  await call("/progress", { sid: "x", title: "8과 Welcome 강의", unit: "8과 Welcome", step: 3, of: 8, tries: 0, ok: 0 }, tok);
+  tasks = (await call("/me", null, tok))[1].tasks; assert.equal(tasks[0].state, "doing");
+  await call("/progress", { sid: "x", title: "8과 Welcome 강의", unit: "8과 Welcome", step: 8, of: 8, tries: 2, ok: 2 }, tok);
+  for (let i = 0; i < 3; i++) await call("/chat", { lvl: 2, topic: "x", cur: { name: "8과 Welcome", ex: ["May I ~?"] }, hist: [{ r: "Student", t: "May I sit?" }] }, tok);
+  tasks = (await call("/me", null, tok))[1].tasks; assert.equal(tasks[0].lesson, true); assert.equal(tasks[0].talk, true); assert.equal(tasks[0].state, "done");
+  const [, G] = await call("/groups", null, "TCHFAKE1"); assert.equal(G.status.g1.a1[me.code].state, "done");
+  assert.equal((await call("/students", null, "TCHFAKE1"))[1].students.length >= 2, true);
 });
 
 // ---------- 학부모 리포트 ----------

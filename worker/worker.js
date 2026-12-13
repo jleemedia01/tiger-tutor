@@ -573,6 +573,8 @@ async function recordStats(env, code, b, out) {
   const wn = (String(said).match(/[A-Za-z']+/g) || []).length;
   st.n += 1; st.w += wn;
   st.dn = st.dn || {}; st.dn[td] = { n: ((st.dn[td] && st.dn[td].n) || 0) + 1, w: ((st.dn[td] && st.dn[td].w) || 0) + wn };
+  if (b.cur && b.cur.name) { const un = clean(b.cur.name, 80); st.tu = st.tu || {}; st.tu[un] = { ts: [...((st.tu[un] && st.tu[un].ts) || []), Date.now()].slice(-12) };
+    const ks = Object.keys(st.tu); if (ks.length > 20) ks.sort((a, c) => (st.tu[a].ts.slice(-1)[0] || 0) - (st.tu[c].ts.slice(-1)[0] || 0)).slice(0, ks.length - 20).forEach(k => delete st.tu[k]); } // 반 과제 "대화 3번" 확인용
   Object.keys(st.dn).sort().slice(0, -21).forEach(k => delete st.dn[k]); // 최근 21일만 (주간 리포트용)
   if (out.flag) { st.flags = st.flags || {}; st.flags[out.flag] = (st.flags[out.flag] || 0) + 1; st.flagLog = [{ t: out.flag, at: Date.now() }, ...(st.flagLog || [])].slice(0, 20); }
   const nrm = x => String(x || "").toLowerCase().replace(/[^a-z0-9가-힣]+/g, "");
@@ -587,6 +589,36 @@ async function recordStats(env, code, b, out) {
   if (st.days[0] !== day) st.days = [day, ...st.days].slice(0, 60);
   st.last = Date.now();
   await env.DATA.put(key, JSON.stringify(st));
+}
+
+// ---------- 반(그룹)과 주간 과제 ----------
+const gKey = aid => "groups:" + aid;
+const getGroups = async (env, aid) => ((env.DATA && await env.DATA.get(gKey(aid), "json")) || { groups: [] }).groups || [];
+const TASK_STEPS = ["lesson", "talk"], TALK_NEED = 3;
+function sanitizeGroups(inp, old, valid) {
+  const oldA = new Map(); (old || []).forEach(g => (g.assign || []).forEach(a => oldA.set(a.id, a)));
+  return (Array.isArray(inp) ? inp : []).slice(0, 20).map((g, i) => ({
+    id: clean(g.id || "g" + Date.now().toString(36) + i, 24).replace(/[^A-Za-z0-9_-]/g, "") || "g" + i, name: clean(g.name, 30).trim() || "반 " + (i + 1),
+    members: [...new Set((Array.isArray(g.members) ? g.members : []).map(x => String(x)).filter(x => valid.has(x)))].slice(0, 60),
+    assign: (Array.isArray(g.assign) ? g.assign : []).slice(0, 8).map((a, k) => {
+      const id = clean(a.id || "a" + Date.now().toString(36) + k, 24).replace(/[^A-Za-z0-9_-]/g, "") || "a" + k, prev = oldA.get(id);
+      return { id, at: (prev && prev.at) || Date.now(), due: validDay(a.due) ? a.due : "", steps: TASK_STEPS.filter(x => (Array.isArray(a.steps) ? a.steps : []).includes(x)).length ? TASK_STEPS.filter(x => (a.steps || []).includes(x)) : ["lesson"],
+        unit: { k: clean(a.unit && a.unit.k, 60), name: clean(a.unit && a.unit.name, 80), lvl: [1, 2, 3].includes(+(a.unit && a.unit.lvl)) ? +a.unit.lvl : 0 } }; }).filter(a => a.unit.name) }));
+}
+// 한 학생의 한 과제 진행 상태 (강의 끝까지 + 대화 3번, 과제를 낸 뒤의 기록만 셈)
+function taskState(st, a) {
+  const un = a.unit.name, L = (st.lessons || []).find(l => l.u === un && l.at >= a.at);
+  const lesson = !!(L && L.of && L.step >= L.of), started = !!(L && L.step > 0);
+  const n = (((st.tu || {})[un] || {}).ts || []).filter(t => t >= a.at).length, talk = n >= TALK_NEED;
+  const need = a.steps || ["lesson"], done = need.every(x => x === "lesson" ? lesson : talk);
+  return { lesson, talk, talkN: Math.min(n, TALK_NEED), state: done ? "done" : (started || n > 0 || lesson || talk) ? "doing" : "none" };
+}
+async function myTasks(env, aid, code, st) {
+  const today = kday(), out = [];
+  for (const g of await getGroups(env, aid)) if (g.members.includes(code)) for (const a of g.assign) {
+    if (a.due && addDays(a.due, 14) < today) continue;
+    out.push({ id: a.id, group: g.name, unit: a.unit, steps: a.steps, due: a.due, ...taskState(st, a) }); }
+  return out;
 }
 
 // ---------- 학부모 주간 리포트: 한 학생의 한 주 기록만 만든다 (다른 학생·코드·연락처는 절대 넣지 않음) ----------
@@ -768,8 +800,8 @@ async function handle(req, env, ctx) {
     if (acad && (acad.active === false || (acad.until && kday() > acad.until))) return json({ error: "expired", detail: "학원 이용 기간이 끝났어요" }, 403, cors);
     const isTeacher = role === "teacher";
 
-    if (path === "/me") { let resume = null; if (student && env.DATA) { const s0 = await env.DATA.get("stats:" + student, "json"); resume = (s0 && s0.resume) || null; }
-      return json({ role: isAdmin ? "admin" : role, academy: acad ? acad.name : "", name: sInfo ? sInfo.name : "", lvl: sInfo ? sInfo.lvl || 0 : 0, resume }, 200, cors); }
+    if (path === "/me") { let resume = null, tasks = []; if (student && env.DATA) { const s0 = await env.DATA.get("stats:" + student, "json"); resume = (s0 && s0.resume) || null; if (env.DATA) tasks = await myTasks(env, aid, student, s0 || {}).catch(() => []); }
+      return json({ role: isAdmin ? "admin" : role, academy: acad ? acad.name : "", name: sInfo ? sInfo.name : "", lvl: sInfo ? sInfo.lvl || 0 : 0, resume, tasks }, 200, cors); }
 
     // ---- 운영자: 학원 관리 ----
     if (path === "/admin") {
@@ -823,6 +855,14 @@ async function handle(req, env, ctx) {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
       return json({ alerts: (env.DATA && await env.DATA.get("alerts:" + aid, "json")) || [] }, 200, cors);
     }
+    if (path === "/groups" && req.method === "GET") {
+      if (!isTeacher) return json({ error: "teacher" }, 403, cors);
+      const groups = await getGroups(env, aid), status = {}, cache = {};
+      for (const g of groups) for (const a of g.assign) for (const c of g.members) {
+        const st = cache[c] || (cache[c] = (await env.DATA.get("stats:" + c, "json")) || {});
+        ((status[g.id] = status[g.id] || {})[a.id] = status[g.id][a.id] || {})[c] = taskState(st, a); }
+      return json({ groups, status }, 200, cors);
+    }
     if (path === "/curriculum" && req.method === "GET") {
       if (!env.DATA) return json({ units: [] }, 200, cors);
       const c = await env.DATA.get(cKey(aid), "json");
@@ -843,6 +883,14 @@ async function handle(req, env, ctx) {
 
     if (path === "/stt") { count("stt"); return stt(req, env, cors); }
     const b = await req.json().catch(() => ({}));
+    if (path === "/groups") {
+      if (!isTeacher) return json({ error: "teacher" }, 403, cors);
+      if (!env.DATA) return json({ error: "storage" }, 500, cors);
+      const valid = new Set(Object.keys(await getStudents(env, aid)));
+      const next = sanitizeGroups(b.groups, await getGroups(env, aid), valid);
+      await env.DATA.put(gKey(aid), JSON.stringify({ groups: next }));
+      return json({ ok: true, groups: next }, 200, cors);
+    }
     if (path === "/students") {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
       if (!env.DATA) return json({ error: "storage" }, 500, cors);

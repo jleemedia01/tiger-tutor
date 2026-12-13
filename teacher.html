@@ -98,10 +98,11 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
     <p class="note" id="lmsg">GitHub에 등록한 TEACHER_CODE를 넣으세요. 따로 만들지 않았다면 학원 코드(ACCESS_CODE)와 같아요.</p>
   </div>
 
-  <div class="tabs hidden" id="tabs"><button type="button" data-t="editor" aria-pressed="true">교과 과정</button><button type="button" data-t="students" aria-pressed="false">학생 관리</button><button type="button" data-t="alerts" aria-pressed="false">🚨 알림 <span id="alertN" class="anum" hidden></span></button></div>
+  <div class="tabs hidden" id="tabs"><button type="button" data-t="editor" aria-pressed="true">교과 과정</button><button type="button" data-t="students" aria-pressed="false">학생 관리</button><button type="button" data-t="groups" aria-pressed="false">👥 반·과제</button><button type="button" data-t="alerts" aria-pressed="false">🚨 알림 <span id="alertN" class="anum" hidden></span></button></div>
   <div id="alertBanner" class="abanner hidden" role="alert"></div>
   <div id="alerts" class="hidden"><div class="row" style="margin:6px 0 10px"><p class="note" style="flex:1;margin:0">엘리가 학생의 위험한 말이나 해서는 안 되는 말을 감지하면 여기로 알려 드려요. 위험도가 높으면 바로 학생과 이야기하고, 필요하면 보호자에게 연락해 주세요.</p><button type="button" id="aReadAll">모두 확인함</button></div><div id="aList"></div></div>
 
+  <div id="groups" class="hidden"><p class="note">반을 만들어 학생을 넣고, 이번 주 과제(단원 + 할 일 + 마감일)를 내 보세요. 학생 화면 맨 위에 과제로 보이고, 여기서 완료 현황을 한눈에 볼 수 있어요. 과제를 낸 뒤의 기록만 완료로 쳐요.</p><div id="gNew" class="row"></div><p class="note" id="gMsg"></p><div id="gList"></div></div>
   <div id="students" class="hidden">
     <p class="note">학생 이름을 넣고 코드를 만들어 나눠 주세요. 학생은 타이거튜터 첫 화면에서 <b>학원 이름 + 자기 이름</b>을 넣고, 처음 한 번 비밀번호를 정해요. 같은 반에 이름이 같은 학생이 있으면 이름을 다르게(예: 김민준A) 저장해 두세요. 이름 말고 다른 개인정보는 받지 않아요.</p>
     <div class="row" style="margin-top:10px"><input id="sName" placeholder="학생 이름 (예: 김민지)" style="flex:2"><input id="sCode" placeholder="코드 (비우면 자동)" style="flex:1;text-transform:uppercase" maxlength="12"><select id="sLvl" style="flex:1"><option value="0">학년</option><option value="1">중1</option><option value="2">중2</option><option value="3">중3</option></select><button class="main" id="sAdd">코드 만들기</button></div>
@@ -129,7 +130,7 @@ button.danger{background:transparent;color:#e5484d;border:2px solid currentColor
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261213203000";
+const APPV="20261213213000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -230,8 +231,43 @@ function render(){
   box.querySelectorAll(".unit textarea").forEach(t=>{const fit=()=>{t.style.height="auto";t.style.height=Math.max(t.scrollHeight+4,96)+"px"};fit();t.addEventListener("input",fit)});
 }
 addEventListener("resize",(()=>{let w=innerWidth>=1024;return()=>{const n=innerWidth>=1024;if(n!==w){w=n;render()}}})());
+
+/* ---------- 반·과제 ---------- */
+let GR=[],GST={};
+const STEPN={lesson:"강의 끝까지 듣기",talk:"엘리와 대화 3번 이상"};
+async function loadGroups(){$("gMsg").textContent="불러오는 중…";
+  try{if(!STU.length){const r0=await apiFetch("/students",{headers:H()});if(r0.ok)STU=(await r0.json()).students||[]}
+    const r=await apiFetch("/groups",{headers:H()});if(!r.ok)throw 0;const d=await r.json();GR=d.groups||[];GST=d.status||{};$("gMsg").textContent="";drawGroups()}catch(e){$("gMsg").textContent="불러오지 못했어요. 잠시 뒤 다시 눌러 주세요."}}
+async function saveGroups(msg){$("gMsg").textContent="저장 중…";try{const r=await apiFetch("/groups",{method:"POST",headers:H(),body:JSON.stringify({groups:GR})});if(!r.ok)throw 0;await loadGroups();$("gMsg").textContent=msg||"저장했어요."}catch(e){$("gMsg").textContent="저장하지 못했어요. 잠시 뒤 다시 눌러 주세요."}}
+function drawGroups(){const nb=$("gNew");nb.textContent="";const ni=el("input",{placeholder:"새 반 이름 (예: 중2 A반)",maxLength:30,style:"flex:2"}),nbt=el("button",{type:"button",className:"blue",textContent:"반 만들기"});
+  nbt.onclick=()=>{if(!ni.value.trim())return;GR.push({id:"g"+Date.now().toString(36),name:ni.value.trim(),members:[],assign:[]});saveGroups("반을 만들었어요. 아래에서 학생을 넣어 주세요.")};nb.append(ni,nbt);
+  const box=$("gList");box.textContent="";if(!GR.length){box.append(el("p",{className:"note",textContent:"아직 반이 없어요."}));return}
+  const nm=c=>(STU.find(x=>x.code===c)||{}).name;
+  GR.forEach(g=>{const card=el("section",{className:"ssec"});
+    const head=el("div",{className:"row"}),gn=el("input",{value:g.name,maxLength:30,style:"flex:1;font-weight:800"});gn.onchange=()=>{g.name=gn.value.trim()||g.name;saveGroups()};
+    const dl=el("button",{type:"button",textContent:"반 삭제",className:"danger"});let ar=false;dl.onclick=()=>{if(!ar){ar=true;dl.textContent="한 번 더 누르면 삭제";setTimeout(()=>{ar=false;dl.textContent="반 삭제"},4000);return}GR=GR.filter(x=>x!==g);saveGroups("반을 삭제했어요.")};head.append(gn,dl);card.append(head);
+    const mem=el("details");mem.append(el("summary",{textContent:`👥 학생 ${g.members.filter(nm).length}명 (눌러서 고르기)`}));
+    const ml=el("div",{style:"display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0"});STU.forEach(x=>{const lb=el("label",{style:"display:flex;gap:4px;align-items:center"}),cb=el("input",{type:"checkbox",checked:g.members.includes(x.code)});cb.onchange=()=>{g.members=cb.checked?[...new Set([...g.members,x.code])]:g.members.filter(c=>c!==x.code)};lb.append(cb,x.name);ml.append(lb)});
+    const sv=el("button",{type:"button",className:"blue",textContent:"학생 저장"});sv.onclick=()=>saveGroups("학생을 저장했어요.");mem.append(ml,sv);card.append(mem);
+    (g.assign||[]).forEach(a=>{const S=(GST[g.id]||{})[a.id]||{},codes=g.members.filter(nm),grp={done:[],doing:[],none:[]};codes.forEach(c=>(grp[(S[c]||{state:"none"}).state]||grp.none).push(nm(c)));
+      const ac=el("div",{className:"acard"});const top=el("div",{className:"row"});
+      top.append(el("b",{style:"flex:1",textContent:`📌 ${a.unit.name}`}),el("span",{className:"note",textContent:(a.due?`마감 ${a.due}`:"마감 없음")}));
+      const rm=el("button",{type:"button",textContent:"✕",style:"min-height:32px;padding:0 10px"});rm.onclick=()=>{g.assign=g.assign.filter(x=>x!==a);saveGroups("과제를 지웠어요.")};top.append(rm);ac.append(top);
+      ac.append(el("div",{className:"note",textContent:(a.steps||[]).map(x=>STEPN[x]).join(" + ")}));
+      const bar=el("div",{className:"lbar2"}),f=el("i");f.style.width=(codes.length?Math.round(100*grp.done.length/codes.length):0)+"%";bar.append(f);ac.append(bar);
+      ac.append(el("div",{textContent:`✅ 완료 ${grp.done.length} · ⏳ 진행 중 ${grp.doing.length} · ⬜ 미시작 ${grp.none.length}`,style:"font-weight:700;margin:6px 0"}));
+      [["✅ 완료",grp.done],["⏳ 진행 중",grp.doing],["⬜ 미시작",grp.none]].forEach(([l,a2])=>{if(a2.length)ac.append(el("div",{className:"note",textContent:`${l}: ${a2.join(", ")}`}))});card.append(ac)});
+    const nf=el("details");nf.append(el("summary",{textContent:"➕ 이번 주 과제 내기"}));
+    const us=el("select");(C.units||[]).filter(u=>(u.ex||[]).length||u.grammar||u.func||(u.text||"").trim()).forEach(u=>us.append(el("option",{value:u.id,textContent:(u.book?u.book+" · ":"")+u.name})));
+    const cl=el("label",{style:"display:flex;gap:4px;align-items:center"}),cc=el("input",{type:"checkbox",checked:true,disabled:true});cl.append(cc,STEPN.lesson);
+    const tl=el("label",{style:"display:flex;gap:4px;align-items:center"}),tc=el("input",{type:"checkbox"});tl.append(tc,STEPN.talk);
+    const due=el("input",{type:"date",style:"max-width:170px"}),go=el("button",{type:"button",className:"blue",textContent:"과제 내기"});
+    go.onclick=()=>{const u=(C.units||[]).find(x=>x.id===us.value);if(!u){$("gMsg").textContent="먼저 교과 과정 탭에서 단원 내용을 넣어 주세요.";return}
+      g.assign.unshift({id:"a"+Date.now().toString(36),unit:{k:"t:"+u.id,name:u.name,lvl:u.lvl||0},steps:tc.checked?["lesson","talk"]:["lesson"],due:due.value});g.assign=g.assign.slice(0,8);saveGroups("과제를 냈어요. 학생 화면 맨 위에 보여요.")};
+    nf.append(el("div",{className:"row",style:"margin-top:8px"},us),el("div",{className:"row",style:"margin-top:6px"},cl,tl),el("div",{className:"row",style:"margin-top:6px"},el("span",{textContent:"마감일"}),due,go));
+    card.append(nf);box.append(card)})}
 function tab(t){document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===t));
-  $("editor").classList.toggle("hidden",t!=="editor");$("bar").classList.toggle("hidden",t!=="editor");$("students").classList.toggle("hidden",t!=="students");$("alerts").classList.toggle("hidden",t!=="alerts");if(t==="students")loadStu();if(t==="alerts")drawAlerts()}
+  $("editor").classList.toggle("hidden",t!=="editor");$("bar").classList.toggle("hidden",t!=="editor");$("students").classList.toggle("hidden",t!=="students");$("groups").classList.toggle("hidden",t!=="groups");if(t==="groups")loadGroups();$("alerts").classList.toggle("hidden",t!=="alerts");if(t==="students")loadStu();if(t==="alerts")drawAlerts()}
 /* ---------- 학생 안전 알림 ---------- */
 let ALERTS=[];
 const ATYPE={safety:"위험 신호",bad:"해서는 안 되는 말",counsel:"개인 고민 상담"},ARISK={high:"높음",medium:"보통",low:"낮음"};
