@@ -830,6 +830,9 @@ async function handle(req, env, ctx) {
         const hit = Object.keys(st).filter(k => nm(st[k].name) === want);
         if (hit.length > 1) return json({ error: "student", detail: "같은 이름이 여러 명이에요. 선생님께 받은 학생 코드로 넣어 주세요" }, 401, cors);
         if (hit.length === 1) sc = hit[0]; }
+      if (!st[sc] && lid === "main" && String(b.student || "").replace(/\s+/g, "") === "테스트") { // 저장소가 비어 있는 서버(연습 서버 등)에서도 테스트 계정(테스트/테스트/0000)으로 들어올 수 있게 자동 생성
+        const ac2 = await getAcademies(env), taken = new Set([...Object.keys(st), ACC, TCH, ADM, ...Object.keys((await env.DATA.get("scodes", "json")) || {}), ...Object.values(ac2).flatMap(a => [a.teacher, a.access])]);
+        sc = newCode(taken); st[sc] = { name: "테스트", lvl: 0, created: Date.now() }; }
       const me = st[sc];
       if (!me) return json({ error: "student", detail: "이 학원에 없는 이름이나 학생 코드예요" }, 401, cors);
       if (me.lockUntil && Date.now() < me.lockUntil) return json({ error: "locked", detail: "비밀번호를 여러 번 틀렸어요. 10분 뒤에 다시 해 주세요" }, 429, cors);

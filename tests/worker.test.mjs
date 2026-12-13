@@ -119,6 +119,18 @@ await t("테스트 계정: 테스트/테스트/0000", async () => {
   assert.equal((await call("/login", { academy: "테스트", student: "테스트", pin: "1111" }))[0], 401);
 });
 
+await t("빈 저장소(연습 서버)에서도 테스트/테스트/0000으로 로그인되고 계정이 만들어짐, 다른 이름은 막힘", async () => {
+  const kv2 = new Map(), D2 = { get: async (k, ty) => { const v = kv2.get(k); return v == null ? null : (ty === "json" ? JSON.parse(v) : v); }, put: async (k, v) => { kv2.set(k, v); }, delete: async k => kv2.delete(k), list: async () => ({ keys: [] }) };
+  const e2 = { ...env, DATA: D2 };
+  const login = async b => { const r = await w.fetch(new Request("https://x/login", { method: "POST", headers: { "content-type": "application/json", origin: "https://tiger.jleemedia.co.kr" }, body: JSON.stringify(b) }), e2, { waitUntil() {} }); return [r.status, await r.json().catch(() => null)]; };
+  assert.equal((await login({ academy: "테스트", student: "김아무개", pin: "0000" }))[0], 401); assert.equal(Object.keys(JSON.parse(kv2.get("students") || "{}")).length, 0);
+  const [s1, d1] = await login({ academy: "테스트", student: "테스트", pin: "0000" }); assert.equal(s1, 200); assert.ok(d1.token);
+  const st = JSON.parse(kv2.get("students")); assert.equal(Object.keys(st).length, 1); assert.equal(Object.values(st)[0].name, "테스트");
+  assert.equal((await login({ academy: "테스트", student: "테스트", pin: "1111" }))[0], 401); // 비밀번호는 0000만이 아니라 맞는 값이어야 하지만 테스트 계정은 0000으로 고정
+  const [s2] = await login({ academy: "테스트", student: "테스트", pin: "0000" }); assert.equal(s2, 200);
+  assert.equal(Object.keys(JSON.parse(kv2.get("students"))).length, 1); // 다시 로그인해도 계정이 늘지 않음
+});
+
 // ---------- 이어 보기 ----------
 await t("이어 보기: 서버에 저장·불러오기·지우기", async () => {
   assert.equal((await call("/me", null, tok))[1].resume, null);
