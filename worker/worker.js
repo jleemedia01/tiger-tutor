@@ -746,6 +746,39 @@ async function buildReport(env, aid, code, week) {
   const ac = aid === "main" ? await academyName(env, "main", null) : ((await getAcademies(env))[aid] || {}).name || "";
   return { name: me.name, academy: clean(ac, 40), week, end, days: (st.days || []).filter(inW).length, spoken, words, talks: talks.length, units: [...new Set(units)], used, fixes, writing: { count: writes.length, sentences: writes.reduce((a, w) => a + (w.n || 0), 0), units: [...new Set(writes.map(w => w.unit).filter(Boolean))].slice(0, 6) }, comment: clean((me.cmt || {})[week], 300) };
 }
+// 샘플 데이터 넣기 (연습 서버 전용). 다시 누르면 예전 샘플 학생을 지우고 새로 만듦 — 진짜 학생·다른 반은 건드리지 않음
+async function seedSample(env, aid, acad) {
+  const all = await getStudents(env, aid), idx = aid === "main" ? null : ((await env.DATA.get("scodes", "json")) || {});
+  for (const [c, v] of Object.entries(all)) if (v.sample) { delete all[c]; if (idx) delete idx[c]; await env.DATA.delete("stats:" + c); }
+  const mainSt = aid === "main" ? all : await getStudents(env, "main"), ac = await getAcademies(env);
+  const taken = new Set([...Object.keys(all), ...Object.keys(mainSt), ...Object.keys(idx || {}), ...Object.values(ac).flatMap(a => [a.teacher, a.access])]);
+  const now = Date.now(), DAY = 864e5, today = kday(), yest = addDays(today, -1), unit = "8과 샘플 단원 (Welcome)";
+  const dayAt = n => now - n * DAY;
+  const fx = [{ said: "I go to park yesterday.", better: "I went to the park yesterday.", why: "어제 일이라 과거시제 went를 써요." }, { said: "She like pizza.", better: "She likes pizza.", why: "주어가 she라서 likes가 돼요." }];
+  const dn = (ds, n = 6, w = 40) => Object.fromEntries(ds.map(d => [d, { n, w }]));
+  const lesson = (step, of, n) => ({ t: unit + " · 목표 표현", u: unit, b: "샘플 교과서", of, step, T: 10, O: step >= of ? 9 : 5, sid: "s", st: 0, so: 0, n, at: dayAt(1) });
+  const talk = d => ({ id: "t" + d, d, at: now - DAY, unit, n: 6, s: 5, tot: 3, used: ["May I ~?", "Can I ~?"], fx: [fx[0]] });
+  const wr = d => ({ d, at: now - DAY, unit, n: 3, text: "I went to the park. I played soccer. It was fun.", used: ["May I ~?"], fx: [fx[1]] });
+  const perf = (c, a, f, n) => ({ at: dayAt(1), c, a, f, cm: "내용은 충실했어요. 과거시제를 한 번 더 써 보세요.", tip: "because로 이유를 붙여 보세요.", n });
+  const wk = Array.from({ length: 7 }, (_, i) => addDays(today, -i));
+  const P = [
+    { name: "김가온(샘플)", lvl: 2, st: { days: wk.slice(1, 6), dn: dn(wk.slice(1, 6)), lessons: [lesson(5, 5, 1)], tu: { [unit]: { ts: [dayAt(1), dayAt(1) + 1e3, dayAt(1) + 2e3] } }, talks: [talk(yest)], writes: [wr(yest)], perf: { sp1: perf(4, 3, 5, 2) }, last: dayAt(1) } },
+    { name: "이서윤(샘플)", lvl: 2, st: { days: wk.slice(1, 4), dn: dn(wk.slice(1, 4), 4), lessons: [lesson(2, 5, 1)], talks: [talk(yest)], perf: { sp1: perf(3, 2, 3, 1) }, last: dayAt(1) } },
+    { name: "박도윤(샘플)", lvl: 2, st: { days: [addDays(today, -5), addDays(today, -6)], dn: dn([addDays(today, -5), addDays(today, -6)], 3, 20), lessons: [lesson(1, 5, 1)], last: dayAt(5) } },
+    { name: "최하준(샘플)", lvl: 2, st: null },
+    { name: "정수아(샘플)", lvl: 3, st: { days: [today, ...wk.slice(1, 3)], dn: dn([today, ...wk.slice(1, 3)], 8, 60), lessons: [lesson(5, 5, 2)], talks: [talk(yest)], writes: [wr(yest)], tu: { [unit]: { ts: [dayAt(1), dayAt(1) + 1e3, dayAt(1) + 2e3] } }, last: now } },
+    { name: "한지우(샘플)", lvl: 1, st: { days: [addDays(today, -4)], dn: dn([addDays(today, -4)], 2, 10), last: dayAt(4) } },
+  ];
+  const codes = [];
+  for (const p of P) { const c = newCode(taken); taken.add(c); codes.push(c); all[c] = { name: p.name, lvl: p.lvl, created: dayAt(10), sample: true }; if (idx) idx[c] = aid; }
+  await env.DATA.put(sKey(aid), JSON.stringify(all)); if (idx) await env.DATA.put("scodes", JSON.stringify(idx));
+  for (let i = 0; i < P.length; i++) if (P[i].st) { const st = { n: 30, w: 200, fixes: fx.map(f => ({ ...f, at: dayAt(1) })), used: { [unit]: ["May I ~?"] }, days: [], ...P[i].st, today: { d: yest, n: 6 } }; await env.DATA.put("stats:" + codes[i], JSON.stringify(st)); }
+  const gs = (await getGroups(env, aid)).filter(g => g.id !== "gsample");
+  gs.push({ id: "gsample", name: "샘플 중2 A반", members: codes, assign: [{ id: "asample", at: dayAt(3), due: addDays(today, 2), steps: ["lesson", "talk"], unit: { k: "t:sample", name: unit, lvl: 2 } }],
+    perf: [{ id: "sp1", title: "내가 좋아하는 장소 소개", conds: "5문장 이상, 과거시제 1번 이상", qs: ["Where do you like to go?", "Why do you like it?", "What did you do there last weekend?"], due: addDays(today, 3) }] });
+  await env.DATA.put(gKey(aid), JSON.stringify({ groups: gs }));
+  return { ok: true, students: P.length, group: "샘플 중2 A반" };
+}
 async function progress(env, code, b) {
   const key = "stats:" + code;
   const st = (await env.DATA.get(key, "json")) || { n: 0, w: 0, fixes: [], used: {}, days: [] };
@@ -1028,6 +1061,13 @@ async function handle(req, env, ctx) {
       const next = sanitizeGroups(b.groups, await getGroups(env, aid), valid);
       await env.DATA.put(gKey(aid), JSON.stringify({ groups: next }));
       return json({ ok: true, groups: next }, 200, cors);
+    }
+    // ---- 연습 서버 전용: 샘플 데이터 (가상 학생 6명·반 1개·과제·수행평가·어제 기록). 실제 서버(env.STAGING 없음)에서는 동작하지 않음 ----
+    if (path === "/sample") {
+      if (!env.STAGING) return json({ error: "staging_only" }, 403, cors);
+      if (!isTeacher) return json({ error: "teacher" }, 403, cors);
+      if (!env.DATA) return json({ error: "storage" }, 500, cors);
+      return json(await seedSample(env, aid, acad), 200, cors);
     }
     if (path === "/students") {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);

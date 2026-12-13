@@ -373,6 +373,27 @@ await t("선생님이 학원 이름을 직접 바꿈: 학생 화면(/me)에 반�
   assert.equal((await call("/students", { academyName: "테스트 영어" }, "TCHFAKE1"))[0], 200); assert.equal((await call("/students", null, "TCHFAKE1"))[1].academy.name, "테스트 영어");
 });
 
+// ---------- 연습 서버 샘플 데이터 ----------
+await t("샘플 데이터: 연습 서버에서만, 선생님만. 학생 6명·반·과제·수행평가·어제 기록, 다시 눌러도 샘플만 새로 만듦", async () => {
+  const stg = { ...env, STAGING: "1" };
+  const cs = async (p, body, code, e) => { const r = await w.fetch(new Request("https://x" + p, { method: body ? "POST" : "GET", headers: { "content-type": "application/json", origin: "https://tiger.jleemedia.co.kr", "X-Access-Code": code }, body: body ? JSON.stringify(body) : undefined }), e, { waitUntil() {} }); return [r.status, await r.json().catch(() => null)]; };
+  const before = Object.keys(JSON.parse(await DATA.get("students") || "{}")).length;
+  assert.equal((await cs("/sample", {}, "TCHFAKE1", env))[0], 403); // 실제 서버: 막힘
+  assert.equal(Object.keys(JSON.parse(await DATA.get("students") || "{}")).length, before); // 아무것도 안 만들어짐
+  assert.equal((await cs("/sample", {}, "MAINAC", stg))[0], 403); // 학생·공용 코드는 못 함
+  const [s1, d1] = await cs("/sample", {}, "TCHFAKE1", stg); assert.equal(s1, 200); assert.equal(d1.students, 6);
+  const [, L] = await cs("/students", null, "TCHFAKE1", stg); const sm = L.students.filter(x => x.sample); assert.equal(sm.length, 6); assert.equal(L.students.length, before + 6);
+  const [, G] = await cs("/groups", null, "TCHFAKE1", stg); const g = G.groups.find(x => x.id === "gsample"); assert.equal(g.members.length, 6); assert.equal(g.assign.length, 1); assert.equal(g.perf.length, 1);
+  assert.equal(G.pstatus.gsample.sp1[sm.find(x => x.name.startsWith("김가온")).code].c, 4);
+  const st = G.status.gsample.asample, state = n => st[sm.find(x => x.name.startsWith(n)).code].state;
+  assert.equal(state("김가온"), "done"); assert.equal(state("최하준"), "none"); assert.equal(state("이서윤"), "doing");
+  const yest = new Date(Date.now() + 9 * 3600e3 - 864e5).toISOString().slice(0, 10);
+  assert.ok(sm.find(x => x.name.startsWith("김가온")).stats.days.includes(yest)); assert.ok(!(sm.find(x => x.name.startsWith("박도윤")).stats.days.includes(yest)));
+  const [, o] = await cs("/students", { share: { code: sm.find(x => x.name.startsWith("김가온")).code, week: kdayT } }, "TCHFAKE1", stg); assert.ok(o.share.tok); // 학부모 리포트 링크 만들어짐
+  await cs("/sample", {}, "TCHFAKE1", stg); const [, L2] = await cs("/students", null, "TCHFAKE1", stg); assert.equal(L2.students.filter(x => x.sample).length, 6); assert.equal(L2.students.length, before + 6); // 중복 없음
+  assert.equal((await cs("/groups", null, "TCHFAKE1", stg))[1].groups.filter(x => x.id === "gsample").length, 1);
+});
+
 await t("학생 명단 한 번에 등록: 같은 이름 건너뛰고, 코드는 서로 다르고, 학년 인식", async () => {
   await call("/students", { add: { name: "일괄기존" } }, "JLEET");
   const [st, a] = await call("/students", { addMany: [{ name: "일괄가", lvl: 2 }, { name: "일괄 나", lvl: 9 }, { name: "일괄기존" }, { name: "일괄가" }, { name: "" }] }, "JLEET");
