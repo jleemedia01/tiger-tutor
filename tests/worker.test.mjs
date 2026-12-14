@@ -19,6 +19,11 @@ globalThis.fetch = async (url, opt) => {
   aiCalls++;
   const body = JSON.parse(opt.body); lastAI = body;
   const p = body.messages[0].content;
+  if (Array.isArray(p)) { // 숙제 사진 채점
+    const txt = p.find(x => x.type === "text").text; if (!p.some(x => x.type === "image")) throw new Error("no image");
+    const bad = txt.includes("학생 메모: 흐림");
+    return new Response(JSON.stringify({ content: [{ type: "tool_use", input: bad ? { ok: false, score: 0, summary_ko: "사진이 흐려요", items: [] } : { ok: true, score: 75, summary_ko: "Ellie가 보기에 잘했어요", tip_ko: "과거형 조심", items: [{ no: "1", answer: "went", right: true }, { no: "2", answer: "goed", right: false, fix: "went", why_ko: "불규칙" }] } }] }), { status: 200 });
+  }
   if (p.includes("Split it into teaching units")) {
     const u = { name: "Lesson 3", func: "수동태", grammar: "수동태 be + p.p. + by ~", gex: "The window was broken by Tom yesterday evening.",
       ex: ["be + p.p. + by ~", "The window was broken by Tom yesterday evening.", "Can I ~?"], exs: ["The cake was made by Mina.", "The window was broken by Tom yesterday evening."],
@@ -283,6 +288,20 @@ await t("학부모 상담: 링크 토큰으로만 그 학생 기록에 답함, �
   assert.ok(pa.length >= 2); assert.ok(pa.some(x => x.said.includes("저녁 7시")));
   for (let i = 0; i < 7; i++) await ask({ t: o.share.tok, q: "또 " + i });
   assert.equal((await ask({ t: o.share.tok, q: "11번째" }))[0], 429);
+});
+
+await t("숙제 사진 채점: 학생만, 결과만 저장(사진 X), 출석부 숙제 자동 체크, 선생님이 봄, 하루 3번", async () => {
+  const img = "data:image/jpeg;base64," + "A".repeat(400);
+  assert.equal((await call("/hw", { imgs: [img] }, "TCHFAKE1"))[0], 403);
+  assert.equal((await call("/hw", { imgs: ["data:text/html;base64,AAAA"] }, tok))[0], 400);
+  const [s1, d1] = await call("/hw", { imgs: [img, img], note: "워크북 12쪽" }, tok);
+  assert.equal(s1, 200); assert.equal(d1.rec.score, 75); assert.equal(d1.rec.wrong, 1); assert.match(d1.rec.summary, /티아|Tia/);
+  const [, d2] = await call("/hw", { imgs: [img], note: "흐림" }, tok); assert.equal(d2.ok, false);
+  await Promise.all(pend.splice(0));
+  const [, L] = await call("/students", null, "TCHFAKE1"); const me = L.students.find(x => x.name === "테스트");
+  const [hs, h] = await call("/hw?code=" + me.code, null, "TCHFAKE1"); assert.equal(h.hw.length, 1); assert.ok(!JSON.stringify(h).includes("AAAA"));
+  const [, m] = await call("/mgmt?month=" + kdayT.slice(0, 7), null, "TCHFAKE1"); assert.equal(m.students.find(x => x.code === me.code).att[kdayT.slice(8, 10)].hw, 1);
+  assert.equal((await call("/hw", { imgs: [img] }, tok))[0], 200); assert.equal((await call("/hw", { imgs: [img] }, tok))[0], 429);
 });
 
 // ---------- 강의 ----------

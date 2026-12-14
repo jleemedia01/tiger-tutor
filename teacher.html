@@ -199,7 +199,7 @@ input,textarea,select{border:1px solid #d5d9e0;border-radius:8px;background:#fff
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215043000";
+const APPV="20261215050000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -490,6 +490,7 @@ function stuDetail(x){const st=x.stats||{n:0,w:0,fixes:[],used:{},days:[]};
   const n=el("div",{className:"snums"});[["말한 문장",st.n],["영어 단어",st.w],["고친 표현",(st.fixes||[]).length],["들은 강의",LS.length],["말하기 연습",T],["성공률",T?Math.round(O/T*100)+"%":"-"]].forEach(([k,v])=>n.append(el("div",{},el("b",{textContent:String(v||0)}),k)));c.append(n);
   const sec=(t,body)=>{const s=el("section",{className:"ssec"});s.append(el("h3",{textContent:t}),body);c.append(s)};
   mgSection(x,c,sec);
+  hwSection(x,sec);
   if(LS.length){const ul=el("ul",{className:"lrec"});LS.slice(0,15).forEach(y=>{const li=el("li");const done=y.of&&y.step>=y.of;
       li.append(el("b",{textContent:y.t}),el("div",{className:"note",textContent:[y.b,y.u].filter(Boolean).join(" · ")+(y.b||y.u?" · ":"")+(done?"끝까지 완료":`${y.step}/${y.of||"?"}단계`)+` · 말하기 ${y.O||0}/${y.T||0} 성공`+(y.n>1?` · ${y.n}번 공부`:"")+` · ${ago(y.at)}`}));
       const bar=el("div",{className:"lbar2"});const f=el("i");f.style.width=Math.round(100*Math.min(1,(y.step||0)/(y.of||1)))+"%";bar.append(f);li.append(bar);ul.append(li)});sec("📘 강의 기록",ul)}
@@ -581,6 +582,12 @@ function drawAtt(){const box=$("attBox");box.textContent="";const dd=attDay.slic
   box.append(t,el("p",{className:"note",textContent:"「출석」을 누르면 지금 시각이 기록되고, 반 시간표보다 늦으면 자동으로 지각이 돼요. 같은 버튼을 다시 누르면 지워져요."}))}
 function alertMsg(t){const m=$("attBox").querySelector(".note");if(m)m.textContent="⚠️ "+t}
 /* 학생 상세 화면의 「학원 관리」 칸 */
+function hwSection(x,sec){const box=el("div");box.append(el("p",{className:"note",textContent:"불러오는 중…"}));sec("📷 숙제 사진 채점 (이번 달)",box);
+  (async()=>{try{const r=await apiFetch("/hw?code="+encodeURIComponent(x.code),{headers:H()});const L=r.ok?(await r.json()).hw||[]:[];box.textContent="";
+    if(!L.length){box.append(el("p",{className:"note",textContent:"이번 달 낸 숙제 사진이 없어요. 학생이 앱 「📷 숙제 내기」로 내면 티아가 채점해서 여기 보여요(사진은 저장 안 함)."}));return}
+    L.forEach(h=>{const d=el("details",{style:"margin:6px 0"});d.append(el("summary",{textContent:`${h.day.slice(5).replace("-","/")} · ${h.score}점 · ${h.n}문제 중 ${h.wrong}개 틀림${h.note?" · "+h.note:""}`}));
+      if(h.summary)d.append(el("p",{className:"note",textContent:h.summary}));
+      h.items.filter(i=>!i.right).forEach(i=>d.append(el("div",{style:"font-size:14px;margin:3px 0",textContent:`❌ ${i.no?i.no+". ":""}${i.answer||"(빈칸)"} → ${i.fix}${i.why?" ("+i.why+")":""}`})));box.append(d)})}catch(e){box.textContent="불러오지 못했어요."}})()}
 function mgSection(x,c,sec){const box=el("div");box.append(el("p",{className:"note",textContent:"불러오는 중…"}));sec("🏫 학원 관리",box);
   (async()=>{try{if(!MG||MG.month!==thisMon())await loadMg(thisMon())}catch(e){box.textContent="불러오지 못했어요.";return}
     const m=(MG.students||[]).find(y=>y.code===x.code);if(!m){box.textContent="";return}box.textContent="";
