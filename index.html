@@ -461,7 +461,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215000900";
+const APPV="20261215002000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -629,7 +629,9 @@ async function speak(voiceText,voice,lang){
 /* ---------- 화면 ---------- */
 $("topics").innerHTML=[...new Set(T.map(t=>t.g))].map(g=>`<div class="tg"><div class="tgl">${g}</div><div class="tgb">`+T.map((t,i)=>t.g===g?`<button type="button" data-i="${i}" aria-pressed="false">${t.k}</button>`:"").join("")+`</div></div>`).join("");
 /* 새 말풍선이 아래 입력창(과 연습 띠)에 가리지 않게, 그 위까지 화면을 올림 */
-function seeEnd(el){if(!el)return;requestAnimationFrame(()=>{const bh=(document.querySelector(".bar")?.offsetHeight||80)+14;
+/* 대화 중에는 화면을 내리지 않고 큰 무대(엘리·내 캐릭터)를 보여 줌 — 지금 말은 무대 말풍선에, 지난 대화는 아래로 내려 보기 */
+let stageHold=0;function stageView(){stageHold=performance.now()+900;requestAnimationFrame(()=>window.scrollTo({top:0,behavior:"smooth"}))}
+function seeEnd(el){if(!el)return;requestAnimationFrame(()=>{if(performance.now()<stageHold)return;const bh=(document.querySelector(".bar")?.offsetHeight||80)+14;
   const r=el.getBoundingClientRect(),y=scrollY+r.bottom-(innerHeight-bh);if(y>scrollY+2)window.scrollTo({top:y,behavior:"smooth"})})}
 function add(cls,text,extra,ko,v){const d=document.createElement("div");d.className="msg "+cls+(cls==="ai"?" en":"");d.textContent=text;if(extra)d.classList.add(extra);
   if(cls==="ai"&&text){const b=document.createElement("button");b.type="button";b.className="play";b.setAttribute("aria-label","다시 듣기");b.textContent="🔊";b.onclick=()=>speak(v||text);d.appendChild(b);
@@ -845,7 +847,7 @@ $("f").addEventListener("submit",async e=>{
   e.preventDefault();audioCtx();
   const text=inp.value.trim();if(!text||busy)return;
   if(!topic){topic=T[0];hist=[];chat.querySelector(".empty")?.remove();document.querySelector('#topics button[data-i="0"]').setAttribute("aria-pressed","true")} /* 진행 중인 강의는 지우지 않음 */
-  inp.value="";add("me",text);meSay(text);hist.push({r:"Student",t:text});if(prac&&prac.perf&&/[A-Za-z]{2}/.test(text))prac.perf.answers.push(text.slice(0,300));
+  inp.value="";add("me",text);meSay(text);stageView();hist.push({r:"Student",t:text});if(prac&&prac.perf&&/[A-Za-z]{2}/.test(text))prac.perf.answers.push(text.slice(0,300));
   const danger=RISKY.test(text.replace(/\s+/g,""));if(danger)helpCard();
   st.s++;st.w+=(text.match(/[A-Za-z']+/g)||[]).length;report();
   busy=true;const wait=add("ai","","dots");
@@ -872,7 +874,7 @@ $("f").addEventListener("submit",async e=>{
     if(lastAva){const p=usedSet.size>before?"cheer":(a.fix&&a.fix.better)?"idle":"thumb";lastAva.dataset.p=p;lastAva.src=img(me,p)}
     chips();
     const reply=String(a.reply||"Tell me more!"),v=String(a.voice||reply),ko=String(a.ko||"");
-    add("ai",reply,null,ko,v);hist.push({r:"Ellie",t:reply});show(reply,String(a.cheer||""),v);autoSpeak(v);
+    add("ai",reply,null,ko,v);hist.push({r:"Ellie",t:reply});show(reply,a.fix&&a.fix.better&&a.flag!=="bad"?(askedKo?"💡 ":"✏️ ")+String(a.fix.better):String(a.cheer||""),v);stageView();autoSpeak(v);
     if(prac&&prac.perf&&a.rubric&&!prac.steps[prac.k+1]){showRubric(a.rubric,prac.perf);setTimeout(refreshTasks,2500)}
     if(prac&&!askedKo){const c=prac.steps[prac.k],n=prac.steps[prac.k+1];
       if(c.mission){const ns=text.split(/[.!?\n]+/).filter(x=>(x.match(/[A-Za-z']+/g)||[]).length>=3).length;
@@ -905,7 +907,7 @@ function recordSpeech(btn,hint){return new Promise(async(resolve,reject)=>{
   R={mr,stream,btn};mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
   let srcN=null,an2=null,spoke=false,loudAt=performance.now();const t0=performance.now();
   try{srcN=c.createMediaStreamSource(stream);an2=c.createAnalyser();an2.fftSize=1024;srcN.connect(an2)}catch(e){}
-  const buf2=new Uint8Array(1024);const keepSay=[...say.childNodes].map(n=>n.cloneNode(true)),meOn=meTalk(true);if(meOn){say.textContent="🎤";say.dataset.v=""}const back=()=>{if(meOn){meTalk(false);say.replaceChildren(...keepSay)}};
+  const buf2=new Uint8Array(1024);const keepSay=[...say.childNodes].map(n=>n.cloneNode(true)),meOn=meTalk(true);if(meOn)stageView();if(meOn){say.textContent="🎤";say.dataset.v=""}const back=()=>{if(meOn){meTalk(false);say.replaceChildren(...keepSay)}};
   const watch=()=>{if(!R||R.mr!==mr||mr.state!=="recording")return;const now=performance.now();
     if(an2){an2.getByteTimeDomainData(buf2);let q=0;for(const x of buf2){const d=(x-128)/128;q+=d*d}const rms=Math.sqrt(q/buf2.length);if(meOn)micLv=rms<.03?0:Math.min(1,rms*4);if(rms>.035){spoke=true;loudAt=now}}
     if((spoke&&now-loudAt>1800)||now-t0>30000)stopRec();else requestAnimationFrame(watch)};
