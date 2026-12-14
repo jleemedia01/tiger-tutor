@@ -496,6 +496,21 @@ await t("학생 관리: 출석(자동 지각 판단)·숙제·수강료 납부 �
   await call("/groups", { groups: g0.groups || [] }, "TCHFAKE1");
 });
 
+await t("보안: 운영자가 학원 화면을 대신 열면 기록이 남고, 다른 사람은 대신 열 수 없음, 로그인 실패가 많으면 잠시 막힘, 응답에 보안 헤더", async () => {
+  const [, a0] = await call("/admin", null, "ADM1"); const A = a0.academies.find(x => x.id !== "main");
+  const r1 = await w.fetch(new Request("https://x/students", { headers: { origin: "https://tiger.jleemedia.co.kr", "X-Access-Code": "ADM1", "X-Act-As": A.id } }), env, { waitUntil(p) { pend.push(p) } }); await Promise.all(pend.splice(0));
+  assert.equal(r1.status, 200); assert.equal(r1.headers.get("x-content-type-options"), "nosniff"); assert.equal(r1.headers.get("cache-control"), "no-store");
+  const [aus, au] = await call("/admin?audit=1", null, "ADM1"); assert.ok(au.audit.some(x => x.aid === A.id && x.path === "/students"));
+  const r2 = await w.fetch(new Request("https://x/students", { headers: { origin: "https://tiger.jleemedia.co.kr", "X-Access-Code": "TCHFAKE1", "X-Act-As": A.id } }), env, { waitUntil() {} });
+  const d2 = await r2.json(); assert.equal(d2.academy.main, true); // 선생님 코드는 X-Act-As를 무시 (자기 학원만)
+  const ip = { origin: "https://tiger.jleemedia.co.kr", "content-type": "application/json", "CF-Connecting-IP": "9.9.9.9" };
+  for (let i = 0; i < 60; i++) { await w.fetch(new Request("https://x/login", { method: "POST", headers: ip, body: JSON.stringify({ academy: "없는학원" + i, student: "a" }) }), env, { waitUntil(p) { pend.push(p) } }); await Promise.all(pend.splice(0)); }
+  const r3 = await w.fetch(new Request("https://x/login", { method: "POST", headers: ip, body: JSON.stringify({ academy: "테스트", student: "테스트", pin: "0000" }) }), env, { waitUntil() {} });
+  assert.equal(r3.status, 429);
+  const r4 = await w.fetch(new Request("https://x/login", { method: "POST", headers: { ...ip, "CF-Connecting-IP": "8.8.8.8" }, body: JSON.stringify({ academy: "테스트", student: "테스트", pin: "0000" }) }), env, { waitUntil() {} });
+  assert.equal(r4.status, 200);
+});
+
 await t("AI·음성 업체가 바쁘면(429·529) 잠깐 쉬고 다시 시도, 바쁨 횟수는 /health 에 나옴", async () => {
   globalThis.__UP_DELAY = 1; const real = globalThis.fetch; let n = 0;
   globalThis.fetch = async (u, o) => { n++; if (n <= 2) return new Response("{}", { status: n === 1 ? 429 : 529 }); return real(u, o); };

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>타이거튜터 운영자</title>
 <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png?v=2">
@@ -30,6 +31,7 @@ h2{font:400 22px Jua,sans-serif;margin:0 0 8px}
 .met{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}.met summary{font-weight:700;cursor:pointer}.met h3{font-size:15px;margin:14px 0 4px}
 .tw{overflow-x:auto;margin-top:8px}.met table{border-collapse:collapse;font-size:13px;width:100%;min-width:560px}.met th,.met td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}.met th:first-child,.met td:first-child{text-align:left}.met th{color:var(--mute);font-weight:700}
 .met ul{margin:4px 0;padding-left:18px;font-size:14px}
+.btnlink{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:10px;background:#1e3a8a;color:#fff;text-decoration:none;font-weight:700;font-size:14px}
 </style>
 </head>
 <body>
@@ -63,7 +65,7 @@ h2{font:400 22px Jua,sans-serif;margin:0 0 8px}
 <script src="config.js?v=3"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261214090000";
+const APPV="20261215033000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -104,6 +106,9 @@ function csv(d){const rows=[["학원","주","활동학생","접속","대화","�
   const b=new Blob(["\ufeff"+rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(",")).join("\n")],{type:"text/csv"});const u=URL.createObjectURL(b);const l=el("a",{href:u,download:`tigertutor-metrics-${d.month}.csv`});document.body.append(l);l.click();l.remove()}
 let LAST=null;
 function draw(d){LAST=d;const box=$("list");box.textContent="";let tot={};
+  {const au=el("details",{className:"box"});au.append(el("summary",{textContent:"🔒 운영자 열람 기록 (학원 화면을 대신 연 기록)"}));const ul=el("div",{className:"note"});au.append(ul);
+    au.ontoggle=async()=>{if(!au.open)return;ul.textContent="불러오는 중…";try{const r=await apiFetch("/admin-data?audit=1",{headers:H()});const d=await r.json();ul.textContent="";(d.audit||[]).forEach(x=>ul.append(el("div",{textContent:`${new Date(x.at).toLocaleString("ko-KR")} · ${x.name} · ${x.m} ${x.path}`})));if(!(d.audit||[]).length)ul.textContent="기록이 없어요."}catch(e){ul.textContent="불러오지 못했어요."}};
+    setTimeout(()=>box.prepend(au),0)}
   d.academies.forEach(a=>{Object.entries(a.month||{}).forEach(([k,v])=>tot[k]=(tot[k]||0)+v);
     const c=el("div",{className:"box"+(a.active===false?" off":"")});
     c.append(el("div",{className:"row",style:"align-items:center"},el("h2",{textContent:a.name,style:"flex:1;margin:0"}),el("span",{className:"tag",textContent:a.active===false?"중지":(a.until?`~${a.until}`:"이용 중")})));
@@ -114,6 +119,7 @@ function draw(d){LAST=d;const box=$("list");box.textContent="";let tot={};
     c.append(el("p",{className:"note",textContent:"이번 달: "+(Object.entries(m).map(([k,v])=>`${K[k]||k} ${v}`).join(" · ")||"사용 없음")}));
     if(a.memo)c.append(el("p",{className:"note",textContent:"📝 "+a.memo}));
     c.append(metrics(a));
+    {const r=el("div",{className:"row",style:"margin-top:8px;gap:8px"});const tv=el("a",{href:"teacher.html?as="+encodeURIComponent(a.id),target:"_blank",rel:"noopener",textContent:"선생님 화면 열기",className:"btnlink"});const sv=el("a",{href:"index.html?trial=1",target:"_blank",rel:"noopener",textContent:"학생 화면 (체험) 열기",className:"btnlink"});r.append(tv,sv);c.append(r)}
     if(a.id!=="main"){const det=el("details");det.append(el("summary",{textContent:"설정 바꾸기"}));
       const f=(lab,key,type)=>{const i=el("input",{type:type||"text",value:a[key]??""});i.dataset.k=key;return el("div",{},el("label",{textContent:lab}),i)};
       const g=el("div");g.append(el("div",{className:"row"},f("이름","name"),f("끝나는 날","until","date")),el("div",{className:"row"},f("학생 수","maxStudents","number"),f("학원 하루","daily","number"),f("학생 하루","perStudent","number")),f("메모","memo"),el("div",{className:"row"},f("학생 공용 코드 (학원 코드)","access"),f("선생님 코드","teacher")),el("p",{className:"note",textContent:"코드는 영문·숫자 3~20자로 바꿀 수 있어요. 예: JLEE, JLEETEACH. 바꾸면 예전 코드는 못 써요."}));

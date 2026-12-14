@@ -11,7 +11,7 @@
 // API 키는 Cloudflare Secret에만 있고 화면 코드에는 없습니다.
 
 const json = (obj, status, cors) =>
-  new Response(JSON.stringify(obj), { status, headers: { ...cors, "content-type": "application/json; charset=utf-8" } });
+  new Response(JSON.stringify(obj), { status, headers: { ...cors, "content-type": "application/json; charset=utf-8", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "no-store" } });
 
 function buildPrompt(b) {
   const lvl = [1, 2, 3].includes(+b.lvl) ? +b.lvl : 2;
@@ -895,7 +895,7 @@ async function handle(req, env, ctx) {
     const cors = {
       "Access-Control-Allow-Origin": ok ? origin : (allowed[0] || ""),
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, X-Access-Code",
+      "Access-Control-Allow-Headers": "Content-Type, X-Access-Code, X-Act-As",
       Vary: "Origin",
     };
     if (req.method === "OPTIONS") return new Response(null, { headers: cors });
@@ -930,6 +930,7 @@ async function handle(req, env, ctx) {
     // ---- 학생 로그인: 학원 코드 + 학생 코드 + 비밀번호 → 접속 토큰 ----
     if (path === "/login" && req.method === "POST") {
       if (!env.DATA) return json({ error: "storage" }, 500, cors);
+      if (await loginBlocked(env, req)) return json({ error: "blocked", detail: "로그인을 너무 많이 틀렸어요. 1시간 뒤에 다시 해 주세요" }, 429, cors);
       const b = await req.json().catch(() => ({}));
       const ac = String(b.academy || "").replace(/\s+/g, "").toUpperCase(); let sc = String(b.student || "").trim().toUpperCase();
       const ACC = String(env.ACCESS_CODE || "").trim().toUpperCase(), TCH = String(env.TEACHER_CODE || env.ACCESS_CODE || "").trim().toUpperCase(), ADM = String(env.ADMIN_CODE || "").trim().toUpperCase();
@@ -944,7 +945,7 @@ async function handle(req, env, ctx) {
         if (!hit.length && want === nm(env.MAIN_NAME || "테스트")) hit.push("main"); // 기본 학원 = 테스트 학원
         if (hit.length > 1) return json({ error: "academy", detail: "같은 이름의 학원이 있어요. 선생님께 받은 학원 코드로 넣어 주세요" }, 401, cors);
         if (hit.length === 1) { lid = hit[0]; byCode = false; } }
-      if (!lid) return json({ error: "academy", detail: "학원 이름이 맞지 않아요" }, 401, cors);
+      if (!lid) { ctx.waitUntil(loginFail(env, req)); return json({ error: "academy", detail: "학원 이름이 맞지 않아요" }, 401, cors); }
       const A = lid === "main" ? null : all[lid];
       if (A && (A.active === false || (A.until && kday() > A.until))) return json({ error: "expired", detail: "학원 이용 기간이 끝났어요" }, 403, cors);
       if (!sc) { if (isT) return json({ token: ac, name: "선생님", role: "teacher" }, 200, cors); return json({ error: "student", detail: "학생 코드를 넣어 주세요" }, 400, cors); }
@@ -958,7 +959,7 @@ async function handle(req, env, ctx) {
         const ac2 = await getAcademies(env), taken = new Set([...Object.keys(st), ACC, TCH, ADM, ...Object.keys((await env.DATA.get("scodes", "json")) || {}), ...Object.values(ac2).flatMap(a => [a.teacher, a.access])]);
         sc = newCode(taken); st[sc] = { name: "테스트", lvl: 0, created: Date.now() }; }
       const me = st[sc];
-      if (!me) return json({ error: "student", detail: "이 학원에 없는 이름이나 학생 코드예요" }, 401, cors);
+      if (!me) { ctx.waitUntil(loginFail(env, req)); return json({ error: "student", detail: "이 학원에 없는 이름이나 학생 코드예요" }, 401, cors); }
       if (me.left) return json({ error: "left", detail: "퇴원 처리된 학생이에요. 다시 다니게 되면 선생님께 말씀해 주세요" }, 403, cors);
       if (me.lockUntil && Date.now() < me.lockUntil) return json({ error: "locked", detail: "비밀번호를 여러 번 틀렸어요. 10분 뒤에 다시 해 주세요" }, 429, cors);
       const hp = async pw => sha("pin:" + sc + ":" + pw);
@@ -976,7 +977,7 @@ async function handle(req, env, ctx) {
         if (await hp(String(b.pin || "")) !== me.pin) {
           me.fails = (me.fails || 0) + 1; if (me.fails >= 5) { me.lockUntil = Date.now() + 10 * 60e3; me.fails = 0; }
           await env.DATA.put(sKey(lid), JSON.stringify(st));
-          return json({ error: "pin", detail: "비밀번호가 맞지 않아요" }, 401, cors);
+          { ctx.waitUntil(loginFail(env, req)); return json({ error: "pin", detail: "비밀번호가 맞지 않아요" }, 401, cors); }
         }
         me.fails = 0; me.lockUntil = 0;
       }
@@ -1014,6 +1015,10 @@ async function handle(req, env, ctx) {
     let demoDoc = null;
     if (!role && /^D[A-Z0-9]{24}$/.test(code) && env.DATA) { demoDoc = await env.DATA.get("demo:" + code, "json"); if (demoDoc) role = "demo"; }
     if (!role) return json({ error: "code" }, 401, cors);
+    // 운영자: 학원 선생님 화면을 대신 열어 보기 (X-Act-As 헤더, 운영자 코드일 때만) → 모든 열람·변경을 기록
+    const actAs = isAdmin ? String(req.headers.get("X-Act-As") || "") : "";
+    if (actAs && actAs !== "main") { academies = academies || await getAcademies(env); if (!academies[actAs]) return json({ error: "academy" }, 404, cors); aid = actAs; acad = academies[actAs]; }
+    if (isAdmin && path !== "/admin" && path !== "/health") ctx.waitUntil(audit(env, { who: "admin", aid, path, m: req.method }));
     if (role === "demo" && !["/me", "/curriculum", "/chat", "/lesson", "/check", "/tts", "/translate", "/stt", "/progress"].includes(path)) return json({ error: "teacher" }, 403, cors);
     if (acad && (acad.active === false || (acad.until && kday() > acad.until))) return json({ error: "expired", detail: "학원 이용 기간이 끝났어요" }, 403, cors);
     const isTeacher = role === "teacher";
@@ -1028,6 +1033,10 @@ async function handle(req, env, ctx) {
       if (!isAdmin) return json({ error: "admin" }, 403, cors);
       if (!env.DATA) return json({ error: "storage" }, 500, cors);
       const all = await getAcademies(env);
+      if (req.method === "GET" && new URL(req.url).searchParams.get("audit")) { // 운영자 열람 기록 (최근 것부터 100개)
+        const l = await env.DATA.list({ prefix: "audit:", limit: 1000 }); const keys = (l.keys || []).map(k => k.name).filter(k => k.startsWith("audit:")).sort().reverse().slice(0, 100);
+        const recs = (await Promise.all(keys.map(k => env.DATA.get(k, "json").catch(() => null)))).filter(Boolean).map(r => ({ ...r, name: r.aid === "main" ? "테스트 학원 (기본)" : (all[r.aid] || {}).name || r.aid }));
+        return json({ audit: recs }, 200, cors); }
       if (req.method === "POST") {
         const b = await req.json().catch(() => ({}));
         const taken = new Set([ACCESS, mainTeacher, ADMIN, ...Object.values(all).flatMap(a => [a.teacher, a.access])]);
@@ -1287,6 +1296,14 @@ async function upFetch(url, init, tries = 2) {
   }
 }
 
+/* ---------- 보안: 로그인 실패 제한(IP별 1시간 60번) · 운영자 열람 기록 ---------- */
+const LOGIN_FAIL_MAX = 60; // 학원 와이파이는 학생들이 IP 하나를 같이 써서 넉넉하게
+const failKey = req => "lf:" + (req.headers.get("CF-Connecting-IP") || "x") + ":" + hourKey();
+async function loginBlocked(env, req) { if (!env.DATA) return false; const n = +(await env.DATA.get(failKey(req))) || 0; return n >= LOGIN_FAIL_MAX; }
+async function loginFail(env, req) { try { const k = failKey(req), n = (+(await env.DATA.get(k)) || 0) + 1; await env.DATA.put(k, String(n), { expirationTtl: 60 * 60 * 2 }); } catch (e) {} }
+// 운영자가 학원 화면을 대신 열어 본 기록: 요청마다 새 키(같은 키 반복 쓰기 금지), 400일 보관, 운영자 화면에서 봄
+async function audit(env, rec) { try { await env.DATA.put(`audit:${kday()}:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, JSON.stringify({ at: Date.now(), ...rec }), { expirationTtl: 60 * 60 * 24 * 400 }); } catch (e) {} }
+
 /* ---------- 오류 기록 (감시용) ---------- */
 // 서버 오류(500대)와 예외를 시간별로 세어 둔다 → /health 에서 보고, 매시간 감시(GitHub Actions)가 많으면 실패 메일
 let errMem = { h: "", n: 0 };
@@ -1311,7 +1328,7 @@ async function errStats(env) {
 // 학생·학원·진도·알림 같은 '다시 만들 수 없는' 기록만 BACKUP 저장소에 날짜별로 14일 보관 (음성·강의 캐시는 제외)
 async function backup(env) {
   if (!env.DATA || !env.BACKUP) return { ok: false, why: "no binding" };
-  const skip = /^(tts:|lesson:|sess:|err:|demo:|dc:|dd:)/; const out = {}; let cursor, n = 0;
+  const skip = /^(tts:|lesson:|sess:|err:|demo:|dc:|dd:|lf:|busy:)/; const out = {}; let cursor, n = 0;
   do { const l = await env.DATA.list({ cursor, limit: 1000 }); cursor = l.list_complete ? null : l.cursor;
     for (const k of l.keys) { if (skip.test(k.name)) continue; const v = await env.DATA.get(k.name); if (v != null) { out[k.name] = v; n++; } }
   } while (cursor);

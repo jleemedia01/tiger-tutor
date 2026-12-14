@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
 <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png?v=2">
 <link rel="icon" type="image/png" sizes="64x64" href="img/favicon-64.png?v=2">
@@ -192,7 +193,7 @@ input,textarea,select{border:1px solid #d5d9e0;border-radius:8px;background:#fff
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215031500";
+const APPV="20261215033000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -203,8 +204,11 @@ async function apiFetch(p,o){let last;for(const base of [API,...APIS.filter(x=>x
 const $=id=>document.getElementById(id);
 let C={title:"",book:"",units:[],current:""},dirty=false;
 const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
-$("code").value=store.get("ttTeacher")||"";
-const H=()=>({"content-type":"application/json","X-Access-Code":$("code").value.trim()});
+/* 운영자 보기: admin 화면에서 ?as=학원번호로 열면 운영자 코드로 그 학원 선생님 화면을 봄 (운영자 코드는 기기에 저장하지 않음, 모든 열람은 서버에 기록) */
+const AS=(new URLSearchParams(location.search).get("as")||"").replace(/[^A-Za-z0-9_-]/g,"");
+$("code").value=AS?"":(store.get("ttTeacher")||"");
+const H=()=>Object.assign({"content-type":"application/json","X-Access-Code":$("code").value.trim()},AS?{"X-Act-As":AS}:{});
+if(AS){$("lmsg").textContent="운영자 보기: 운영자 코드를 넣으세요. 이 화면에서 본 것·바꾼 것은 모두 기록돼요.";document.title="[운영자 보기] "+document.title}
 function stat(t){$("stat").textContent=t}
 function mark(){dirty=true;stat("저장 안 된 변경이 있어요")}
 const lines=v=>String(v||"").split(/\n|,(?![^(]*\))/).map(s=>s.trim()).filter(Boolean);
@@ -217,7 +221,7 @@ async function load(){
     if(r.status===401){$("lmsg").textContent="코드가 맞지 않아요.";return}
     const d=await r.json();
     if(!d.teacher){$("lmsg").textContent="학생용 코드예요. 선생님 코드를 넣어 주세요.";return}
-    store.set("ttTeacher",$("code").value.trim());
+    if(!AS)store.set("ttTeacher",$("code").value.trim());else{const b=document.createElement("div");b.textContent="👁 운영자 보기 중 — 이 학원 선생님 화면이에요. 열람·변경이 모두 기록돼요.";b.style.cssText="background:#fff4e0;color:#9a5b00;border:1px solid #f5c26b;border-radius:8px;padding:8px 12px;margin:0 0 10px;font-weight:700";$("tabs").before(b)}
     C={title:d.title||"",book:d.book||"",units:Array.isArray(d.units)?d.units:[],current:d.current||""};
     if(!C.units.length)C.units.push({id:uid(),name:"1단원",lvl:0,ex:[],words:[],text:""});
     /* 예전에 넣은 단원은 교재 이름이 없어서, 이름 모양으로 짐작해 채워 둠(저장하면 그대로 남음) */
