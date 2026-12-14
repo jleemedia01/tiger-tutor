@@ -715,7 +715,9 @@ function sanitizeGroups(inp, old, valid) {
     // 내신 말하기 수행평가 대비: 주제 + 조건 + 티아가 물을 질문(최대 5개)
     perf: (Array.isArray(g.perf) ? g.perf : []).slice(0, 6).map((p, k) => ({
       id: clean(p.id || "p" + Date.now().toString(36) + k, 24).replace(/[^A-Za-z0-9_-]/g, "") || "p" + k, title: clean(p.title, 40).trim(), conds: clean(p.conds, 400).trim(),
-      qs: (Array.isArray(p.qs) ? p.qs : []).map(x => clean(x, 200).trim()).filter(Boolean).slice(0, 5), due: validDay(p.due) ? p.due : "" })).filter(p => p.title && p.qs.length) }));
+      qs: (Array.isArray(p.qs) ? p.qs : []).map(x => clean(x, 200).trim()).filter(Boolean).slice(0, 5), due: validDay(p.due) ? p.due : "" })).filter(p => p.title && p.qs.length),
+    // 수업 시간표(출석·지각 판단용): 요일(0=일~6=토) + 시작 시각 + 지각 기준 분
+    sched: g.sched && typeof g.sched === "object" ? { days: [...new Set((Array.isArray(g.sched.days) ? g.sched.days : []).map(Number).filter(d => d >= 0 && d <= 6))].sort(), start: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(g.sched.start || "")) ? g.sched.start : "", grace: Math.max(0, Math.min(60, Math.floor(+g.sched.grace) || 5)) } : (old || []).find(o => o.id === g.id)?.sched || null }));
 }
 // 한 학생의 한 과제 진행 상태 (강의 끝까지 + 대화 3번, 과제를 낸 뒤의 기록만 셈)
 function taskState(st, a) {
@@ -747,6 +749,27 @@ const dayOf = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const addDays = (d, n) => new Date(new Date(d + "T00:00:00Z").getTime() + n * 864e5).toISOString().slice(0, 10);
 const mondayOf = d => { const x = new Date(d + "T00:00:00Z"); return addDays(d, -((x.getUTCDay() + 6) % 7)); };
 const validDay = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ""));
+
+/* ---------- 학원 학생 관리: 출석(등원 시각·지각)·숙제·수강료 납부 기록·퇴원 ----------
+   너무좋지 출퇴근처럼 날마다 한 줄: {st: ok|late|absent|excused, in: "HH:MM", hw: 1|0, m: 메모, by: t|s}
+   출석은 학생·달마다 키 하나(att:<학원>:<학생>:<YYYY-MM>) → 선생님이 여러 학생을 빠르게 눌러도 같은 키를 겹쳐 쓰지 않음.
+   수강료는 '냈다' 기록만(실제 결제는 하지 않음) */
+const attKey = (aid, c, mon) => `att:${aid}:${c}:${mon}`;
+const kNow = () => new Date(Date.now() + 9 * 3600e3);
+const hhmm = () => kNow().toISOString().slice(11, 16);
+const ATT_ST = ["ok", "late", "absent", "excused"];
+const validMon = m => /^\d{4}-\d{2}$/.test(String(m || ""));
+async function dayCode(env, aid, day) { const h = await sha(`daycode:${aid}:${day}:${env.ACCESS_CODE || env.TEACHER_CODE || "tiger"}`); return String(parseInt(h.slice(0, 8), 16) % 10000).padStart(4, "0"); }
+function judgeLate(groups, code, day, time) { // 학생이 속한 반 중 그날 수업이 있는 반의 가장 이른 시작 시각 기준
+  const wd = new Date(day + "T00:00:00Z").getUTCDay(), toM = t => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  const ss = groups.filter(g => g.members.includes(code) && g.sched && g.sched.start && g.sched.days.includes(wd)).map(g => g.sched);
+  if (!ss.length || !time) return "ok"; const s = ss.sort((a, b) => toM(a.start) - toM(b.start))[0];
+  return toM(time) > toM(s.start) + s.grace ? "late" : "ok"; }
+async function putAtt(env, aid, code, day, patch) {
+  const k = attKey(aid, code, day.slice(0, 7)), cur = (await env.DATA.get(k, "json")) || {}, dd = day.slice(8, 10);
+  const r = { ...(cur[dd] || {}), ...patch }; Object.keys(r).forEach(x => (r[x] === null || r[x] === "") && delete r[x]);
+  if (Object.keys(r).length) cur[dd] = r; else delete cur[dd];
+  await env.DATA.put(k, JSON.stringify(cur), { expirationTtl: 60 * 60 * 24 * 800 }); return cur[dd] || null; }
 // 학원 이름: 일반 학원은 academies 문서의 name, 기본(테스트) 학원은 acname:main 에 따로 저장
 const academyName = async (env, aid, acad) => acad ? acad.name : aid === "main" ? clean(await env.DATA.get("acname:main").catch(() => ""), 40) : "";
 async function buildReport(env, aid, code, week) {
@@ -790,11 +813,18 @@ async function seedSample(env, aid, acad) {
     { name: "한지우(샘플)", lvl: 1, st: { days: [addDays(today, -4)], dn: dn([addDays(today, -4)], 2, 10), last: dayAt(4) } },
   ];
   const codes = [];
-  for (const p of P) { const c = newCode(taken); taken.add(c); codes.push(c); all[c] = { name: p.name, lvl: p.lvl, created: dayAt(10), sample: true }; if (idx) idx[c] = aid; }
+  const mon = today.slice(0, 7);
+  for (const [i, p] of P.entries()) { const c = newCode(taken); taken.add(c); codes.push(c); all[c] = { name: p.name, lvl: p.lvl, created: dayAt(10), sample: true, reg: addDays(today, -40 - i * 20), fee: 250000, pay: i < 4 ? { [mon]: { d: addDays(today, -i), amt: 250000 } } : {} }; if (idx) idx[c] = aid; }
+  // 샘플 출석: 어제·그제 기록(숙제 포함), 오늘은 두 명만 등원
+  for (const [i, c] of codes.entries()) { const rec = {}; const put = (d, r) => { if (d.slice(0, 7) === mon) rec[d.slice(8, 10)] = r; };
+    put(addDays(today, -2), i === 2 ? { st: "absent" } : { st: "ok", in: "17:5" + i, hw: i === 3 ? 0 : 1, by: "t" });
+    put(yest, i === 1 ? { st: "late", in: "18:12", hw: 1, by: "s" } : i === 5 ? { st: "excused", m: "병원" } : { st: "ok", in: "17:5" + i, hw: i % 3 ? 1 : 0, by: "s" });
+    if (i < 2) put(today, { st: "ok", in: "17:4" + i, by: "s" });
+    if (Object.keys(rec).length) await env.DATA.put(attKey(aid, c, mon), JSON.stringify(rec), { expirationTtl: 60 * 60 * 24 * 30 }); }
   await env.DATA.put(sKey(aid), JSON.stringify(all)); if (idx) await env.DATA.put("scodes", JSON.stringify(idx));
   for (let i = 0; i < P.length; i++) if (P[i].st) { const st = { n: 30, w: 200, fixes: fx.map(f => ({ ...f, at: dayAt(1) })), used: { [unit]: ["May I ~?"] }, days: [], ...P[i].st, today: { d: yest, n: 6 } }; await env.DATA.put("stats:" + codes[i], JSON.stringify(st)); }
   const gs = (await getGroups(env, aid)).filter(g => g.id !== "gsample");
-  gs.push({ id: "gsample", name: "샘플 중2 A반", members: codes, assign: [{ id: "asample", at: dayAt(3), due: addDays(today, 2), steps: ["lesson", "talk"], unit: { k: "t:sample", name: unit, lvl: 2 } }],
+  gs.push({ id: "gsample", name: "샘플 중2 A반", members: codes, sched: { days: [1, 3, 5], start: "18:00", grace: 5 }, assign: [{ id: "asample", at: dayAt(3), due: addDays(today, 2), steps: ["lesson", "talk"], unit: { k: "t:sample", name: unit, lvl: 2 } }],
     perf: [{ id: "sp1", title: "내가 좋아하는 장소 소개", conds: "5문장 이상, 과거시제 1번 이상", qs: ["Where do you like to go?", "Why do you like it?", "What did you do there last weekend?"], due: addDays(today, 3) }] });
   await env.DATA.put(gKey(aid), JSON.stringify({ groups: gs }));
   return { ok: true, students: P.length, group: "샘플 중2 A반" };
@@ -929,6 +959,7 @@ async function handle(req, env, ctx) {
         sc = newCode(taken); st[sc] = { name: "테스트", lvl: 0, created: Date.now() }; }
       const me = st[sc];
       if (!me) return json({ error: "student", detail: "이 학원에 없는 이름이나 학생 코드예요" }, 401, cors);
+      if (me.left) return json({ error: "left", detail: "퇴원 처리된 학생이에요. 다시 다니게 되면 선생님께 말씀해 주세요" }, 403, cors);
       if (me.lockUntil && Date.now() < me.lockUntil) return json({ error: "locked", detail: "비밀번호를 여러 번 틀렸어요. 10분 뒤에 다시 해 주세요" }, 429, cors);
       const hp = async pw => sha("pin:" + sc + ":" + pw);
       if (lid === "main" && me.name === "테스트") { me.pin = await hp("0000"); me.fails = 0; me.lockUntil = 0; } // 테스트 계정: 비밀번호는 늘 0000
@@ -977,7 +1008,7 @@ async function handle(req, env, ctx) {
       if (!role && /^S[A-Z0-9]{24}$/.test(code) && env.DATA) {
         const ss = await env.DATA.get("sess:" + code, "json");
         if (ss && (ss.aid === "main" || academies[ss.aid])) { const st = await getStudents(env, ss.aid);
-          if (st[ss.code]) { aid = ss.aid; acad = ss.aid === "main" ? null : academies[ss.aid]; role = "student"; student = ss.code; sInfo = st[ss.code]; } }
+          if (st[ss.code] && !st[ss.code].left) { aid = ss.aid; acad = ss.aid === "main" ? null : academies[ss.aid]; role = "student"; student = ss.code; sInfo = st[ss.code]; } }
       }
     }
     let demoDoc = null;
@@ -1040,6 +1071,14 @@ async function handle(req, env, ctx) {
       const list = await Promise.all(Object.entries(all).map(async ([c, v]) => { const { pin, fails, lockUntil, ...rest } = v; return { code: c, ...rest, hasPin: !!pin, stats: (await env.DATA.get("stats:" + c, "json")) || null }; }));
       return json({ students: list.sort((a, b) => (a.created || 0) - (b.created || 0)), academy: acad ? { name: acad.name, access: acad.access, maxStudents: acad.maxStudents } : { name: await academyName(env, "main", null), access: "", maxStudents: 0, main: true } }, 200, cors);
     }
+    if (path === "/mgmt" && req.method === "GET") { // 학생 관리: 한 달 출석·숙제·수강료·등록일·퇴원
+      if (!isTeacher) return json({ error: "teacher" }, 403, cors);
+      const mon = validMon(new URL(req.url).searchParams.get("month")) ? new URL(req.url).searchParams.get("month") : kday().slice(0, 7);
+      const all = await getStudents(env, aid), groups = await getGroups(env, aid);
+      const list = await Promise.all(Object.entries(all).map(async ([c, v]) => ({ code: c, name: v.name, lvl: v.lvl || 0, reg: v.reg || (v.created ? new Date(v.created + 9 * 3600e3).toISOString().slice(0, 10) : ""), fee: v.fee || 0, memo: v.memo || "", left: v.left || 0, pay: v.pay || {}, sample: !!v.sample,
+        att: (await env.DATA.get(attKey(aid, c, mon), "json")) || {}, grp: groups.filter(g => g.members.includes(c)).map(g => g.name) })));
+      return json({ month: mon, today: kday(), now: hhmm(), dayCode: await dayCode(env, aid, kday()), students: list.sort((a, b) => String(a.name).localeCompare(String(b.name), "ko")), groups: groups.map(g => ({ id: g.id, name: g.name, members: g.members, sched: g.sched || null })) }, 200, cors);
+    }
     if (path === "/alerts" && req.method === "GET") {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
       return json({ alerts: (env.DATA && await env.DATA.get("alerts:" + aid, "json")) || [] }, 200, cors);
@@ -1077,6 +1116,41 @@ async function handle(req, env, ctx) {
     const dgate = async (kind, mode) => { if (role !== "demo") return null; const m = await demoTake(env, code, kind, mode || "take"); return m ? json({ error: "limit", detail: m }, 429, cors) : null; };
     if (path === "/stt") { const g = await dgate("stt"); if (g) return g; count("stt"); return stt(req, env, cors); }
     const b = await req.json().catch(() => ({}));
+    if (path === "/mgmt") { // 선생님: 출석부·숙제·수강료 납부 기록·등록 정보·퇴원 (한 번에 한 가지)
+      if (!isTeacher) return json({ error: "teacher" }, 403, cors);
+      if (!env.DATA) return json({ error: "storage" }, 500, cors);
+      const all = await getStudents(env, aid), c = String((b.att || b.info || b.pay || b.leave || {}).code || "");
+      if (!all[c]) return json({ error: "student", detail: "학생을 찾을 수 없어요" }, 404, cors);
+      if (b.att) { const day = validDay(b.att.day) ? b.att.day : kday(), patch = {};
+        if ("st" in b.att) { let st = String(b.att.st || ""); const tin = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(b.att.in || "")) ? b.att.in : "";
+          if (st === "auto") { const t = tin || (day === kday() ? hhmm() : ""); patch.in = t; st = judgeLate(await getGroups(env, aid), c, day, t); }
+          else if (st === "ok" || st === "late") patch.in = tin || (day === kday() ? hhmm() : "");
+          else if (st === "absent" || st === "excused" || !st) patch.in = null;
+          if (st && !ATT_ST.includes(st)) return json({ error: "st" }, 400, cors);
+          patch.st = st || null; patch.by = st ? "t" : null; }
+        if ("hw" in b.att) patch.hw = b.att.hw === 1 || b.att.hw === true ? 1 : b.att.hw === 0 || b.att.hw === false ? 0 : null;
+        if ("m" in b.att) patch.m = clean(b.att.m, 100).trim() || null;
+        return json({ ok: true, day, rec: await putAtt(env, aid, c, day, patch) }, 200, cors); }
+      const me = all[c];
+      if (b.info) { if ("reg" in b.info) me.reg = validDay(b.info.reg) ? b.info.reg : "";
+        if ("fee" in b.info) me.fee = Math.max(0, Math.min(10000000, Math.floor(+b.info.fee) || 0));
+        if ("memo" in b.info) me.memo = clean(b.info.memo, 200).trim(); }
+      if (b.pay) { const mon = validMon(b.pay.month) ? b.pay.month : kday().slice(0, 7); me.pay = me.pay || {};
+        if (b.pay.paid) me.pay[mon] = { d: validDay(b.pay.date) ? b.pay.date : kday(), amt: Math.max(0, Math.floor(+b.pay.amt) || me.fee || 0) }; else delete me.pay[mon];
+        Object.keys(me.pay).sort().slice(0, -24).forEach(k => delete me.pay[k]); } // 최근 2년치만
+      if (b.leave) { if (b.leave.left) { me.left = Date.now(); } else { delete me.left; } }
+      await env.DATA.put(sKey(aid), JSON.stringify(all));
+      return json({ ok: true, student: { code: c, reg: me.reg || "", fee: me.fee || 0, memo: me.memo || "", pay: me.pay || {}, left: me.left || 0 } }, 200, cors);
+    }
+    if (path === "/checkin") { // 학생 등원 체크: 학원 화면(선생님)에 뜬 오늘의 4자리 코드로
+      if (role !== "student" || !env.DATA) return json({ error: "student" }, 403, cors);
+      const day = kday(), k = attKey(aid, student, day.slice(0, 7)), cur = (await env.DATA.get(k, "json")) || {}, r0 = cur[day.slice(8, 10)] || {};
+      if (r0.in && (r0.st === "ok" || r0.st === "late")) return json({ ok: true, already: true, rec: r0 }, 200, cors);
+      if ((r0.x || 0) >= 5) return json({ error: "tries", detail: "오늘은 코드를 너무 많이 틀렸어요. 선생님께 말씀해 주세요" }, 429, cors);
+      if (String(b.pin || "").trim() !== await dayCode(env, aid, day)) { await putAtt(env, aid, student, day, { x: (r0.x || 0) + 1 }); return json({ error: "pin", detail: "등원 코드가 맞지 않아요. 선생님 화면의 4자리 숫자를 확인해 주세요" }, 400, cors); }
+      const t = hhmm(), st = judgeLate(await getGroups(env, aid), student, day, t);
+      return json({ ok: true, rec: await putAtt(env, aid, student, day, { st, in: t, by: "s", x: null }) }, 200, cors);
+    }
     if (path === "/groups") {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
       if (!env.DATA) return json({ error: "storage" }, 500, cors);
@@ -1105,14 +1179,14 @@ async function handle(req, env, ctx) {
         return json({ ok: true, name: nm }, 200, cors); }
       const idx = aid === "main" ? null : ((await env.DATA.get("scodes", "json")) || {});
       if (b.add) {
-        if (acad && acad.maxStudents && Object.keys(all).length >= acad.maxStudents) return json({ error: "too_many", detail: `학생은 ${acad.maxStudents}명까지 등록할 수 있어요` }, 400, cors);
+        if (acad && acad.maxStudents && Object.values(all).filter(x => !x.left).length >= acad.maxStudents) return json({ error: "too_many", detail: `학생은 ${acad.maxStudents}명까지 등록할 수 있어요` }, 400, cors);
         const ac = academies || await getAcademies(env);
         const mainSt = aid === "main" ? all : await getStudents(env, "main");
         const gIdx = idx || ((await env.DATA.get("scodes", "json")) || {});
         const taken = new Set([...Object.keys(all), ...Object.keys(mainSt), ...Object.keys(gIdx), ACCESS, mainTeacher, ADMIN, ...Object.values(ac).flatMap(a => [a.teacher, a.access])]);
         const want = String(b.add.code || "").trim().toUpperCase();
         if (want && (!/^[A-Z0-9]{4,12}$/.test(want) || taken.has(want))) return json({ error: "code_taken" }, 400, cors);
-        const c = want || newCode(taken); all[c] = { name: clean(b.add.name, 30) || "학생", lvl: [1, 2, 3].includes(+b.add.lvl) ? +b.add.lvl : 0, created: Date.now() };
+        const c = want || newCode(taken); all[c] = { name: clean(b.add.name, 30) || "학생", lvl: [1, 2, 3].includes(+b.add.lvl) ? +b.add.lvl : 0, created: Date.now(), reg: kday() };
         if (idx) idx[c] = aid; }
       let bulk = null;
       if (Array.isArray(b.addMany)) { // 명단 한 번에 등록 (엑셀 복사): 저장은 한 번만, 같은 이름은 건너뜀
@@ -1127,9 +1201,9 @@ async function handle(req, env, ctx) {
         for (const it of b.addMany.slice(0, 200)) {
           const name = clean(it && it.name, 30).trim(); if (!name) continue;
           if (have.has(nm(name))) { bulk.skipped.push(name); continue; }
-          if (Object.keys(all).length >= max) { bulk.full.push(name); continue; }
+          if (Object.values(all).filter(x => !x.left).length >= max) { bulk.full.push(name); continue; }
           const c = newCode(taken); taken.add(c); have.add(nm(name));
-          all[c] = { name, lvl: [1, 2, 3].includes(+it.lvl) ? +it.lvl : 0, created: Date.now() };
+          all[c] = { name, lvl: [1, 2, 3].includes(+it.lvl) ? +it.lvl : 0, created: Date.now(), reg: kday() };
           if (idx) idx[c] = aid; bulk.added.push({ code: c, name, lvl: all[c].lvl }); } }
       let shareOut = null;
       if (b.comment && all[b.comment.code] && validDay(b.comment.week)) { const s1 = all[b.comment.code]; s1.cmt = s1.cmt || {}; const wk = mondayOf(b.comment.week);

@@ -95,6 +95,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .say:empty{display:flex;align-items:center;justify-content:center}.ebar .et .em:empty{display:flex;align-items:center;justify-content:center;height:100%}
 .say:empty::before,.ebar .et .em:empty::before{content:"● ● ●";display:block;letter-spacing:6px;font-size:22px;color:#9aa3c7;animation:dots 1.2s ease-in-out infinite}
 @keyframes dots{0%,100%{opacity:.35}50%{opacity:1}}
+.ckin{margin-top:6px;min-height:34px;padding:0 12px;border-radius:999px;border:0;background:rgba(255,255,255,.18);color:#fff;font:700 14px "Noto Sans KR",sans-serif;cursor:pointer}.ckin[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -127,7 +128,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 </style>
 <section class="stage">
   <div class="top">
-    <div class="brandbox"><h1 class="brand">타이거튜터</h1><div class="acname" id="acName" hidden></div></div>
+    <div class="brandbox"><h1 class="brand">타이거튜터</h1><div class="acname" id="acName" hidden></div><button type="button" id="checkin" class="ckin" hidden>🏫 등원 체크</button></div>
     <div class="topr"><label class="autov"><input type="checkbox" id="autoV"> 🔊 자동 읽기</label>
     <select id="lvl" aria-label="학년"><option value="1">중1</option><option value="2" selected>중2</option><option value="3">중3</option></select></div>
   </div>
@@ -461,7 +462,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215023000";
+const APPV="20261215030000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 티아가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -739,6 +740,11 @@ $("lform").addEventListener("submit",async e=>{e.preventDefault();const b=$("lgo
     store.set("ellieAcad",body.academy);store.set("ellieCode",d.token);$("code").value=d.token;lastCode=d.token;
     $("login").hidden=true;pinSet=false;$("lNew").hidden=true;$("lCodeW").hidden=true;$("lCode").value="";$("lPw").value=$("lPw2").value="";b.disabled=false;$("lgo").textContent="시작하기";$("lPwL").textContent="비밀번호";
     whoAmI();loadCur()}catch(err){m.textContent="서버에 연결하지 못했어요";b.disabled=false}});
+/* 등원 체크: 학원 선생님 화면의 오늘 4자리 코드를 넣으면 시각이 기록되고, 수업 시간표보다 늦으면 지각 */
+$("checkin").addEventListener("click",async()=>{const b=$("checkin");const pin=(prompt(K("학원에 왔나요? 선생님 화면의 4자리 등원 코드를 넣어 주세요.","학원 왔어? 선생님 화면의 4자리 등원 코드를 넣어 줘."))||"").trim();if(!pin)return;
+  b.disabled=true;try{const r=await apiFetch("/checkin",{method:"POST",headers:headers(),body:JSON.stringify({pin})});const d=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(d.detail||"등원 체크를 못 했어요");const rc=d.rec||{};b.textContent=`🏫 ${rc.in||""} ${rc.st==="late"?"지각":"등원"} ✓`;show(rc.st==="late"?K("조금 늦었지만 잘 왔어요! 오늘도 화이팅!","조금 늦었지만 잘 왔어! 오늘도 화이팅!"):K("등원 완료! 오늘도 즐겁게 공부해요!","등원 완료! 오늘도 즐겁게 공부하자!"),d.already?K("이미 등원 체크했어요","이미 등원 체크했어"):"")}
+  catch(e){stat(e.message);show(e.message,"")}b.disabled=false});
 $("logout").addEventListener("click",()=>{store.set("ellieCode","");$("code").value="";lastCode="";$("who2").textContent="-";showLogin()});
 /* ---------- 반 과제 (맨 위) ---------- */
 function drawTasks(list){const box=$("tasks");if(!box)return;box.textContent="";const L=(Array.isArray(list)?list:[]).sort((a,b)=>(a.state==="done")-(b.state==="done")||(a.due||"9").localeCompare(b.due||"9"));if(!L.length){box.hidden=true;return}box.hidden=false;
@@ -776,7 +782,7 @@ async function whoAmI(){const c=$("code").value.trim();if(!API||!c){meReadyRes()
   try{const r=await apiFetch("/me",{headers:{"X-Access-Code":c}});
     if(r.status===401){showLogin("다시 로그인해 주세요");return}
     if(r.status===403){const e=await r.json().catch(()=>({}));showLogin(e.detail||"지금은 들어올 수 없어요");return}
-    const d=await r.json();{const an=$("acName"),nm=d.role==="student"&&d.academy?String(d.academy):"";an.hidden=!nm;an.textContent=nm?"🏫 "+nm:"";document.title=nm?nm+" · 타이거튜터":"타이거튜터"}$("who2").textContent=d.role==="student"?`${d.name}${d.academy?` · ${d.academy}`:""}`:d.role==="teacher"||d.role==="admin"?"선생님 (체험)":"학원 공용";if(d.role==="student"||d.role==="demo"){const hi=d.role==="demo"?"":" "+d.name;show(`Hi${hi}! I'm Tia. Let's chat!`,(d.role==="demo"?"":`${d.name} 학생, `)+`반가워요! 아무 말이나 영어로 걸어 보세요.`,`[excited] Hi! I'm Tia. Let's chat!`);
+    const d=await r.json();$("checkin").hidden=d.role!=="student";{const an=$("acName"),nm=d.role==="student"&&d.academy?String(d.academy):"";an.hidden=!nm;an.textContent=nm?"🏫 "+nm:"";document.title=nm?nm+" · 타이거튜터":"타이거튜터"}$("who2").textContent=d.role==="student"?`${d.name}${d.academy?` · ${d.academy}`:""}`:d.role==="teacher"||d.role==="admin"?"선생님 (체험)":"학원 공용";if(d.role==="student"||d.role==="demo"){const hi=d.role==="demo"?"":" "+d.name;show(`Hi${hi}! I'm Tia. Let's chat!`,(d.role==="demo"?"":`${d.name} 학생, `)+`반가워요! 아무 말이나 영어로 걸어 보세요.`,`[excited] Hi! I'm Tia. Let's chat!`);
       if(d.lvl&&$("lvl").value!==String(d.lvl)){$("lvl").value=String(d.lvl);books();units()}}
     srvResume=d.resume||null;drawTasks(d.tasks);drawPerf(d.perf)}catch(e){}finally{meReadyRes()}}
 let codeT=0,lastCode="";function applyCode(){const v=$("code").value.trim().toUpperCase();if(!v||v===lastCode)return;lastCode=v;store.set("ellieCode",v);whoAmI();loadCur()}

@@ -467,6 +467,35 @@ await t("자유 대화 하루 10분: 쓴 시간이 쌓이고, 다 쓰면 자유 
   st.today.fs = 0; kv.set(k, JSON.stringify(st));
 });
 
+await t("학생 관리: 출석(자동 지각 판단)·숙제·수강료 납부 기록·등록 정보·퇴원(로그인 막힘)·학생 등원 코드", async () => {
+  const [, l0] = await call("/students", null, "TCHFAKE1"); const me = l0.students.find(x => x.name === "테스트");
+  // 반 시간표: 매일 00:00 시작, 지각 기준 0분 → 지금 시각이면 지각(00:00이 아니면)
+  const [, g0] = await call("/groups", null, "TCHFAKE1"); const gs = (g0.groups || []).map(g => ({ ...g }));
+  gs.push({ id: "gatt", name: "출석반", members: [me.code], assign: [], sched: { days: [0, 1, 2, 3, 4, 5, 6], start: "00:00", grace: 0 } });
+  assert.equal((await call("/groups", { groups: gs }, "TCHFAKE1"))[0], 200);
+  const [s1, d1] = await call("/mgmt", { att: { code: me.code, st: "auto" } }, "TCHFAKE1"); assert.equal(s1, 200); assert.ok(/^\d\d:\d\d$/.test(d1.rec.in));
+  assert.equal(d1.rec.st, d1.rec.in === "00:00" ? "ok" : "late");
+  assert.equal((await call("/mgmt", { att: { code: me.code, hw: 1 } }, "TCHFAKE1"))[1].rec.hw, 1);
+  assert.equal((await call("/mgmt", { att: { code: me.code, st: "absent" } }, "TCHFAKE1"))[1].rec.in, undefined);
+  assert.equal((await call("/mgmt", { att: { code: me.code, st: "bogus" } }, "TCHFAKE1"))[0], 400);
+  assert.equal((await call("/mgmt", { info: { code: me.code, reg: "2026-03-02", fee: 250000 } }, "TCHFAKE1"))[1].student.fee, 250000);
+  const [, p1] = await call("/mgmt", { pay: { code: me.code, month: "2026-12", paid: true } }, "TCHFAKE1"); assert.equal(p1.student.pay["2026-12"].amt, 250000);
+  assert.equal((await call("/mgmt", { att: { code: me.code, st: "ok" } }, tok))[0], 403); // 학생은 못 바꿈
+  const [gs1, m1] = await call("/mgmt?month=" + new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7), null, "TCHFAKE1"); assert.equal(gs1, 200);
+  const r = m1.students.find(x => x.code === me.code); assert.equal(r.reg, "2026-03-02"); assert.ok(Object.keys(r.att).length === 1); assert.deepEqual(r.grp.includes("출석반"), true); assert.ok(/^\d{4}$/.test(m1.dayCode));
+  // 학생 등원 체크: 틀린 코드 → 400, 맞는 코드 → 기록
+  await call("/mgmt", { att: { code: me.code, st: "" } }, "TCHFAKE1");
+  assert.equal((await call("/checkin", { pin: m1.dayCode === "0000" ? "0001" : "0000" }, tok))[0], 400);
+  const [c2, d2] = await call("/checkin", { pin: m1.dayCode }, tok); assert.equal(c2, 200); assert.equal(d2.rec.by, "s"); assert.ok(d2.rec.in);
+  // 퇴원 → 로그인·세션 막힘, 재등록 → 다시 됨
+  await call("/mgmt", { leave: { code: me.code, left: true } }, "TCHFAKE1");
+  assert.equal((await call("/me", null, tok))[0], 401);
+  assert.equal((await call("/login", { academy: "테스트", student: "테스트", pin: "0000" }))[0], 403);
+  await call("/mgmt", { leave: { code: me.code, left: false } }, "TCHFAKE1");
+  assert.equal((await call("/me", null, tok))[0], 200);
+  await call("/groups", { groups: g0.groups || [] }, "TCHFAKE1");
+});
+
 await t("AI·음성 업체가 바쁘면(429·529) 잠깐 쉬고 다시 시도, 바쁨 횟수는 /health 에 나옴", async () => {
   globalThis.__UP_DELAY = 1; const real = globalThis.fetch; let n = 0;
   globalThis.fetch = async (u, o) => { n++; if (n <= 2) return new Response("{}", { status: n === 1 ? 429 : 529 }); return real(u, o); };
