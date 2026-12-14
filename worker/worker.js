@@ -658,12 +658,17 @@ async function recordStats(env, code, b, out) {
 // ---------- 원장님 체험 (로그인 없이, 샘플 단원 1개, 횟수 상한) ----------
 // 상한 [체험 한 번당, 하루 전체]: 대화 15/200, 음성(저장돼 있지 않은 새 음성) 60/300 — 나머지는 비용 보호용 기본값. DEMO_CAPS(JSON)로 바꿀 수 있음
 const DEMO_CAPS = { chat: [15, 200], check: [30, 300], tts: [60, 300], stt: [20, 150], translate: [20, 200], lesson: [4, 10], start: [0, 100] };
-const demoCaps = env => { let o = {}; try { o = JSON.parse(env.DEMO_CAPS || "{}"); } catch {} return { ...DEMO_CAPS, ...o }; };
+// 베타 체험(기본 켜짐, env BETA="0"이면 원래 체험으로): 막기 전까지 계속 쓸 수 있게 체험 아이디를 60일 유지, 상한은 "체험 아이디 하루" 기준
+// [체험 아이디 하루, 전체 하루] — 전체 하루 상한은 비용 보호(넘으면 그날만 쉼). DEMO_CAPS(JSON)로 바꿀 수 있음
+const BETA_CAPS = { chat: [40, 1500], check: [60, 2000], tts: [200, 2500], stt: [60, 1500], translate: [40, 1000], lesson: [6, 30], start: [0, 300] };
+const isBeta = env => env.BETA !== "0";
+const demoCaps = env => { let o = {}; try { o = JSON.parse(env.DEMO_CAPS || "{}"); } catch {} return { ...(isBeta(env) ? BETA_CAPS : DEMO_CAPS), ...o }; };
 const DEMO_UNIT = { id: "demo1", name: "체험 단원 · 허락 구하기", lvl: 2, func: "허락 구하기",
   grammar: "May I + 동사원형 ~? (허락 구하기)", gex: "May I use your pen?",
   ex: ["May I borrow your pen?", "Sure, here you are.", "Can I open the window?", "Sorry, you can't."],
   words: ["borrow", "pen", "window", "sure", "sorry", "ask", "permission", "classroom"],
   text: "교실에서 친구나 선생님께 물건을 빌리거나 허락을 구하는 상황. 공손하게 부탁하고, 허락하거나 거절하는 말을 연습한다." };
+const BETA_MSG = "오늘 체험은 여기까지예요! 내일 또 와서 티아랑 이야기해요 🐯 (베타 기간 동안 매일 쓸 수 있어요)";
 const DEMO_MSG = { chat: "체험 대화는 여기까지예요! 티아와 신나게 이야기해 주셔서 고마워요 🐯", check: "체험 말하기 연습 횟수를 모두 썼어요. 즐겁게 체험해 주셔서 감사합니다!", tts: "체험 음성 횟수를 모두 썼어요. 글로 계속 볼 수 있어요.", stt: "체험 음성 인식 횟수를 모두 썼어요. 글로 입력해 주세요.", translate: "체험 번역 횟수를 모두 썼어요.", lesson: "체험 강의 횟수를 모두 썼어요." };
 // 체험 횟수 기록: 같은 키를 반복해서 쓰지 않는다 (KV는 같은 키 1초 1번 제한, CLAUDE.md 규칙 8).
 // 한 번 쓸 때마다 "겹치지 않는 새 키"(시각+무작위)를 하나 쓰고, 상한은 그 키들을 세어서(list) 확인한다.
@@ -674,23 +679,23 @@ const memDemo = new Map();
 const demoEvt = () => Date.now().toString(36).padStart(9, "0") + Math.random().toString(36).slice(2, 8);
 async function demoTake(env, tok, kind, mode) { // mode: "take"(확인+기록) | "check"(확인만) | "mark"(기록만). 상한 넘으면 안내 문구, 아니면 null
   const cap = demoCaps(env)[kind]; if (!cap || !env.DATA) return null;
-  const day = kday(), mk = tok + "|" + kind, trialCap = tok ? cap[0] : 0;
-  if (mode !== "mark" && trialCap && (memDemo.get(mk) || 0) >= trialCap) return DEMO_MSG[kind] || "체험 횟수를 모두 썼어요.";
+  const day = kday(), mk = tok + "|" + (isBeta(env) ? day + "|" : "") + kind, trialCap = tok ? cap[0] : 0, tp = `dc:${tok}:${isBeta(env) ? day + ":" : ""}${kind}:`;
+  if (mode !== "mark" && trialCap && (memDemo.get(mk) || 0) >= trialCap) return isBeta(env) ? BETA_MSG : (DEMO_MSG[kind] || "체험 횟수를 모두 썼어요.");
   const over = async (prefix, limit, own) => { // 이 prefix의 기록 개수가 상한을 넘었는지 (own = 방금 쓴 내 키)
     const l = await env.DATA.list({ prefix, limit: limit + 2 }); const names = (l.keys || []).map(k => k.name);
     if (own) { const i = names.indexOf(own); return i < 0 ? names.length >= limit + 2 : i >= limit; } // 목록 끝에도 내 키가 안 보이면(상한 한참 뒤) 초과
     return names.length >= limit; };
   try {
     if (mode !== "mark") {
-      if (trialCap && await over(`dc:${tok}:${kind}:`, trialCap)) return DEMO_MSG[kind] || "체험 횟수를 모두 썼어요.";
+      if (trialCap && await over(tp, trialCap)) return isBeta(env) ? BETA_MSG : (DEMO_MSG[kind] || "체험 횟수를 모두 썼어요.");
       if (cap[1] && await over(`dd:${day}:${kind}:`, cap[1])) return "오늘 체험 이용이 많아 잠시 쉬어요. 내일 다시 열어 주세요.";
     }
     if (mode !== "check") {
-      const id = demoEvt(), k1 = `dc:${tok}:${kind}:${id}`, k2 = `dd:${day}:${kind}:${id}`;
-      if (trialCap) await env.DATA.put(k1, "1", { expirationTtl: 4 * 3600 });
+      const id = demoEvt(), k1 = tp + id, k2 = `dd:${day}:${kind}:${id}`;
+      if (trialCap) await env.DATA.put(k1, "1", { expirationTtl: isBeta(env) ? 8 * 86400 : 4 * 3600 });
       await env.DATA.put(k2, "1", { expirationTtl: 3 * 86400 });
       if (mode === "take") {
-        if (trialCap && await over(`dc:${tok}:${kind}:`, trialCap, k1)) return DEMO_MSG[kind] || "체험 횟수를 모두 썼어요.";
+        if (trialCap && await over(tp, trialCap, k1)) return isBeta(env) ? BETA_MSG : (DEMO_MSG[kind] || "체험 횟수를 모두 썼어요.");
         if (cap[1] && await over(`dd:${day}:${kind}:`, cap[1], k2)) return "오늘 체험 이용이 많아 잠시 쉬어요. 내일 다시 열어 주세요.";
       }
     }
@@ -912,7 +917,7 @@ async function handle(req, env, ctx) {
       if (!env.DATA) return json({ error: "storage" }, 500, cors);
       const m0 = await demoTake(env, "", "start", "take"); if (m0) return json({ error: "limit", detail: m0 }, 429, cors);
       let tk = "D"; for (const x of crypto.getRandomValues(new Uint8Array(24))) tk += ALPH[x % ALPH.length];
-      try { await env.DATA.put("demo:" + tk, JSON.stringify({ at: Date.now() }), { expirationTtl: 4 * 3600 }); }
+      try { await env.DATA.put("demo:" + tk, JSON.stringify({ at: Date.now(), beta: isBeta(env) }), { expirationTtl: isBeta(env) ? 60 * 86400 : 4 * 3600 }); }
       catch { return json({ error: "busy", detail: "잠시 뒤 다시 열어 주세요" }, 503, cors); }
       return json({ ok: true, token: tk }, 200, cors);
     }
@@ -1019,7 +1024,7 @@ async function handle(req, env, ctx) {
     const actAs = isAdmin ? String(req.headers.get("X-Act-As") || "") : "";
     if (actAs && actAs !== "main") { academies = academies || await getAcademies(env); if (!academies[actAs]) return json({ error: "academy" }, 404, cors); aid = actAs; acad = academies[actAs]; }
     if (isAdmin && path !== "/admin" && path !== "/health") ctx.waitUntil(audit(env, { who: "admin", aid, path, m: req.method }));
-    if (role === "demo" && !["/me", "/curriculum", "/chat", "/lesson", "/check", "/tts", "/translate", "/stt", "/progress"].includes(path)) return json({ error: "teacher" }, 403, cors);
+    if (role === "demo" && !["/me", "/curriculum", "/chat", "/lesson", "/check", "/tts", "/translate", "/stt", "/progress", "/feedback"].includes(path)) return json({ error: "teacher" }, 403, cors);
     if (acad && (acad.active === false || (acad.until && kday() > acad.until))) return json({ error: "expired", detail: "학원 이용 기간이 끝났어요" }, 403, cors);
     const isTeacher = role === "teacher";
 
@@ -1033,6 +1038,13 @@ async function handle(req, env, ctx) {
       if (!isAdmin) return json({ error: "admin" }, 403, cors);
       if (!env.DATA) return json({ error: "storage" }, 500, cors);
       const all = await getAcademies(env);
+      if (req.method === "GET" && new URL(req.url).searchParams.get("fb")) { // 의견 모아 보기 + 베타 체험 사용 현황(익명)
+        const l = await env.DATA.list({ prefix: "fb:", limit: 1000 }); const keys = (l.keys || []).map(k => k.name).filter(k => k.startsWith("fb:")).sort().reverse().slice(0, 200);
+        const fb = (await Promise.all(keys.map(k => env.DATA.get(k, "json").catch(() => null)))).filter(Boolean).map(r => ({ ...r, name: r.aid ? (r.aid === "main" ? "테스트 학원 (기본)" : (all[r.aid] || {}).name || "") : "체험" }));
+        const days = {}; let cursor; do { const d = await env.DATA.list({ prefix: "dc:", cursor, limit: 1000 }); cursor = d.list_complete ? null : d.cursor;
+          for (const k of d.keys || []) { const p = k.name.split(":"); if (p.length < 5) continue; const [, tok, day, kind] = p; const D = days[day] = days[day] || { testers: new Set(), chat: 0, lesson: 0, check: 0 }; D.testers.add(tok); if (kind in D) D[kind]++; } } while (cursor);
+        const beta = Object.entries(days).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 14).map(([day, D]) => ({ day, testers: D.testers.size, chat: D.chat, lesson: D.lesson, check: D.check }));
+        return json({ feedback: fb, beta, betaOn: isBeta(env) }, 200, cors); }
       if (req.method === "GET" && new URL(req.url).searchParams.get("audit")) { // 운영자 열람 기록 (최근 것부터 100개)
         const l = await env.DATA.list({ prefix: "audit:", limit: 1000 }); const keys = (l.keys || []).map(k => k.name).filter(k => k.startsWith("audit:")).sort().reverse().slice(0, 100);
         const recs = (await Promise.all(keys.map(k => env.DATA.get(k, "json").catch(() => null)))).filter(Boolean).map(r => ({ ...r, name: r.aid === "main" ? "테스트 학원 (기본)" : (all[r.aid] || {}).name || r.aid }));
@@ -1150,6 +1162,14 @@ async function handle(req, env, ctx) {
       if (b.leave) { if (b.leave.left) { me.left = Date.now(); } else { delete me.left; } }
       await env.DATA.put(sKey(aid), JSON.stringify(all));
       return json({ ok: true, student: { code: c, reg: me.reg || "", fee: me.fee || 0, memo: me.memo || "", pay: me.pay || {}, left: me.left || 0 } }, 200, cors);
+    }
+    if (path === "/feedback") { // 의견 보내기: 별점 1~5 + 한 줄(말로 남기면 받아쓴 글). 이름 같은 개인정보는 저장하지 않음
+      const stars = Math.max(0, Math.min(5, Math.floor(+b.stars) || 0)), text = clean(b.text, 300).replace(/\s+/g, " ").trim();
+      if (!stars && !text) return json({ error: "empty" }, 400, cors);
+      const mk = "fb|" + code + "|" + kday(); if ((fbMem.get(mk) || 0) >= 10) return json({ error: "limit", detail: "오늘은 의견을 많이 보내 주셨어요. 고마워요!" }, 429, cors);
+      fbMem.set(mk, (fbMem.get(mk) || 0) + 1); if (fbMem.size > 5000) fbMem.clear();
+      if (env.DATA) await env.DATA.put(`fb:${kday()}:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, JSON.stringify({ at: Date.now(), role, aid: role === "demo" ? "" : aid, stars, text, where: clean(b.where, 40), mode: clean(b.mode, 20), unit: clean(b.unit, 60) }), { expirationTtl: 60 * 60 * 24 * 400 });
+      return json({ ok: true }, 200, cors);
     }
     if (path === "/checkin") { // 학생 등원 체크: 학원 화면(선생님)에 뜬 오늘의 4자리 코드로
       if (role !== "student" || !env.DATA) return json({ error: "student" }, 403, cors);
@@ -1297,6 +1317,7 @@ async function upFetch(url, init, tries = 2) {
 }
 
 /* ---------- 보안: 로그인 실패 제한(IP별 1시간 60번) · 운영자 열람 기록 ---------- */
+const fbMem = new Map();
 const LOGIN_FAIL_MAX = 60; // 학원 와이파이는 학생들이 IP 하나를 같이 써서 넉넉하게
 const failKey = req => "lf:" + (req.headers.get("CF-Connecting-IP") || "x") + ":" + hourKey();
 async function loginBlocked(env, req) { if (!env.DATA) return false; const n = +(await env.DATA.get(failKey(req))) || 0; return n >= LOGIN_FAIL_MAX; }

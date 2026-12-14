@@ -50,7 +50,7 @@ globalThis.fetch = async (url, opt) => {
 };
 
 const w = (await import(path.join(here, "..", "worker", "worker.js"))).default;
-const env = { DATA, ACCESS_CODE: "MAINAC", TEACHER_CODE: "TCHFAKE1", ADMIN_CODE: "ADM1", ANTHROPIC_API_KEY: "x" };
+const env = { DATA, BETA: "0", ACCESS_CODE: "MAINAC", TEACHER_CODE: "TCHFAKE1", ADMIN_CODE: "ADM1", ANTHROPIC_API_KEY: "x" };
 const pend = [];
 const call = async (p, body, code) => {
   const r = await w.fetch(new Request("https://x" + p, {
@@ -509,6 +509,19 @@ await t("보안: 운영자가 학원 화면을 대신 열면 기록이 남고, �
   assert.equal(r3.status, 429);
   const r4 = await w.fetch(new Request("https://x/login", { method: "POST", headers: { ...ip, "CF-Connecting-IP": "8.8.8.8" }, body: JSON.stringify({ academy: "테스트", student: "테스트", pin: "0000" }) }), env, { waitUntil() {} });
   assert.equal(r4.status, 200);
+});
+
+await t("베타 체험: 체험 아이디가 오래 유지되고 상한은 하루 기준, 의견 보내기(학생·체험)는 운영자 화면에서 모아 봄", async () => {
+  const benv = { ...env, BETA: "1" };
+  const st = await w.fetch(new Request("https://x/trial/start", { method: "POST", headers: { origin: "https://tiger.jleemedia.co.kr", "content-type": "application/json" }, body: "{}" }), benv, { waitUntil(p) { pend.push(p) } }); await Promise.all(pend.splice(0));
+  const { token } = await st.json(); assert.ok(/^D/.test(token)); const doc = JSON.parse(kv.get("demo:" + token)); assert.equal(doc.beta, true);
+  const fb = await w.fetch(new Request("https://x/feedback", { method: "POST", headers: { origin: "https://tiger.jleemedia.co.kr", "content-type": "application/json", "X-Access-Code": token }, body: JSON.stringify({ stars: 5, text: "티아 재밌어요", where: "lesson" }) }), benv, { waitUntil() {} });
+  assert.equal(fb.status, 200);
+  assert.equal((await call("/feedback", { stars: 4, text: "좋아요" }, tok))[0], 200);
+  assert.equal((await call("/feedback", {}, tok))[0], 400);
+  const [s1, d1] = await call("/admin?fb=1", null, "ADM1"); assert.equal(s1, 200);
+  assert.ok(d1.feedback.some(x => x.text === "티아 재밌어요" && x.name === "체험") && d1.feedback.some(x => x.text === "좋아요"));
+  assert.ok(!JSON.stringify(d1.feedback).includes("테스트\""), "학생 이름은 저장 안 함");
 });
 
 await t("AI·음성 업체가 바쁘면(429·529) 잠깐 쉬고 다시 시도, 바쁨 횟수는 /health 에 나옴", async () => {

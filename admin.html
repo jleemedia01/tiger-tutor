@@ -65,7 +65,7 @@ h2{font:400 22px Jua,sans-serif;margin:0 0 8px}
 <script src="config.js?v=3"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215033000";
+const APPV="20261215034500";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -109,6 +109,14 @@ function draw(d){LAST=d;const box=$("list");box.textContent="";let tot={};
   {const au=el("details",{className:"box"});au.append(el("summary",{textContent:"🔒 운영자 열람 기록 (학원 화면을 대신 연 기록)"}));const ul=el("div",{className:"note"});au.append(ul);
     au.ontoggle=async()=>{if(!au.open)return;ul.textContent="불러오는 중…";try{const r=await apiFetch("/admin-data?audit=1",{headers:H()});const d=await r.json();ul.textContent="";(d.audit||[]).forEach(x=>ul.append(el("div",{textContent:`${new Date(x.at).toLocaleString("ko-KR")} · ${x.name} · ${x.m} ${x.path}`})));if(!(d.audit||[]).length)ul.textContent="기록이 없어요."}catch(e){ul.textContent="불러오지 못했어요."}};
     setTimeout(()=>box.prepend(au),0)}
+  {const fb=el("details",{className:"box"});fb.append(el("summary",{textContent:"💬 베타 의견 · 체험 사용 현황"}));const ul=el("div");fb.append(ul);
+    fb.ontoggle=async()=>{if(!fb.open)return;ul.textContent="불러오는 중…";try{const r=await apiFetch("/admin-data?fb=1",{headers:H()});const d=await r.json();ul.textContent="";
+      ul.append(el("p",{className:"note",textContent:d.betaOn?"베타 체험 켜짐: 체험 아이디 60일 유지, 하루 상한(대화 40번 등). 끄려면 GitHub Secrets/변수 BETA=0":"베타 체험 꺼짐(원래 4시간 체험)"}));
+      const t=el("table",{style:"width:100%;border-collapse:collapse;font-size:14px;margin:6px 0"});t.append(el("tr",{},...["날짜","체험한 사람","대화","강의","말하기"].map(h=>el("th",{textContent:h,style:"text-align:left;border-bottom:1px solid #ddd;padding:4px"}))));
+      (d.beta||[]).forEach(x=>t.append(el("tr",{},...[x.day,x.testers,x.chat,x.lesson,x.check].map(v=>el("td",{textContent:String(v),style:"padding:4px;border-bottom:1px solid #f0f0f0"})))));ul.append(t);
+      const avg=(d.feedback||[]).filter(x=>x.stars),av=avg.length?(avg.reduce((a,x)=>a+x.stars,0)/avg.length).toFixed(1):"-";ul.append(el("p",{textContent:`의견 ${(d.feedback||[]).length}개 · 평균 별점 ${av}`}));
+      (d.feedback||[]).forEach(x=>ul.append(el("div",{className:"note",style:"padding:6px 0;border-bottom:1px solid #eee",textContent:`${new Date(x.at).toLocaleString("ko-KR")} · ${x.name||""} · ${"⭐".repeat(x.stars||0)} ${x.text||""}${x.where?` (${x.where})`:""}`})))}catch(e){ul.textContent="불러오지 못했어요."}};
+    setTimeout(()=>box.prepend(fb),0)}
   d.academies.forEach(a=>{Object.entries(a.month||{}).forEach(([k,v])=>tot[k]=(tot[k]||0)+v);
     const c=el("div",{className:"box"+(a.active===false?" off":"")});
     c.append(el("div",{className:"row",style:"align-items:center"},el("h2",{textContent:a.name,style:"flex:1;margin:0"}),el("span",{className:"tag",textContent:a.active===false?"중지":(a.until?`~${a.until}`:"이용 중")})));
