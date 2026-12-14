@@ -295,7 +295,7 @@ await t("숙제 사진 채점: 학생만, 결과만 저장(사진 X), 출석부 
   assert.equal((await call("/hw", { imgs: [img] }, "TCHFAKE1"))[0], 403);
   assert.equal((await call("/hw", { imgs: ["data:text/html;base64,AAAA"] }, tok))[0], 400);
   const [s1, d1] = await call("/hw", { imgs: [img, img], note: "워크북 12쪽" }, tok);
-  assert.equal(s1, 200); assert.equal(d1.rec.score, 50); assert.equal(d1.rec.wrong, 1); assert.match(d1.rec.summary, /티아|Tia/);
+  assert.equal(s1, 200); assert.equal(d1.rec.score, 75); assert.equal(d1.rec.wrong, 1); assert.match(d1.rec.summary, /티아|Tia/);
   const [, d2] = await call("/hw", { imgs: [img], note: "흐림" }, tok); assert.equal(d2.ok, false);
   await Promise.all(pend.splice(0));
   const [, L] = await call("/students", null, "TCHFAKE1"); const me = L.students.find(x => x.name === "테스트");

@@ -1231,9 +1231,10 @@ JSON {"answer":"...","handoff":false}`, 600);
           body: JSON.stringify({ model: env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: 1500,
             tools: [{ name: "grade", description: "숙제 채점 결과", input_schema: { type: "object", properties: {
               ok: { type: "boolean", description: "영어 숙제 사진이 맞고 읽을 수 있으면 true" },
+              score: { type: "integer", description: "0~100, 맞은 비율" },
+              summary_ko: { type: "string", description: "학생에게 하는 한두 문장 총평" },
               items: { type: "array", items: { type: "object", properties: { no: { type: "string" }, answer: { type: "string" }, right: { type: "boolean" }, fix: { type: "string", description: "틀렸을 때 바른 답" }, why_ko: { type: "string", description: "틀렸을 때 짧은 이유" } } } },
-              summary_ko: { type: "string", description: "items 채점 결과와 정확히 맞는 한두 문장 총평(맞은 개수를 말하려면 items에서 세어서)" },
-              tip_ko: { type: "string", description: "다음에 조심할 점 한 문장" } }, required: ["ok", "items", "summary_ko"] } }],
+              tip_ko: { type: "string", description: "다음에 조심할 점 한 문장" } }, required: ["ok", "score", "summary_ko", "items"] } }],
             tool_choice: { type: "tool", name: "grade" },
             messages: [{ role: "user", content: [...imgs.map(m => ({ type: "image", source: { type: "base64", media_type: "image/" + m[1], data: m[2] } })),
               { type: "text", text: `너는 중학생 영어 선생님 "티아"야. 사진은 학생이 푼 영어 숙제(문제집·학습지·영작)야. 문제마다 학생 답이 맞았는지 채점해.
@@ -1248,7 +1249,7 @@ JSON {"answer":"...","handoff":false}`, 600);
       } catch (e) { return json({ error: "busy", detail: "티아가 잠깐 바빠요. 잠시 뒤 다시 내 주세요" }, 503, cors); }
       if (!out.ok) return json({ ok: false, detail: clean(TIA(String(out.summary_ko || "사진이 잘 안 보여요. 밝은 곳에서 다시 찍어 주세요")), 300) }, 200, cors);
       const items = (Array.isArray(out.items) ? out.items : []).slice(0, 40).map(x => ({ no: clean(String(x.no || ""), 12), answer: clean(String(x.answer || ""), 120), right: !!x.right, fix: clean(String(x.fix || ""), 160), why: clean(String(x.why_ko || ""), 160) }));
-      const rec = { at: Date.now(), day, score: items.length ? Math.round(100 * items.filter(x => x.right).length / items.length) : 0, n: items.length, wrong: items.filter(x => !x.right).length,
+      const rec = { at: Date.now(), day, score: Math.max(0, Math.min(100, Math.round(+out.score || 0))), n: items.length, wrong: items.filter(x => !x.right).length,
         summary: clean(TIA(String(out.summary_ko || "")), 300), tip: clean(TIA(String(out.tip_ko || "")), 200), items, note: clean(String(b.note || ""), 120) };
       const hk = `hw:${aid}:${student}:${day.slice(0, 7)}`, L = (await env.DATA.get(hk, "json")) || [];
       L.unshift(rec); await env.DATA.put(hk, JSON.stringify(L.slice(0, 40)));
