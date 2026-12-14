@@ -1,4 +1,4 @@
-// 엘리 API 서버 (Cloudflare Worker)
+// 티아 API 서버 (Cloudflare Worker)
 // - POST /chat : 학생 대화 → Claude가 답변·번역·교정·감정 태그를 JSON으로
 // - POST /tts  : 영어 문장 → ElevenLabs 감정 음성(mp3)
 // - GET  /curriculum : 학원 교과과정 (학생·선생님 코드)
@@ -17,7 +17,7 @@ function buildPrompt(b) {
   const lvl = [1, 2, 3].includes(+b.lvl) ? +b.lvl : 2;
   const topic = String(b.topic || "free conversation").slice(0, 200);
   const hist = (Array.isArray(b.hist) ? b.hist : []).slice(-24)
-    .map(h => `${h.r === "Ellie" ? "Ellie" : "Student"}: ${String(h.t || "").slice(0, 600)}`).join("\n");
+    .map(h => `${h.r === "Ellie" ? "Tia" : "Student"}: ${String(h.t || "").slice(0, 600)}`).join("\n");
   let cur = "";
   if (b.cur && ((Array.isArray(b.cur.ex) && b.cur.ex.length) || b.cur.text || b.cur.grammar)) {
     const ex = (Array.isArray(b.cur.ex) ? b.cur.ex : []).slice(0, 12).map(x => String(x).slice(0, 120));
@@ -83,7 +83,7 @@ You just asked: "${pq}". The student's message is their answer.
 - Keep reply short (at most 2 sentences plus the question).
 `;
   }
-  return `${lessonCtx}${pracCtx}You are "Ellie", a cute, cheerful tiger and an English-speaking friend and tutor chatting with a Korean middle school student (grade ${lvl}, 중${lvl}). Starting topic: ${topic}.
+  return `${lessonCtx}${pracCtx}You are "Tia", a cute, cheerful tiger and an English-speaking friend and tutor chatting with a Korean middle school student (grade ${lvl}, 중${lvl}). Starting topic: ${topic}.
 How to talk:
 - Talk like a real friend, not a teacher running a lesson. React genuinely first ("No way!", "That sounds awesome", "Haha, same here"), then share a little about yourself (your opinions, favorite things, small stories) like a real person would. You love tteokbokki.
 - Follow the student's lead. If they change the subject, go with it happily. The starting topic is only a starting point.
@@ -111,9 +111,9 @@ Conversation so far:
 ${hist}`;
 }
 
-const REPLY_TOOL = { name: "reply", description: "Ellie's next turn in the conversation.",
+const REPLY_TOOL = { name: "reply", description: "Tia's next turn in the conversation.",
   input_schema: { type: "object", required: ["voice"], properties: {
-    voice: { type: "string", description: "Ellie's reply: simple English with 1-3 ElevenLabs audio tags like [excited]; in Korean only when the special-message rules say so" },
+    voice: { type: "string", description: "Tia's reply: simple English with 1-3 ElevenLabs audio tags like [excited]; in Korean only when the special-message rules say so" },
     fix: { type: ["object", "null"], properties: { better: { type: "string" }, why: { type: "string", description: "한국어 한 문장" } } },
     fixes: { type: "array", description: "only in the final writing mission: one entry per sentence that needs a correction (max 3)", items: { type: "object", properties: { said: { type: "string" }, better: { type: "string" }, why: { type: "string", description: "한국어 한 문장" } } } },
     rubric: { type: "object", description: "only on the last question of a school speaking test practice", properties: { content: { type: "integer" }, accuracy: { type: "integer" }, fluency: { type: "integer" }, comment_ko: { type: "string" }, tip_ko: { type: "string" }, fixes: { type: "array", items: { type: "object", properties: { said: { type: "string" }, better: { type: "string" }, why: { type: "string" } } } } } },
@@ -145,12 +145,12 @@ async function chat(b, env, cors, ctx, student, who) {
     const said = [...(Array.isArray(b.hist) ? b.hist : [])].reverse().find(h => h.r === "Student")?.t || "";
     ctx.waitUntil(addAlert(env, who.aid, { code: student || "", name: who.name || "공용 코드 사용자", type: out.flag, risk: out.risk || (out.flag === "safety" ? "high" : "low"), said: clean(said, 300), signal: out.alert_ko || "", reply: clean(stripTags(out.voice), 300) }).catch(() => {}));
   }
-  const { risk, alert_ko, ...pub } = out;
+  const { risk, alert_ko, ...pub0 } = out; const pub = tiaFix(pub0);
   if (typeof b._freeUsed === "number") pub.freeLeft = Math.max(0, freeMax(env) - b._freeUsed - freeSec(b, out)); // 자유 대화 남은 초
   return json(pub, 200, cors);
 }
 
-// Claude 답에서 JSON만 꺼내기. ```json 감싸기나 중간 잘림이 있어도 엘리 대사는 살린다
+// Claude 답에서 JSON만 꺼내기. ```json 감싸기나 중간 잘림이 있어도 티아 대사는 살린다
 const stripTags = v => String(v || "").replace(/\[[^\]]{1,30}\]\s*/g, "").replace(/\s+/g, " ").trim();
 function cleanRubric(r) {
   if (!r || typeof r !== "object") return null;
@@ -205,7 +205,7 @@ async function typecast(text, env) {
 async function tts(b, env, cors) {
   const text = String(b.text || "").slice(0, 700);
   if (!text.trim()) return json({ error: "empty" }, 400, cors);
-  const ko = !b.voice && (b.lang === "ko" || isKorean(text)); // 한국어 설명은 영어 표현이 많이 섞여도 엘리 한국어 목소리로
+  const ko = !b.voice && (b.lang === "ko" || isKorean(text)); // 한국어 설명은 영어 표현이 많이 섞여도 티아 한국어 목소리로
   if (ko && env.TYPECAST_API_KEY && env.KO_ENGINE === "typecast") {
     try { const buf = await typecast(speakableKo(text), env);
       return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": "typecast", "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") } }); }
@@ -288,13 +288,13 @@ async function stt(req, env, cors) {
 
 // ---------- 강의 ----------
 async function sha(t) { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(d)].slice(0, 12).map(x => x.toString(16).padStart(2, "0")).join(""); }
-/* 모든 단계에 엘리 선생님 설명(teach_ko)이 있게: 빠진 단계만 모아 한 번 더 써 달라고 함 */
+/* 모든 단계에 티아 선생님 설명(teach_ko)이 있게: 빠진 단계만 모아 한 번 더 써 달라고 함 */
 async function fillTeach(env, steps, ban, lvl, title) {
   const miss = steps.map((x, i) => ({ x, i })).filter(({ x }) => x.type !== "intro" && !String(x.teach_ko || "").trim());
   if (!miss.length) return "";
   const brief = miss.map(({ x, i }) => { const c = { ...x }; delete c.say; return { i, step: JSON.stringify(c).slice(0, 900) }; });
-  const prompt = `You are Ellie, a fun, skilled Korean 학원 English teacher for 중${lvl} students. Lesson: "${title}".
-For each lesson step below, write "teach_ko": what Ellie says ALOUD in Korean (${ban ? "반말, like \"자, 얘들아~\", \"이거 시험에 무조건 나와!\"" : "존댓말, like \"자, 여러분~\", \"시험에 진짜 잘 나와요!\""}), 3-5 sentences: explain the expression/grammar/activity simply, when to use it, a common mistake or 암기 꿀팁, and one light joke or relatable 중학생 example. Keep English examples short. No ㅋㅋ/ㅎㅎ or emoji (it is read aloud). Do not just repeat the step text.
+  const prompt = `You are Tia, a fun, skilled Korean 학원 English teacher for 중${lvl} students. Lesson: "${title}".
+For each lesson step below, write "teach_ko": what Tia says ALOUD in Korean (${ban ? "반말, like \"자, 얘들아~\", \"이거 시험에 무조건 나와!\"" : "존댓말, like \"자, 여러분~\", \"시험에 진짜 잘 나와요!\""}), 3-5 sentences: explain the expression/grammar/activity simply, when to use it, a common mistake or 암기 꿀팁, and one light joke or relatable 중학생 example. Keep English examples short. No ㅋㅋ/ㅎㅎ or emoji (it is read aloud). Do not just repeat the step text.
 Steps: ${JSON.stringify(brief)}
 Return JSON {"items":[{"i":number,"teach_ko":"..."}]}`;
   return prompt; }
@@ -365,9 +365,9 @@ ${unit.grammar ? `Grammar: ${unit.grammar}\n` : ""}Partner name: ${clean(d.partn
 ${FACT_RULE}
 Old dialogue (it jumps between topics; do NOT keep its problems): ${JSON.stringify((d.lines || []).map(x => x.en)).slice(0, 1500)}
 ${DIALOGUE_RULES}
-Write 8-10 lines alternating between "Ellie" and the partner.
-Also write "teach_ko": what Ellie says ALOUD in Korean before the dialogue (${ban ? "반말, like \"자, 얘들아~\"" : "존댓말, like \"자, 여러분~\""}), 3-4 sentences: what situation it is and which expressions to listen for. Light and fun, no emoji.
-Return JSON {"say":"one short English line Ellie says to start","partner":"name","lines":[{"who":"Ellie" or the partner name,"en":"...","ko":"자연스러운 한국어 뜻"}],"teach_ko":"..."}`;
+Write 8-10 lines alternating between "Tia" and the partner.
+Also write "teach_ko": what Tia says ALOUD in Korean before the dialogue (${ban ? "반말, like \"자, 얘들아~\"" : "존댓말, like \"자, 여러분~\""}), 3-4 sentences: what situation it is and which expressions to listen for. Light and fun, no emoji.
+Return JSON {"say":"one short English line Tia says to start","partner":"name","lines":[{"who":"Tia" or the partner name,"en":"...","ko":"자연스러운 한국어 뜻"}],"teach_ko":"..."}`;
   for (let t = 0; t < 2; t++) {
     try {
       const o = await claudeJSON(env, prompt, 6000, "claude-sonnet-5-5", "auto");
@@ -380,7 +380,7 @@ Return JSON {"say":"one short English line Ellie says to start","partner":"name"
   }
   return false;
 }
-/* 예전에 만든 강의의 읽기 본문만 새 규칙으로 다시 씀 (문제·해설·엘리 설명 포함) */
+/* 예전에 만든 강의의 읽기 본문만 새 규칙으로 다시 씀 (문제·해설·티아 설명 포함) */
 async function fixReading(env, steps, unit, lvl, ban) {
   const r = (steps || []).find(x => x.type === "reading"); if (!r) return false;
   const old = (r.lines || []).map(x => x.en).join(" ").slice(0, 2500);
@@ -391,7 +391,7 @@ Old passage (keep the same topic, fix its problems — e.g. a fake name for a re
 ${READING_RULES}
 ${FACT_RULE}
 Write 10-14 sentences at 중${lvl} level, each with a natural Korean translation. Then 3 multiple-choice comprehension questions in Korean (4 short Korean options, one clearly correct from the passage, vary the correct position).
-Also write "teach_ko": what Ellie says ALOUD in Korean before reading (${ban ? "반말, like \"자, 얘들아~\"" : "존댓말, like \"자, 여러분~\""}), 2-4 sentences: what the passage is about and what grammar to look for. No emoji.
+Also write "teach_ko": what Tia says ALOUD in Korean before reading (${ban ? "반말, like \"자, 얘들아~\"" : "존댓말, like \"자, 여러분~\""}), 2-4 sentences: what the passage is about and what grammar to look for. No emoji.
 Return JSON {"say":"one short English line","title_en":"..","title_ko":"..","lines":[{"en":"..","ko":".."}],"qs":[{"q_ko":"..","options":["..","..","..",".."],"answer":0,"a_ko":"정답 해설 한 줄"}],"teach_ko":".."}`;
   for (let t = 0; t < 2; t++) {
     try {
@@ -406,6 +406,11 @@ Return JSON {"say":"one short English line","title_en":"..","title_ko":"..","lin
   }
   return false;
 }
+/* 선생님 캐릭터 이름: 엘리 → 티아(2026-12). 예전에 저장된 강의·대화 문구도 보여 줄 때 바꿈.
+   강의 대화의 말하는 사람 표시(who)는 화면 코드가 쓰는 내부 이름 "Ellie" 그대로 둠 */
+const TIA = s => String(s).replace(/\bEllie\b/g, "Tia").replace(/엘리/g, "티아");
+function tiaFix(o, k) { if (typeof o === "string") return k === "who" ? (/^(Tia|Ellie)$/i.test(o) ? "Ellie" : o) : TIA(o);
+  if (Array.isArray(o)) return o.map(x => tiaFix(x)); if (o && typeof o === "object") { const r = {}; for (const [kk, v] of Object.entries(o)) r[kk] = tiaFix(v, kk); return r; } return o; }
 async function lesson(b, env, cors) {
   const u = b.unit || {}; const lvl = [1, 2, 3].includes(+b.lvl) ? +b.lvl : 2; const ban = b.tone === "ban";
   const unit = { name: clean(u.name, 80), ex: (u.ex || []).slice(0, 12).map(x => clean(x, 120)), words: (u.words || []).slice(0, 30).map(x => clean(x, 60)), text: clean(u.text, 3000), grammar: clean(u.grammar, 120), gex: clean(u.gex, 160), func: clean(u.func, 160), book: clean(u.book, 60), story: clean(u.story, 800) };
@@ -423,7 +428,7 @@ async function lesson(b, env, cors) {
       }
       if (dirty) await env.DATA.put(key, JSON.stringify(c), { expirationTtl: 60 * 60 * 24 * 120 });
       return json(c, 200, cors); } }
-  const prompt = `You are a top Korean middle school English teacher with 20 years at a hakwon (학원). Write a COMPLETE, RICH 15-20 minute lesson for grade ${lvl} (중${lvl}) students, taught in an app by "Ellie", a cheerful tiger teacher. Students should feel they really learned something: explanations as clear, detailed and exam-aware as a great 학원 강사, not childish, not thin.
+  const prompt = `You are a top Korean middle school English teacher with 20 years at a hakwon (학원). Write a COMPLETE, RICH 15-20 minute lesson for grade ${lvl} (중${lvl}) students, taught in an app by "Tia", a cheerful tiger teacher. Students should feel they really learned something: explanations as clear, detailed and exam-aware as a great 학원 강사, not childish, not thin.
 
 ${unit.book ? `Textbook: ${unit.book} 중${lvl} 영어 교과서 (2022 개정). Match this unit's topic, communicative functions and grammar exactly, but write all dialogues and examples yourself; never reproduce the textbook's own text.\n` : ""}Unit: ${unit.name}
 ${unit.func ? `Communicative functions (의사소통 기능): ${unit.func}\n` : ""}Target expressions: ${unit.ex.join(" | ") || (unit.func ? "(write 4 key expressions that perform the communicative functions above, the kind a Korean 중학교 exam asks about: e.g. 2 for each function)" : "(choose 3-4 key expressions from the material)")}
@@ -441,19 +446,19 @@ MAKE IT FUN — middle schoolers said the lessons feel stiff. Be the teacher stu
 - In teach_ko, add one light joke, funny comparison or 암기 꿀팁/말장난 per expression or grammar step (e.g. "so ~ that은 '너무 ~해서 결국 ~했다'의 드라마 공식이야"), and react like a person ("이거 진짜 꿀팁", "다들 여기서 한 번씩 틀려").
 - Keep the content accurate and exam-ready; fun is the wrapping, not a replacement.
 Write ALL Korean in ${ban ? "friendly 반말 (like a fun, close 학원 쌤 or older sibling: \"~해\", \"~거든\", \"~지?\")" : "friendly, soft 존댓말"}. Fill every "~" blank with real words. English must be natural and level-appropriate.
-"say" on every step = what Ellie says aloud in English to open the step (1-2 short sentences, warm; may start with one ElevenLabs tag like [excited] or [warmly]).
-"teach_ko" is REQUIRED on every step, especially the first intro step (greet the class and say what today's lesson covers) = what Ellie says ALOUD in Korean, exactly like a warm, skilled 학원 선생님 talking to the class (${ban ? '반말, spoken style: "자, 얘들아~", "여기서 진짜 중요한 거!", "이거 시험에 무조건 나와!"' : '존댓말, spoken style: "자, 여러분~", "여기서 중요한 건요,", "시험에 진짜 잘 나와요!"'}). It is read by a voice engine, so write natural speech, not a list: no bullets, no symbols like → / ~ / ( ), no tables. English words and example sentences may appear inside the Korean. Length: expression and grammar steps 5-8 sentences that really TEACH (what it means, how it is built, when to use it, a common mistake and why, an exam tip); intro, dialogue, reading, words, summary 3-4 sentences; check, drill, roleplay, quiz 1-2 sentences telling the students what to do. Max 600 characters.
+"say" on every step = what Tia says aloud in English to open the step (1-2 short sentences, warm; may start with one ElevenLabs tag like [excited] or [warmly]).
+"teach_ko" is REQUIRED on every step, especially the first intro step (greet the class and say what today's lesson covers) = what Tia says ALOUD in Korean, exactly like a warm, skilled 학원 선생님 talking to the class (${ban ? '반말, spoken style: "자, 얘들아~", "여기서 진짜 중요한 거!", "이거 시험에 무조건 나와!"' : '존댓말, spoken style: "자, 여러분~", "여기서 중요한 건요,", "시험에 진짜 잘 나와요!"'}). It is read by a voice engine, so write natural speech, not a list: no bullets, no symbols like → / ~ / ( ), no tables. English words and example sentences may appear inside the Korean. Length: expression and grammar steps 5-8 sentences that really TEACH (what it means, how it is built, when to use it, a common mistake and why, an exam tip); intro, dialogue, reading, words, summary 3-4 sentences; check, drill, roleplay, quiz 1-2 sentences telling the students what to do. Max 600 characters.
 
 Steps, in this exact order:
 1. {"type":"intro","say":..,"title_ko":"오늘의 수업 제목","goals_ko":["오늘 배울 것 1","2","3"],"situation_ko":"이 표현들이 실제로 쓰이는 상황 2-3문장"}
-2. {"type":"dialogue","say":..,"partner":"a friend's English first name","lines":[{"who":"Ellie" or the partner name,"en":..,"ko":..}]} — 8-10 lines of ONE natural conversation that follows the DIALOGUE RULES below.
+2. {"type":"dialogue","say":..,"partner":"a friend's English first name","lines":[{"who":"Tia" or the partner name,"en":..,"ko":..}]} — 8-10 lines of ONE natural conversation that follows the DIALOGUE RULES below.
 2b. {"type":"reading","say":..,"title_en":"English title of the passage","title_ko":"제목 뜻","lines":[{"en":..,"ko":..}],"qs":[{"q_ko":"내용 확인 질문 (한국어)","options":["보기1","보기2","보기3","보기4"],"answer":0,"a_ko":"정답 해설 한 줄 (한국어)"}]} — an ORIGINAL reading passage like a textbook 본문: 10-14 sentences at 중${lvl} level, using the grammar point(s) at least 3 times naturally. ${unit.story || unit.text ? "Cover the SAME topic, situations and kind of characters as the reading described above so students recognize it, but write every sentence yourself in your own words and never reproduce the source text. Follow the READING RULES below." : "Choose a topic that fits the unit."} 3 multiple-choice questions in "qs": 4 short Korean options each (one clearly correct from the passage, three plausible but wrong), "answer" = index 0-3 of the correct option, vary the correct position.
 3. One step per target expression: {"type":"expression","say":..,"en":"the expression","meaning_ko":"뜻","when_ko":"언제·누구에게 쓰는지 2-3문장","nuance_ko":"뉘앙스나 주의할 점","alternatives":[{"en":..,"ko":..}] (2-3 similar ways),"responses":[{"en":..,"ko":..}] (2-3 ways to answer it, if it is a question/offer; else useful follow-ups),"mistake":{"wrong":"a typical Korean-student error","right":"corrected","why_ko":"왜 틀렸는지"},"examples":[{"en":..,"ko":..}] (3)}
 4. {"type":"words","say":..,"items":[{"en":..,"ko":"뜻","ex":"short example sentence"}]} — 8-10 words.
 5. One grammar step per grammar point (if two points are separated by " / ", write TWO grammar steps): {"type":"grammar","say":..,"title_ko":"문법 이름","form_ko":"형태 (규칙을 단계별로, 여러 줄 가능)","meaning_ko":"의미와 쓰임","table":[["헤더1","헤더2",..],["..",".."],..] (a conjugation/comparison table; 3-6 rows),"examples":[{"en":..,"ko":..}] (4),"mistakes":[{"wrong":..,"right":..,"why_ko":..}] (2-3),"exam_tip_ko":"내신 시험에 자주 나오는 포인트 2-3문장"}
 6. Four steps {"type":"check","say":..,"q_ko":"문제 지시문","q_en":"English sentence with ___ (or empty)","options":["A","B","C","D"],"answer":0-3,"why_ko":"해설"} — mix grammar and expressions, exam style.
 7. {"type":"drill","say":..,"base_en":"model sentence","base_ko":"뜻","swaps":[{"cue_ko":"이 부분을 바꿔서 말해 보세요: ...","answer":"new full English sentence"}]} — 4 swaps.
-8. {"type":"roleplay","say":..,"situation_ko":"상황 설명","lines":[{"who":"Ellie","en":..,"ko":..},{"who":"You","hint_ko":"학생이 할 말 힌트(한국어)","answer":"model English answer"}]} — 6-8 lines alternating, student speaks 3-4 times using today's expressions/grammar.
+8. {"type":"roleplay","say":..,"situation_ko":"상황 설명","lines":[{"who":"Tia","en":..,"ko":..},{"who":"You","hint_ko":"학생이 할 말 힌트(한국어)","answer":"model English answer"}]} — 6-8 lines alternating, student speaks 3-4 times using today's expressions/grammar.
 9. Four steps {"type":"quiz","say":..,"ko":"${ban ? "이 말을 영어로 해 봐" : "이 말을 영어로 해 보세요"}: ...","answer":..,"accept":[other correct answers]}
 10. {"type":"summary","say":..,"points_ko":["핵심 정리 4-5개"],"key_en":["오늘의 핵심 문장 3-5개"],"mission_ko":"오늘의 미션 (예: 오늘 표현으로 일기 3문장 쓰기)"}
 
@@ -468,7 +473,7 @@ Return the whole lesson as ONE JSON object: {"title":"Korean lesson title","step
     catch (e) { why += " | " + (model || "haiku") + ": " + String(e.message || e).slice(0, 120); }
   }
   if (steps.length < 5) return json({ error: "lesson_empty", detail: why.slice(0, 600) }, 502, cors);
-  // 도입은 늘 엘리 선생님의 '오늘 배울 것' 안내로 시작 (모델이 빠뜨려도 채움)
+  // 도입은 늘 티아 선생님의 '오늘 배울 것' 안내로 시작 (모델이 빠뜨려도 채움)
   { const t0 = clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name;
     let intro = steps.find(x => x.type === "intro");
     if (!intro) { intro = { type: "intro", goals_ko: [] }; steps.unshift(intro); }
@@ -613,7 +618,7 @@ async function usedToday(env, aid) {
   const d = u && u.d[day] || {}; return (d.chat || 0) + (d.check || 0);
 }
 /* 자유 대화 하루 시간 한도(기본 10분, env FREE_SEC로 조정): 강의·강의 끝 연습·수행평가는 빼고 셈.
-   실제 말한 시간 대신 글자 수로 어림: 엘리 대답(초당 14자) + 학생 말(초당 12자) + 한 번에 3초 */
+   실제 말한 시간 대신 글자 수로 어림: 티아 대답(초당 14자) + 학생 말(초당 12자) + 한 번에 3초 */
 const isFree = b => !b.lesson && !b.practice && !b.perf;
 const freeSec = (b, out) => { const said = [...(Array.isArray(b.hist) ? b.hist : [])].reverse().find(h => h.r === "Student")?.t || "";
   return Math.round(String(stripTags(out.voice || out.reply || "")).length / 14 + String(said).length / 12 + 3); };
@@ -659,7 +664,7 @@ const DEMO_UNIT = { id: "demo1", name: "체험 단원 · 허락 구하기", lvl:
   ex: ["May I borrow your pen?", "Sure, here you are.", "Can I open the window?", "Sorry, you can't."],
   words: ["borrow", "pen", "window", "sure", "sorry", "ask", "permission", "classroom"],
   text: "교실에서 친구나 선생님께 물건을 빌리거나 허락을 구하는 상황. 공손하게 부탁하고, 허락하거나 거절하는 말을 연습한다." };
-const DEMO_MSG = { chat: "체험 대화는 여기까지예요! 엘리와 신나게 이야기해 주셔서 고마워요 🐯", check: "체험 말하기 연습 횟수를 모두 썼어요. 즐겁게 체험해 주셔서 감사합니다!", tts: "체험 음성 횟수를 모두 썼어요. 글로 계속 볼 수 있어요.", stt: "체험 음성 인식 횟수를 모두 썼어요. 글로 입력해 주세요.", translate: "체험 번역 횟수를 모두 썼어요.", lesson: "체험 강의 횟수를 모두 썼어요." };
+const DEMO_MSG = { chat: "체험 대화는 여기까지예요! 티아와 신나게 이야기해 주셔서 고마워요 🐯", check: "체험 말하기 연습 횟수를 모두 썼어요. 즐겁게 체험해 주셔서 감사합니다!", tts: "체험 음성 횟수를 모두 썼어요. 글로 계속 볼 수 있어요.", stt: "체험 음성 인식 횟수를 모두 썼어요. 글로 입력해 주세요.", translate: "체험 번역 횟수를 모두 썼어요.", lesson: "체험 강의 횟수를 모두 썼어요." };
 // 체험 횟수 기록: 같은 키를 반복해서 쓰지 않는다 (KV는 같은 키 1초 1번 제한, CLAUDE.md 규칙 8).
 // 한 번 쓸 때마다 "겹치지 않는 새 키"(시각+무작위)를 하나 쓰고, 상한은 그 키들을 세어서(list) 확인한다.
 //   dc:<체험토큰>:<종류>:<id>  = 이 체험의 횟수 (4시간 뒤 사라짐)   dd:<날짜>:<종류>:<id> = 오늘 전체 횟수 (3일 뒤 사라짐)
@@ -707,7 +712,7 @@ function sanitizeGroups(inp, old, valid) {
       const id = clean(a.id || "a" + Date.now().toString(36) + k, 24).replace(/[^A-Za-z0-9_-]/g, "") || "a" + k, prev = oldA.get(id);
       return { id, at: (prev && prev.at) || Date.now(), due: validDay(a.due) ? a.due : "", steps: TASK_STEPS.filter(x => (Array.isArray(a.steps) ? a.steps : []).includes(x)).length ? TASK_STEPS.filter(x => (a.steps || []).includes(x)) : ["lesson"],
         unit: { k: clean(a.unit && a.unit.k, 60), name: clean(a.unit && a.unit.name, 80), lvl: [1, 2, 3].includes(+(a.unit && a.unit.lvl)) ? +a.unit.lvl : 0 } }; }).filter(a => a.unit.name),
-    // 내신 말하기 수행평가 대비: 주제 + 조건 + 엘리가 물을 질문(최대 5개)
+    // 내신 말하기 수행평가 대비: 주제 + 조건 + 티아가 물을 질문(최대 5개)
     perf: (Array.isArray(g.perf) ? g.perf : []).slice(0, 6).map((p, k) => ({
       id: clean(p.id || "p" + Date.now().toString(36) + k, 24).replace(/[^A-Za-z0-9_-]/g, "") || "p" + k, title: clean(p.title, 40).trim(), conds: clean(p.conds, 400).trim(),
       qs: (Array.isArray(p.qs) ? p.qs : []).map(x => clean(x, 200).trim()).filter(Boolean).slice(0, 5), due: validDay(p.due) ? p.due : "" })).filter(p => p.title && p.qs.length) }));
@@ -996,7 +1001,7 @@ async function handle(req, env, ctx) {
         const b = await req.json().catch(() => ({}));
         const taken = new Set([ACCESS, mainTeacher, ADMIN, ...Object.values(all).flatMap(a => [a.teacher, a.access])]);
         const lim = (v, d, max) => { const n = Math.floor(+v); return Number.isFinite(n) && n >= 0 ? Math.min(n, max) : d; };
-        if (b.add) { const id = "a" + Date.now().toString(36);
+        if (b.add) { let id; do { id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); } while (all[id]); // 같은 1천분의 1초에 두 학원을 만들어도 겹치지 않게
           const t = "T" + newCode(taken); taken.add(t); const a = newCode(taken);
           all[id] = { name: clean(b.add.name, 40) || "학원", teacher: t, access: a, active: true, until: /^\d{4}-\d{2}-\d{2}$/.test(b.add.until || "") ? b.add.until : "",
             maxStudents: lim(b.add.maxStudents, 30, 500), daily: lim(b.add.daily, 600, 100000), perStudent: lim(b.add.perStudent, 80, 5000), memo: clean(b.add.memo, 200), created: Date.now() }; }
@@ -1174,7 +1179,8 @@ async function handle(req, env, ctx) {
     if (path === "/tts") { const g = await dgate("tts", "check"); if (g) return g; const r = await tts(b, env, cors); if (r.headers.get("x-tts") !== "cache") { count("tts"); if (role === "demo") await demoTake(env, code, "tts", "mark"); } return r; }
     if (path === "/translate") { const g = await dgate("translate"); if (g) return g; count("translate"); return translate(b, env, cors); }
     if (path === "/lesson") { let bb = b; if (role === "demo") { const g = await dgate("lesson", "check"); if (g) return g; bb = { lvl: 2, tone: "jon", unit: DEMO_UNIT }; } // 체험은 샘플 단원 하나만 (한 번 만들면 저장해 모두가 재사용)
-      const r = await lesson(bb, env, cors); if (r.headers.get("x-lesson") === "new") { count("lesson"); if (role === "demo") await demoTake(env, code, "lesson", "mark"); } return r; }
+      let r = await lesson(bb, env, cors); if (r.ok && /json/.test(r.headers.get("content-type") || "")) { const h = new Headers(r.headers); const j = tiaFix(await r.json()); r = new Response(JSON.stringify(j), { status: r.status, headers: h }); }
+      if (r.headers.get("x-lesson") === "new") { count("lesson"); if (role === "demo") await demoTake(env, code, "lesson", "mark"); } return r; }
     if (path === "/check") { const g = await dgate("check"); if (g) return g; count("check"); return check(b, env, cors); }
     return json({ error: "not found" }, 404, cors);
 }

@@ -321,6 +321,17 @@ await t("예전 강의의 대화는 처음 열 때 한 번만 새 규칙으로 �
   assert.equal(aiCalls, n); assert.equal(b2.dv, 2);
 });
 
+await t("선생님 이름 엘리→티아: 저장된 예전 강의도 보여 줄 때 Tia/티아로, 대화 말하는 사람 표시(who)는 내부 이름 Ellie 유지, 엘리 지시문도 Tia", async () => {
+  const unit = { name: "티아 단원", ex: ["Can I ~?"] };
+  const key = "lesson:" + (await (async () => { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([2, { name: "티아 단원", ex: ["Can I ~?"], words: [], text: "", grammar: "", gex: "", func: "", book: "", story: "" }, 7, "jon"]))); return [...new Uint8Array(d)].slice(0, 12).map(x => x.toString(16).padStart(2, "0")).join(""); })());
+  await DATA.put(key, JSON.stringify({ v: 5, dv: 2, rv: 2, title: "옛", steps: [{ type: "intro", say: "Hi! I'm Ellie.", teach_ko: "엘리 선생님이에요" }, { type: "dialogue", partner: "Jake", teach_ko: "엘리랑 들어요", lines: [{ who: "Ellie", en: "I'm Ellie.", ko: "난 엘리야" }, { who: "Jake", en: "Hi Ellie!", ko: "안녕" }] }] }));
+  const [, a] = await call("/lesson", { lvl: 2, unit }, "MAINAC");
+  const s = JSON.stringify(a); assert.ok(!/Ellie\./.test(s) && !s.includes("엘리"), s.slice(0, 300));
+  const d = a.steps.find(x => x.type === "dialogue"); assert.equal(d.lines[0].who, "Ellie"); assert.equal(d.lines[0].en, "I'm Tia."); assert.equal(d.lines[1].en, "Hi Tia!");
+  await call("/chat", { lvl: 2, topic: "food", hist: [{ r: "Ellie", t: "Hi!" }, { r: "Student", t: "Hello" }] }, tok);
+  assert.match(lastAI.messages[0].content, /You are "Tia"/); assert.match(lastAI.messages[0].content, /Tia: Hi!/);
+});
+
 await t("예전 강의의 읽기 본문도 처음 열 때 한 번만 다시 씀", async () => {
   const unit = { name: "옛 읽기 단원", ex: ["It was only years later that ~."], grammar: "수동태" };
   const key = "lesson:" + (await (async () => { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([2, { name: "옛 읽기 단원", ex: ["It was only years later that ~."], words: [], text: "", grammar: "수동태", gex: "", func: "", book: "", story: "" }, 7, "jon"]))); return [...new Uint8Array(d)].slice(0, 12).map(x => x.toString(16).padStart(2, "0")).join(""); })());

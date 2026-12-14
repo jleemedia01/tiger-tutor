@@ -53,7 +53,7 @@ async function load(){
   d.append(E("h2","","선생님 한마디"));
   d.append(R.comment?E("div","cm",R.comment):E("p","none","아직 코멘트가 없어요."));
   const b=E("button","","🖨️ 인쇄 / PDF로 저장");b.onclick=()=>window.print();d.append(b);
-  d.append(E("div","ft","타이거튜터 · 엘리 선생님과 함께한 한 주 · 이 링크는 "+new Date(R.exp).toLocaleDateString("ko-KR")+"까지 열 수 있어요"));
+  d.append(E("div","ft","타이거튜터 · 티아 선생님과 함께한 한 주 · 이 링크는 "+new Date(R.exp).toLocaleDateString("ko-KR")+"까지 열 수 있어요"));
 }
 load();
 </script>
