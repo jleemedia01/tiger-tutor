@@ -461,7 +461,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261214015500";
+const APPV="20261215000500";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -552,12 +552,12 @@ function stat(t){$("stat").textContent=t}
 if(!API)stat("서버 주소(config.js)가 아직 비어 있어요");
 
 /* ---------- 소리: Web Audio로 재생하고 소리 크기로 입 움직이기 ---------- */
-let ctx=null,an=null,src=null,buf=new Uint8Array(256),level=0;
+let ctx=null,an=null,src=null,buf=new Uint8Array(256),level=0,micLv=null;
 function audioCtx(){if(!ctx){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;ctx=new C();an=ctx.createAnalyser();an.fftSize=512;an.connect(ctx.destination)}if(ctx.state==="suspended"&&!paused)ctx.resume();return ctx}
 document.addEventListener("pointerdown",audioCtx,{capture:true});
 document.addEventListener("keydown",audioCtx,{capture:true});
 function anim(){
-  if(an&&src){an.getByteTimeDomainData(buf);let s=0;for(const x of buf){const d=(x-128)/128;s+=d*d}level+=(Math.min(1,Math.sqrt(s/buf.length)*5)-level)*.5}else level*=.7;
+  if(an&&src){an.getByteTimeDomainData(buf);let s=0;for(const x of buf){const d=(x-128)/128;s+=d*d}level+=(Math.min(1,Math.sqrt(s/buf.length)*5)-level)*.5}else if(micLv!==null)level+=(micLv-level)*.5;else level*=.7;
   const now=performance.now();
   if(paused){level=0;pose("talk-closed");if(!pwrap.hidden)pSet("talk-closed");tutor.style.transform=miniT.style.transform=partnerImg.style.transform=miniPi.style.transform="";requestAnimationFrame(anim);return}
   if(talker==="partner"&&!pwrap.hidden){pose(frame(now,0));tutor.style.transform=miniT.style.transform="";
@@ -573,7 +573,7 @@ requestAnimationFrame(anim);
 
 /* 상대 캐릭터도 엘리처럼 소리 크기에 맞춰 입을 움직임 */
 let pMouth="talk-closed",pMouthAt=0,pMi=0,pBlink=0;
-function pframe(now,level){if(!src)return now<pBlink?"blink":"idle";if(level<.04)return"talk-closed";if(level<.12)return"talk-uh";
+function pframe(now,level){if(!src&&micLv===null)return now<pBlink?"blink":"idle";if(level<.04)return"talk-closed";if(level<.12)return"talk-uh";
   if(now-pMouthAt>105){pMouthAt=now;pMi=(pMi+1+(Math.random()<.3))%MOUTHS.length;pMouth=MOUTHS[pMi]}return pMouth}
 function pSet(p){const u=img(pAni,p);if(!partnerImg.src.endsWith(u)){partnerImg.src=u;miniPi.src=u}}
 (function pb(){pBlink=performance.now()+150;setTimeout(pb,2400+Math.random()*2800)})();
@@ -658,7 +658,7 @@ function caption(text,buf,id){const t=String(text).replace(/\[[^\]]*\]\s*/g,"").
   requestAnimationFrame(step)}
 function autoSpeak(v){if($("autoV").checked)speak(v)}
 $("autoV").checked=store.get("ellieAuto")==="1";$("autoV").addEventListener("change",e=>store.set("ellieAuto",e.target.checked?"1":"0"));
-function show(text,ko,v){last={text,v:v||text};say.textContent=text;if(ko){const s=document.createElement("small");s.textContent=ko;say.appendChild(s)}}
+function show(text,ko,v){if(talker==="partner"&&pAni===me&&!pwrap.hidden)meTalk(false);last={text,v:v||text};say.textContent=text;if(ko){const s=document.createElement("small");s.textContent=ko;say.appendChild(s)}}
 tutor.addEventListener("click",()=>speak(last.v));
 
 const talkMode=()=>document.body.dataset.mode==="talk";
@@ -670,7 +670,7 @@ $("topics").addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b)return;
   document.querySelectorAll("#topics button").forEach(x=>x.setAttribute("aria-pressed",x===b));
   topic=T[+b.dataset.i];hist=[{r:"Ellie",t:topic.open}];[...chat.children].forEach(x=>{if(!x.classList.contains("lesson"))x.remove()});
-  add("ai",topic.open,null,topic.ko,topic.v);show(topic.open,"주제: "+topic.k,topic.v);autoSpeak(topic.v);
+  if(!chat.querySelector(".lesson:not(.donecard)"))showMe();add("ai",topic.open,null,topic.ko,topic.v);show(topic.open,"주제: "+topic.k,topic.v);autoSpeak(topic.v);
 });
 
 /* ---------- 진도 ---------- */
@@ -845,7 +845,7 @@ $("f").addEventListener("submit",async e=>{
   e.preventDefault();audioCtx();
   const text=inp.value.trim();if(!text||busy)return;
   if(!topic){topic=T[0];hist=[];chat.querySelector(".empty")?.remove();document.querySelector('#topics button[data-i="0"]').setAttribute("aria-pressed","true")} /* 진행 중인 강의는 지우지 않음 */
-  inp.value="";add("me",text);hist.push({r:"Student",t:text});if(prac&&prac.perf&&/[A-Za-z]{2}/.test(text))prac.perf.answers.push(text.slice(0,300));
+  inp.value="";add("me",text);meSay(text);hist.push({r:"Student",t:text});if(prac&&prac.perf&&/[A-Za-z]{2}/.test(text))prac.perf.answers.push(text.slice(0,300));
   const danger=RISKY.test(text.replace(/\s+/g,""));if(danger)helpCard();
   st.s++;st.w+=(text.match(/[A-Za-z']+/g)||[]).length;report();
   busy=true;const wait=add("ai","","dots");
@@ -905,20 +905,20 @@ function recordSpeech(btn,hint){return new Promise(async(resolve,reject)=>{
   R={mr,stream,btn};mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
   let srcN=null,an2=null,spoke=false,loudAt=performance.now();const t0=performance.now();
   try{srcN=c.createMediaStreamSource(stream);an2=c.createAnalyser();an2.fftSize=1024;srcN.connect(an2)}catch(e){}
-  const buf2=new Uint8Array(1024);
+  const buf2=new Uint8Array(1024);const keepSay=[...say.childNodes].map(n=>n.cloneNode(true)),meOn=meTalk(true);if(meOn){say.textContent="🎤";say.dataset.v=""}const back=()=>{if(meOn){meTalk(false);say.replaceChildren(...keepSay)}};
   const watch=()=>{if(!R||R.mr!==mr||mr.state!=="recording")return;const now=performance.now();
-    if(an2){an2.getByteTimeDomainData(buf2);let q=0;for(const x of buf2){const d=(x-128)/128;q+=d*d}if(Math.sqrt(q/buf2.length)>.035){spoke=true;loudAt=now}}
+    if(an2){an2.getByteTimeDomainData(buf2);let q=0;for(const x of buf2){const d=(x-128)/128;q+=d*d}const rms=Math.sqrt(q/buf2.length);if(meOn)micLv=rms<.03?0:Math.min(1,rms*4);if(rms>.035){spoke=true;loudAt=now}}
     if((spoke&&now-loudAt>1800)||now-t0>30000)stopRec();else requestAnimationFrame(watch)};
-  mr.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());try{srcN&&srcN.disconnect()}catch(e){}R=null;btn.classList.remove("on");
+  mr.onstop=async()=>{micLv=null;stream.getTracks().forEach(t=>t.stop());try{srcN&&srcN.disconnect()}catch(e){}R=null;btn.classList.remove("on");
     const blob=new Blob(chunks,{type:(mr.mimeType||mime||"audio/webm").split(";")[0]});
-    if(!spoke||blob.size<2000)return reject(new Error(K("잘 안 들렸어요. 다시 말해 보세요.","잘 안 들렸어. 다시 말해 봐!")));
+    if(!spoke||blob.size<2000)return back(),reject(new Error(K("잘 안 들렸어요. 다시 말해 보세요.","잘 안 들렸어. 다시 말해 봐!")));
     lastRec=blob;
     stat("알아듣는 중…");
     try{const r=await apiFetch("/stt",{method:"POST",headers:{"content-type":blob.type,"X-Access-Code":$("code").value.trim()},body:blob});
       const d=await r.json().catch(()=>({}));
       if(!r.ok)throw new Error(d.status===401||d.status===403?"ElevenLabs 키에 '음성 텍스트 변환' 권한이 필요해요":"받아쓰기 오류 ("+(d.status||r.status)+")");
-      stat("");if(!d.text)throw new Error(K("잘 안 들렸어요. 다시 말해 보세요.","잘 안 들렸어. 다시 말해 봐!"));resolve(d.text);
-    }catch(e){reject(e)}};
+      stat("");if(!d.text)throw new Error(K("잘 안 들렸어요. 다시 말해 보세요.","잘 안 들렸어. 다시 말해 봐!"));if(meOn){say.textContent=d.text;say.dataset.v=""}resolve(d.text);
+    }catch(e){back();reject(e)}};
   mr.start(250);btn.classList.add("on");stat(hint||"듣고 있어요… 다 말하면 🎤를 한 번 더 누르세요");requestAnimationFrame(watch);
 })}
 if(canRec){mic.style.display="block";
@@ -989,6 +989,10 @@ function showPartner(name,ani){pAni=ani||pickPartner(name);const c=ANI.find(x=>x
   PARTNER_VOICE=(c[4]==="f")?VOICE_F:VOICE_M;partnerImg.src=miniPi.src=img(pAni,"idle");partnerImg.alt=name||"친구";
   $("pname").textContent=miniP.querySelector("span").textContent=name||"친구";pwrap.hidden=false;miniP.hidden=false;document.querySelector(".char").classList.add("duo")}
 function hidePartner(){pwrap.hidden=true;miniP.hidden=true;pwrap.classList.remove("talk");{const ch=document.querySelector(".char");ch.classList.remove("duo","pt");ch.style.minHeight=""}talker="ellie"}
+/* 대화할 때 내가 고른 캐릭터도 엘리 옆에 서서, 내가 말하면 입을 움직이고 내 말이 말풍선에 나옴 */
+function showMe(){if(!pwrap.hidden&&pAni!==me)return false;if(pwrap.hidden)showPartner("나",me);return true}
+function meTalk(on){if(on&&!showMe())return false;talker=on?"partner":"ellie";pwrap.classList.toggle("talk",on);miniP.classList.toggle("talk",on);document.querySelector(".char").classList.toggle("pt",on);return true}
+function meSay(t){if(!meTalk(true))return;say.textContent=String(t||"");say.dataset.v=""}
 function pickPartner(name){const n=String(name||"").trim();const own=ANI.find(x=>x[0]!=="tiger"&&x[0]!==me&&(x[3].toLowerCase()===n.toLowerCase()||x[2]===n));if(own)return own[0];
   const sex=GIRLS.test(n)?"f":"m";const pool=ANI.filter(x=>x[0]!=="tiger"&&x[0]!==me&&x[4]===sex).map(x=>x[0]);let h=0;for(const c of String(name||"x"))h=(h*31+c.charCodeAt(0))>>>0;return pool[h%pool.length]}
 /* 채점: 핵심 단어(내용어)를 하나라도 빠뜨리거나 바꾸면 통과시키지 않음 */
