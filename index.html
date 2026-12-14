@@ -98,6 +98,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 @keyframes dots{0%,100%{opacity:.35}50%{opacity:1}}
 .kbanner{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:10px 0;padding:12px 14px;border-radius:14px;background:#2a2410;border:1px solid #ffd54a;color:#fff3c4;font-size:15px;word-break:keep-all}.kbanner[hidden],.kbanner button[hidden]{display:none}.ktop{padding:0 max(4vw,12px)}.ktop .kbanner{margin:8px 0}.kbanner button,.kbtn{min-height:40px;padding:0 14px;border:0;border-radius:10px;background:#ffd54a;color:#141a33;font:800 14px "Noto Sans KR",sans-serif;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}.kbanner button.ghost{background:transparent;color:#fff3c4;border:1px solid rgba(255,243,196,.5)}.krow{display:flex;gap:8px;flex-wrap:wrap}
 .fbsheet{position:fixed;left:0;right:0;bottom:0;z-index:3000;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;top:0}.fbsheet[hidden]{display:none}.fbin{background:#1b1e26;color:#eef0f5;border-radius:18px 18px 0 0;padding:16px;width:100%;max-width:560px;display:flex;flex-direction:column;gap:10px;word-break:keep-all}.fbin textarea{width:100%;box-sizing:border-box;border-radius:12px;border:1px solid #2e323d;background:#121419;color:#eef0f5;padding:10px;font:16px "Noto Sans KR",sans-serif}.fbstars{display:flex;gap:6px}.fbstars button{font-size:30px;background:none;border:0;cursor:pointer;filter:grayscale(1);opacity:.5;min-width:44px;min-height:44px}.fbstars button.on{filter:none;opacity:1}.fbin .krow button{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#ffd54a;color:#141a33;font:800 15px "Noto Sans KR",sans-serif}.fbin .krow button.ghost{background:transparent;color:#eef0f5;border:1px solid #2e323d}.fbinv{margin:10px 0;padding:12px 14px;border-radius:14px;background:#1b1e26;border:1px solid #2e323d;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.fbinv button{min-height:40px;padding:0 14px;border:0;border-radius:10px;background:#ffd54a;color:#141a33;font:800 14px "Noto Sans KR",sans-serif}
+.ckin.big{background:#ffd54a;color:#141a33;font-size:16px;min-height:44px;padding:0 18px;box-shadow:0 3px 0 rgba(0,0,0,.2)}
 .ckin{margin-top:6px;min-height:34px;padding:0 12px;border-radius:999px;border:0;background:rgba(255,255,255,.18);color:#fff;font:700 14px "Noto Sans KR",sans-serif;cursor:pointer}.ckin[hidden]{display:none}
 </style>
 </head>
@@ -133,7 +134,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 <div class="ktop"><div id="kakaoTip" class="kbanner" hidden><b>카카오톡 안에서 열었어요.</b> 카톡 안에서는 마이크가 안 될 수 있어요.<button type="button" id="kakaoOut">크롬·사파리로 열기</button></div><div id="installTip" class="kbanner" hidden><b>📲 홈 화면에 티아 추가하기</b><span id="installHow"></span><span class="krow"><button type="button" id="installGo" hidden>추가하기</button><button type="button" id="installNo" class="ghost">닫기</button></span></div></div>
 <section class="stage">
   <div class="top">
-    <div class="brandbox"><h1 class="brand">타이거튜터</h1><div class="acname" id="acName" hidden></div><button type="button" id="checkin" class="ckin" hidden>🏫 등원 체크</button><button type="button" id="shareBtn" class="ckin">💌 친구에게 소개</button><button type="button" id="fbBtn" class="ckin">💬 의견 보내기</button></div>
+    <div class="brandbox"><h1 class="brand">타이거튜터</h1><div class="acname" id="acName" hidden></div><button type="button" id="checkin" class="ckin" hidden>🏫 등원 체크</button><button type="button" id="shareBtn" class="ckin big">💌 친구에게 티아 소개하기</button><button type="button" id="fbBtn" class="ckin">💬 의견 보내기</button></div>
     <div class="topr"><label class="autov"><input type="checkbox" id="autoV"> 🔊 자동 읽기</label>
     <select id="lvl" aria-label="학년"><option value="1">중1</option><option value="2" selected>중2</option><option value="3">중3</option></select></div>
   </div>
@@ -467,7 +468,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215034500";
+const APPV="20261215040000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 티아가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -747,10 +748,14 @@ $("lform").addEventListener("submit",async e=>{e.preventDefault();const b=$("lgo
     $("login").hidden=true;pinSet=false;$("lNew").hidden=true;$("lCodeW").hidden=true;$("lCode").value="";$("lPw").value=$("lPw2").value="";b.disabled=false;$("lgo").textContent="시작하기";$("lPwL").textContent="비밀번호";
     whoAmI();loadCur()}catch(err){m.textContent="서버에 연결하지 못했어요";b.disabled=false}});
 /* 등원 체크: 학원 선생님 화면의 오늘 4자리 코드를 넣으면 시각이 기록되고, 수업 시간표보다 늦으면 지각 */
-$("checkin").addEventListener("click",async()=>{const b=$("checkin");const pin=(prompt(K("학원에 왔나요? 선생님 화면의 4자리 등원 코드를 넣어 주세요.","학원 왔어? 선생님 화면의 4자리 등원 코드를 넣어 줘."))||"").trim();if(!pin)return;
+$("checkin").addEventListener("click",()=>{const pin=(prompt(K("학원에 왔나요? 선생님 화면의 4자리 등원 코드를 넣어 주세요. (학원 화면의 QR을 카메라로 찍어도 돼요)","학원 왔어? 선생님 화면의 4자리 등원 코드를 넣어 줘. (학원 화면의 QR을 카메라로 찍어도 돼)"))||"").trim();if(pin)doCheckin(pin)});
+/* 학원 화면의 QR(…/?ci=오늘코드)을 카메라로 찍고 들어오면 자동 등원 체크 */
+const ciParam=(new URLSearchParams(location.search).get("ci")||"").replace(/\D/g,"").slice(0,4);let ciDone=false;
+function ciAuto(){if(!ciParam||ciDone)return;ciDone=true;const u=new URL(location.href);u.searchParams.delete("ci");history.replaceState(null,"",u.toString());doCheckin(ciParam)}
+async function doCheckin(pin){const b=$("checkin");
   b.disabled=true;try{const r=await apiFetch("/checkin",{method:"POST",headers:headers(),body:JSON.stringify({pin})});const d=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(d.detail||"등원 체크를 못 했어요");const rc=d.rec||{};b.textContent=`🏫 ${rc.in||""} ${rc.st==="late"?"지각":"등원"} ✓`;show(rc.st==="late"?K("조금 늦었지만 잘 왔어요! 오늘도 화이팅!","조금 늦었지만 잘 왔어! 오늘도 화이팅!"):K("등원 완료! 오늘도 즐겁게 공부해요!","등원 완료! 오늘도 즐겁게 공부하자!"),d.already?K("이미 등원 체크했어요","이미 등원 체크했어"):"")}
-  catch(e){stat(e.message);show(e.message,"")}b.disabled=false});
+  catch(e){stat(e.message);show(e.message,"")}b.disabled=false}
 /* ---------- 카카오톡·집에서 바로 쓰기 ----------
    ① 카톡 안 브라우저면 바깥 브라우저(크롬·사파리)로 열기 안내 (카톡 안에서는 마이크가 막히는 경우가 많음)
    ② 로그인 뒤 한 번만 '홈 화면에 추가' 안내 → 다음부터 아이콘 한 번으로 바로 시작 (로그인은 기기에 남아 있음)
@@ -816,7 +821,7 @@ async function whoAmI(){const c=$("code").value.trim();if(!API||!c){meReadyRes()
   try{const r=await apiFetch("/me",{headers:{"X-Access-Code":c}});
     if(r.status===401){showLogin("다시 로그인해 주세요");return}
     if(r.status===403){const e=await r.json().catch(()=>({}));showLogin(e.detail||"지금은 들어올 수 없어요");return}
-    const d=await r.json();$("checkin").hidden=d.role!=="student";if(d.role==="student")setTimeout(installHint,1500);{const an=$("acName"),nm=d.role==="student"&&d.academy?String(d.academy):"";an.hidden=!nm;an.textContent=nm?"🏫 "+nm:"";document.title=nm?nm+" · 타이거튜터":"타이거튜터"}$("who2").textContent=d.role==="student"?`${d.name}${d.academy?` · ${d.academy}`:""}`:d.role==="teacher"||d.role==="admin"?"선생님 (체험)":"학원 공용";if(d.role==="student"||d.role==="demo"){const hi=d.role==="demo"?"":" "+d.name;show(`Hi${hi}! I'm Tia. Let's chat!`,(d.role==="demo"?"":`${d.name} 학생, `)+`반가워요! 아무 말이나 영어로 걸어 보세요.`,`[excited] Hi! I'm Tia. Let's chat!`);
+    const d=await r.json();$("checkin").hidden=d.role!=="student";if(d.role==="student"){setTimeout(installHint,1500);ciAuto()}{const an=$("acName"),nm=d.role==="student"&&d.academy?String(d.academy):"";an.hidden=!nm;an.textContent=nm?"🏫 "+nm:"";document.title=nm?nm+" · 타이거튜터":"타이거튜터"}$("who2").textContent=d.role==="student"?`${d.name}${d.academy?` · ${d.academy}`:""}`:d.role==="teacher"||d.role==="admin"?"선생님 (체험)":"학원 공용";if(d.role==="student"||d.role==="demo"){const hi=d.role==="demo"?"":" "+d.name;show(`Hi${hi}! I'm Tia. Let's chat!`,(d.role==="demo"?"":`${d.name} 학생, `)+`반가워요! 아무 말이나 영어로 걸어 보세요.`,`[excited] Hi! I'm Tia. Let's chat!`);
       if(d.lvl&&$("lvl").value!==String(d.lvl)){$("lvl").value=String(d.lvl);books();units()}}
     srvResume=d.resume||null;drawTasks(d.tasks);drawPerf(d.perf)}catch(e){}finally{meReadyRes()}}
 let codeT=0,lastCode="";function applyCode(){const v=$("code").value.trim().toUpperCase();if(!v||v===lastCode)return;lastCode=v;store.set("ellieCode",v);whoAmI();loadCur()}

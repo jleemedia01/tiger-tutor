@@ -199,7 +199,7 @@ input,textarea,select{border:1px solid #d5d9e0;border-radius:8px;background:#fff
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215034500";
+const APPV="20261215040000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -553,7 +553,10 @@ function drawAtt(){const box=$("attBox");box.textContent="";const dd=attDay.slic
   const di=el("input",{type:"date",value:attDay});di.onchange=()=>{if(!di.value)return;const m=monOf(di.value)!==monOf(attDay);attDay=di.value;m?attInit():drawAtt()};
   const gs=el("select");gs.append(el("option",{value:"",textContent:"전체 학생"}));(MG.groups||[]).forEach(g=>gs.append(el("option",{value:g.id,textContent:g.name})));gs.value=attGrp;gs.onchange=()=>{attGrp=gs.value;drawAtt()};
   bar.append(el("div",{},el("label",{textContent:"날짜"}),di),el("div",{},el("label",{textContent:"반"}),gs));
-  if(isToday)bar.append(el("div",{style:"margin-left:auto;text-align:right"},el("label",{textContent:"오늘의 등원 코드"}),el("div",{className:"dcode",textContent:MG.dayCode}),el("div",{className:"note",textContent:"학생이 앱에서 「등원」을 누르고 이 숫자를 넣으면 시각이 자동 기록돼요"})));
+  if(isToday){const qi=el("img",{alt:"등원 QR",style:"width:120px;height:120px;image-rendering:pixelated;border:1px solid var(--line);border-radius:8px;background:#fff"});
+    try{const q=qrcode(0,"M");q.addData(location.origin+"/?ci="+MG.dayCode);q.make();qi.src=q.createDataURL(5,2)}catch(e){}
+    const big=el("button",{type:"button",textContent:"크게 띄우기"});big.onclick=()=>{const w=el("div",{style:"position:fixed;inset:0;z-index:5000;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;cursor:pointer"});const q2=el("img",{src:qi.src,style:"width:min(70vw,70vh);height:auto;image-rendering:pixelated"});w.append(el("div",{textContent:"등원 체크 · 카메라로 찍거나 앱에 숫자를 넣어요",style:"font-size:26px;font-weight:700"}),q2,el("div",{textContent:MG.dayCode,style:"font:800 64px Pretendard,monospace;letter-spacing:16px;color:#1e3a8a"}),el("div",{className:"note",textContent:"화면을 누르면 닫혀요 · 숫자와 QR은 매일 바뀌어요"}));w.onclick=()=>w.remove();document.body.append(w)};
+    bar.append(el("div",{style:"margin-left:auto;display:flex;gap:12px;align-items:center"},qi,el("div",{style:"text-align:right"},el("label",{textContent:"오늘의 등원 코드"}),el("div",{className:"dcode",textContent:MG.dayCode}),el("div",{className:"note",textContent:"학생이 QR을 카메라로 찍거나, 앱 「등원 체크」에 이 숫자를 넣어요"}),big)))}
   box.append(bar);
   const G=(MG.groups||[]).find(g=>g.id===attGrp);
   if(G){const sc=G.sched||{days:[],start:"",grace:5};const wrap=el("div",{className:"attbar",style:"align-items:center"});const days=["일","월","화","수","목","금","토"];
