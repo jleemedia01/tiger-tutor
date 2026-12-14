@@ -675,7 +675,7 @@ const DEMO_MSG = { chat: "체험 대화는 여기까지예요! 티아와 신나�
 //   dc:<체험토큰>:<종류>:<id>  = 이 체험의 횟수 (4시간 뒤 사라짐)   dd:<날짜>:<종류>:<id> = 오늘 전체 횟수 (3일 뒤 사라짐)
 // 시각이 앞에 붙어 있어 정렬하면 도착 순서에 가깝다 → 상한 안에 든 순번만 통과시킨다 (동시에 여러 개 와도 상한이 거의 새지 않음).
 // 저장소가 실패하면 앱은 멈추지 않는다(허용). 대신 같은 서버 안에서의 횟수(memDemo)로 한 번 더 막는다.
-const PARENT_ASK_MAX = 10, HW_MAX = 3;
+const PARENT_ASK_MAX = 10;
 const memDemo = new Map();
 const demoEvt = () => Date.now().toString(36).padStart(9, "0") + Math.random().toString(36).slice(2, 8);
 async function demoTake(env, tok, kind, mode) { // mode: "take"(확인+기록) | "check"(확인만) | "mark"(기록만). 상한 넘으면 안내 문구, 아니면 null
@@ -1156,13 +1156,6 @@ JSON {"answer":"...","handoff":false}`, 600);
       const c = await env.DATA.get(cKey(aid), "json");
       return json({ ...(c || { units: [] }), teacher: isTeacher, academy: acad ? acad.name : "" }, 200, cors);
     }
-    if (path === "/hw" && req.method === "GET") { // 선생님: 학생 한 명의 한 달 숙제 채점 / 학생: 자기 것
-      if (!env.DATA) return json({ error: "storage" }, 500, cors);
-      const q = new URL(req.url).searchParams, code = isTeacher ? String(q.get("code") || "").toUpperCase() : student, mon = /^\d{4}-\d{2}$/.test(q.get("month") || "") ? q.get("month") : kday().slice(0, 7);
-      if (!code || role === "demo") return json({ error: "who" }, 403, cors);
-      if (isTeacher && !(await getStudents(env, aid))[code]) return json({ error: "student" }, 404, cors);
-      return json({ hw: (await env.DATA.get(`hw:${aid}:${code}:${mon}`, "json")) || [] }, 200, cors);
-    }
     if (req.method !== "POST") return json({ error: "method" }, 405, cors);
 
     // ---- 하루 사용 한도 (비용 보호) ----
@@ -1212,49 +1205,6 @@ JSON {"answer":"...","handoff":false}`, 600);
       fbMem.set(mk, (fbMem.get(mk) || 0) + 1); if (fbMem.size > 5000) fbMem.clear();
       if (env.DATA) await env.DATA.put(`fb:${kday()}:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, JSON.stringify({ at: Date.now(), role, aid: role === "demo" ? "" : aid, stars, text, where: clean(b.where, 40), mode: clean(b.mode, 20), unit: clean(b.unit, 60) }), { expirationTtl: 60 * 60 * 24 * 400 });
       return json({ ok: true }, 200, cors);
-    }
-    // ---- 종이 숙제 사진 채점: 사진은 저장하지 않고(채점에만 씀) 결과 글만 학생·선생님이 봄. 학생 1명 하루 3번 ----
-    if (path === "/hw" && req.method === "POST") {
-      if (role !== "student" || !env.DATA) return json({ error: "student", detail: "학생 계정으로 들어와야 숙제를 낼 수 있어요" }, 403, cors);
-      const imgs = (Array.isArray(b.imgs) ? b.imgs : []).slice(0, 3).map(x => String(x || "").match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/)).filter(Boolean);
-      if (!imgs.length) return json({ error: "img", detail: "숙제 사진을 골라 주세요" }, 400, cors);
-      if (imgs.some(m => m[2].length > 1_600_000)) return json({ error: "big", detail: "사진이 너무 커요. 다시 찍어 주세요" }, 413, cors);
-      const day = kday(), pre = `hq:${aid}:${student}:${day}:`;
-      const l = await env.DATA.list({ prefix: pre, limit: 5 }).catch(() => ({ keys: [] }));
-      if ((l.keys || []).length >= HW_MAX) return json({ error: "limit", detail: "오늘은 숙제를 " + HW_MAX + "번 냈어요. 내일 다시 내 주세요" }, 429, cors);
-      await env.DATA.put(pre + demoEvt(), "1", { expirationTtl: 2 * 86400 });
-      const me = (await getStudents(env, aid))[student] || {}, tone = b.tone === "ban" ? "반말(친근하게)" : "존댓말";
-      let out;
-      try {
-        const r = await upFetch("https://api.anthropic.com/v1/messages", { method: "POST",
-          headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-          body: JSON.stringify({ model: env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: 1500,
-            tools: [{ name: "grade", description: "숙제 채점 결과", input_schema: { type: "object", properties: {
-              ok: { type: "boolean", description: "영어 숙제 사진이 맞고 읽을 수 있으면 true" },
-              score: { type: "integer", description: "0~100, 맞은 비율" },
-              summary_ko: { type: "string", description: "학생에게 하는 한두 문장 총평" },
-              items: { type: "array", items: { type: "object", properties: { no: { type: "string" }, answer: { type: "string" }, right: { type: "boolean" }, fix: { type: "string", description: "틀렸을 때 바른 답" }, why_ko: { type: "string", description: "틀렸을 때 짧은 이유" } } } },
-              tip_ko: { type: "string", description: "다음에 조심할 점 한 문장" } }, required: ["ok", "score", "summary_ko", "items"] } }],
-            tool_choice: { type: "tool", name: "grade" },
-            messages: [{ role: "user", content: [...imgs.map(m => ({ type: "image", source: { type: "base64", media_type: "image/" + m[1], data: m[2] } })),
-              { type: "text", text: `너는 중학생 영어 선생님 "티아"야. 사진은 학생이 푼 영어 숙제(문제집·학습지·영작)야. 문제마다 학생 답이 맞았는지 채점해.
-- 손글씨를 최대한 읽되, 정말 안 보이는 칸은 건너뛰어. 답이 비어 있으면 틀린 것으로.
-- 정답이 하나로 정해지지 않는 영작은 문법·뜻이 맞으면 맞음, 틀린 부분만 고쳐 줘.
-- 영어 숙제 사진이 아니거나 전혀 안 읽히면 ok=false, summary_ko에 다시 찍어 달라고.
-- 사진 속 이름·학교 같은 개인 정보는 결과에 쓰지 마. 교재 지문을 길게 옮겨 적지 마(문제 번호와 학생 답만).
-- 한국어는 ${tone}로.${b.note ? "\n학생 메모: " + clean(String(b.note), 120) : ""}` }] }] }) });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error("claude " + r.status);
-        out = ((j.content || []).find(c => c.type === "tool_use") || {}).input || {};
-      } catch (e) { return json({ error: "busy", detail: "티아가 잠깐 바빠요. 잠시 뒤 다시 내 주세요" }, 503, cors); }
-      if (!out.ok) return json({ ok: false, detail: clean(TIA(String(out.summary_ko || "사진이 잘 안 보여요. 밝은 곳에서 다시 찍어 주세요")), 300) }, 200, cors);
-      const items = (Array.isArray(out.items) ? out.items : []).slice(0, 40).map(x => ({ no: clean(String(x.no || ""), 12), answer: clean(String(x.answer || ""), 120), right: !!x.right, fix: clean(String(x.fix || ""), 160), why: clean(String(x.why_ko || ""), 160) }));
-      const rec = { at: Date.now(), day, score: Math.max(0, Math.min(100, Math.round(+out.score || 0))), n: items.length, wrong: items.filter(x => !x.right).length,
-        summary: clean(TIA(String(out.summary_ko || "")), 300), tip: clean(TIA(String(out.tip_ko || "")), 200), items, note: clean(String(b.note || ""), 120) };
-      const hk = `hw:${aid}:${student}:${day.slice(0, 7)}`, L = (await env.DATA.get(hk, "json")) || [];
-      L.unshift(rec); await env.DATA.put(hk, JSON.stringify(L.slice(0, 40)));
-      ctx.waitUntil(putAtt(env, aid, student, day, { hw: 1 }).catch(() => {})); // 출석부 숙제 칸 자동 체크
-      return json({ ok: true, rec }, 200, cors);
     }
     if (path === "/checkin") { // 학생 등원 체크: 학원 화면(선생님)에 뜬 오늘의 4자리 코드로
       if (role !== "student" || !env.DATA) return json({ error: "student" }, 403, cors);
@@ -1434,7 +1384,7 @@ async function errStats(env) {
 // 학생·학원·진도·알림 같은 '다시 만들 수 없는' 기록만 BACKUP 저장소에 날짜별로 14일 보관 (음성·강의 캐시는 제외)
 async function backup(env) {
   if (!env.DATA || !env.BACKUP) return { ok: false, why: "no binding" };
-  const skip = /^(tts:|lesson:|sess:|err:|demo:|dc:|dd:|lf:|busy:|pq:|hq:)/; const out = {}; let cursor, n = 0;
+  const skip = /^(tts:|lesson:|sess:|err:|demo:|dc:|dd:|lf:|busy:|pq:)/; const out = {}; let cursor, n = 0;
   do { const l = await env.DATA.list({ cursor, limit: 1000 }); cursor = l.list_complete ? null : l.cursor;
     for (const k of l.keys) { if (skip.test(k.name)) continue; const v = await env.DATA.get(k.name); if (v != null) { out[k.name] = v; n++; } }
   } while (cursor);

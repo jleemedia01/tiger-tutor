@@ -97,7 +97,6 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .say:empty::before,.ebar .et .em:empty::before{content:"● ● ●";display:block;letter-spacing:6px;font-size:22px;color:#9aa3c7;animation:dots 1.2s ease-in-out infinite}
 @keyframes dots{0%,100%{opacity:.35}50%{opacity:1}}
 .kbanner{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:10px 0;padding:12px 14px;border-radius:14px;background:#2a2410;border:1px solid #ffd54a;color:#fff3c4;font-size:15px;word-break:keep-all}.kbanner[hidden],.kbanner button[hidden]{display:none}.ktop{padding:0 max(4vw,12px)}.ktop .kbanner{margin:8px 0}.kbanner button,.kbtn{min-height:40px;padding:0 14px;border:0;border-radius:10px;background:#ffd54a;color:#141a33;font:800 14px "Noto Sans KR",sans-serif;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}.kbanner button.ghost{background:transparent;color:#fff3c4;border:1px solid rgba(255,243,196,.5)}.krow{display:flex;gap:8px;flex-wrap:wrap}
-.hwprev{display:flex;gap:8px}.hwprev img{width:72px;height:72px;object-fit:cover;border-radius:10px}#hwRes .hsc{font-size:30px;font-weight:800;color:#ffd54a}#hwRes .hit{background:#262a35;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px}#hwRes .hit.x{border-left:4px solid #ff7a7a}#hwRes .hit.o{border-left:4px solid #5bd68a}#hwRes .hit s{color:#9aa0b4}.fbin{max-height:88vh;overflow:auto}
 .fbsheet{position:fixed;left:0;right:0;bottom:0;z-index:3000;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;top:0}.fbsheet[hidden]{display:none}.fbin{background:#1b1e26;color:#eef0f5;border-radius:18px 18px 0 0;padding:16px;width:100%;max-width:560px;display:flex;flex-direction:column;gap:10px;word-break:keep-all}.fbin textarea{width:100%;box-sizing:border-box;border-radius:12px;border:1px solid #2e323d;background:#121419;color:#eef0f5;padding:10px;font:16px "Noto Sans KR",sans-serif}.fbstars{display:flex;gap:6px}.fbstars button{font-size:30px;background:none;border:0;cursor:pointer;filter:grayscale(1);opacity:.5;min-width:44px;min-height:44px}.fbstars button.on{filter:none;opacity:1}.fbin .krow button{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#ffd54a;color:#141a33;font:800 15px "Noto Sans KR",sans-serif}.fbin .krow button.ghost{background:transparent;color:#eef0f5;border:1px solid #2e323d}.fbinv{margin:10px 0;padding:12px 14px;border-radius:14px;background:#1b1e26;border:1px solid #2e323d;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.fbinv button{min-height:40px;padding:0 14px;border:0;border-radius:10px;background:#ffd54a;color:#141a33;font:800 14px "Noto Sans KR",sans-serif}
 .ckin.big{background:#ffd54a;color:#141a33;font-size:16px;min-height:44px;padding:0 18px;box-shadow:0 3px 0 rgba(0,0,0,.2)}
 .ckin{margin-top:6px;min-height:34px;padding:0 12px;border-radius:999px;border:0;background:rgba(255,255,255,.18);color:#fff;font:700 14px "Noto Sans KR",sans-serif;cursor:pointer}.ckin[hidden]{display:none}
@@ -131,12 +130,11 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .badge{display:none}
 @media(max-width:520px){.char{grid-template-columns:130px minmax(0,1fr)}.say{font-size:16px}}
 </style>
-<div id="hwSheet" class="fbsheet" hidden><div class="fbin"><b>📷 숙제 사진 내기</b><div class="note">푼 숙제를 밝은 곳에서 반듯하게 찍어 주세요(최대 3장). 사진은 채점에만 쓰고 저장하지 않아요.</div><input type="file" id="hwFile" accept="image/*" multiple hidden><div class="krow"><button type="button" id="hwPick">사진 고르기 / 찍기</button><button type="button" id="hwClose" class="ghost">닫기</button></div><div id="hwPrev" class="hwprev"></div><textarea id="hwNote" maxlength="120" rows="1" placeholder="메모 (예: 워크북 12쪽) — 안 써도 돼요"></textarea><button type="button" id="hwSend" disabled>티아에게 채점받기</button><div class="note" id="hwMsg"></div><div id="hwRes"></div></div></div>
 <div id="fbSheet" class="fbsheet" hidden><div class="fbin"><b>티아 어땠어요? 솔직하게 알려 주세요 🐯</b><div class="fbstars" id="fbStars"></div><textarea id="fbText" maxlength="300" rows="3" placeholder="좋았던 점, 불편한 점, 바라는 점 (한 줄이면 충분해요)"></textarea><div class="krow"><button type="button" id="fbMic">🎤 말로 남기기</button><button type="button" id="fbSend">보내기</button><button type="button" id="fbClose" class="ghost">닫기</button></div><div class="note" id="fbMsg">이름 같은 개인정보는 함께 저장하지 않아요.</div></div></div>
 <div class="ktop"><div id="kakaoTip" class="kbanner" hidden><b>카카오톡 안에서 열었어요.</b> 카톡 안에서는 마이크가 안 될 수 있어요.<button type="button" id="kakaoOut">크롬·사파리로 열기</button></div><div id="installTip" class="kbanner" hidden><b>📲 홈 화면에 티아 추가하기</b><span id="installHow"></span><span class="krow"><button type="button" id="installGo" hidden>추가하기</button><button type="button" id="installNo" class="ghost">닫기</button></span></div></div>
 <section class="stage">
   <div class="top">
-    <div class="brandbox"><h1 class="brand">타이거튜터</h1><div class="acname" id="acName" hidden></div><button type="button" id="checkin" class="ckin" hidden>🏫 등원 체크</button><button type="button" id="hwBtn" class="ckin" hidden>📷 숙제 내기</button><button type="button" id="shareBtn" class="ckin big">💌 친구에게 티아 소개하기</button><button type="button" id="fbBtn" class="ckin">💬 의견 보내기</button></div>
+    <div class="brandbox"><h1 class="brand">타이거튜터</h1><div class="acname" id="acName" hidden></div><button type="button" id="checkin" class="ckin" hidden>🏫 등원 체크</button><button type="button" id="shareBtn" class="ckin big">💌 친구에게 티아 소개하기</button><button type="button" id="fbBtn" class="ckin">💬 의견 보내기</button></div>
     <div class="topr"><label class="autov"><input type="checkbox" id="autoV"> 🔊 자동 읽기</label>
     <select id="lvl" aria-label="학년"><option value="1">중1</option><option value="2" selected>중2</option><option value="3">중3</option></select></div>
   </div>
@@ -470,7 +468,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215050000";
+const APPV="20261215040000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 티아가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -777,25 +775,7 @@ $("shareBtn").onclick=shareTrial;
 let fbStar=0,fbWhere="";
 {const box=$("fbStars");for(let i=1;i<=5;i++){const b=document.createElement("button");b.type="button";b.textContent="⭐";b.setAttribute("aria-label",i+"점");b.onclick=()=>{fbStar=i;[...box.children].forEach((x,j)=>x.classList.toggle("on",j<i))};box.appendChild(b)}}
 function openFb(where){fbWhere=where||"";$("fbSheet").hidden=false;$("fbMsg").textContent="이름 같은 개인정보는 함께 저장하지 않아요."}
-$("fbBtn").onclick=()=>openFb("button");
-/* 종이 숙제 사진 채점: 기기에서 줄여서 보내고, 서버는 사진을 저장하지 않음 */
-let hwImgs=[];
-function shrink(f){return new Promise((ok,no)=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const m=1600,k=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL("image/jpeg",0.72))};im.onerror=()=>{URL.revokeObjectURL(u);no(new Error("사진을 열지 못했어요"))};im.src=u})}
-$("hwBtn").onclick=()=>{hwImgs=[];$("hwPrev").textContent="";$("hwRes").textContent="";$("hwMsg").textContent="";$("hwSend").disabled=true;$("hwSheet").hidden=false};
-$("hwClose").onclick=()=>{$("hwSheet").hidden=true};
-$("hwPick").onclick=()=>$("hwFile").click();
-$("hwFile").onchange=async e=>{const fs=[...e.target.files].slice(0,3);e.target.value="";if(!fs.length)return;$("hwMsg").textContent="사진 준비 중…";
-  try{hwImgs=await Promise.all(fs.map(shrink))}catch(er){$("hwMsg").textContent=er.message;return}
-  $("hwPrev").textContent="";hwImgs.forEach(u=>{const i=document.createElement("img");i.src=u;$("hwPrev").append(i)});$("hwMsg").textContent=hwImgs.length+"장 준비됐어요";$("hwSend").disabled=false};
-$("hwSend").onclick=async()=>{if(!hwImgs.length)return;$("hwSend").disabled=true;$("hwMsg").textContent="티아가 채점하는 중… (10~20초)";$("hwRes").textContent="";
-  try{const r=await apiFetch("/hw",{method:"POST",headers:headers(),body:JSON.stringify({imgs:hwImgs,note:$("hwNote").value,tone:$("tone").value})});const d=await r.json().catch(()=>({}));
-    if(!r.ok)throw new Error(d.detail||"채점하지 못했어요");if(!d.ok){$("hwMsg").textContent=d.detail;$("hwSend").disabled=false;return}
-    const R=d.rec,box=$("hwRes"),E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
-    $("hwMsg").textContent="채점 끝! 선생님도 볼 수 있어요. 출석부에 숙제 완료로 표시됐어요.";
-    box.append(E("div","hsc",R.score+"점"),E("div","",R.summary));
-    R.items.forEach(x=>{const c=E("div","hit "+(x.right?"o":"x"));c.append(E("b","",(x.no?x.no+". ":"")+(x.right?"⭕ ":"❌ ")));if(x.right)c.append(document.createTextNode(x.answer));else{c.append(E("s","",x.answer||"(빈칸)"),document.createTextNode(" → "+x.fix));if(x.why)c.append(E("div","note",x.why))}box.append(c)});
-    if(R.tip)box.append(E("div","note","💡 "+R.tip));hwImgs=[];$("hwPrev").textContent="";$("hwNote").value=""}
-  catch(er){$("hwMsg").textContent=er.message;$("hwSend").disabled=false}};$("fbClose").onclick=()=>{$("fbSheet").hidden=true};
+$("fbBtn").onclick=()=>openFb("button");$("fbClose").onclick=()=>{$("fbSheet").hidden=true};
 $("fbSheet").addEventListener("click",e=>{if(e.target===$("fbSheet"))$("fbSheet").hidden=true});
 $("fbMic").onclick=()=>{if(!canRec){$("fbMsg").textContent="이 기기에서는 녹음이 안 돼요. 글로 써 주세요.";return}if(R){stopRec();return}
   recordSpeech($("fbMic"),"말해 주세요… 다 말하면 잠깐 기다리면 돼요").then(t=>{const a=$("fbText");a.value=(a.value?a.value+" ":"")+t}).catch(e=>{$("fbMsg").textContent=e.message})};
@@ -841,7 +821,7 @@ async function whoAmI(){const c=$("code").value.trim();if(!API||!c){meReadyRes()
   try{const r=await apiFetch("/me",{headers:{"X-Access-Code":c}});
     if(r.status===401){showLogin("다시 로그인해 주세요");return}
     if(r.status===403){const e=await r.json().catch(()=>({}));showLogin(e.detail||"지금은 들어올 수 없어요");return}
-    const d=await r.json();$("checkin").hidden=d.role!=="student";$("hwBtn").hidden=d.role!=="student";if(d.role==="student"){setTimeout(installHint,1500);ciAuto()}{const an=$("acName"),nm=d.role==="student"&&d.academy?String(d.academy):"";an.hidden=!nm;an.textContent=nm?"🏫 "+nm:"";document.title=nm?nm+" · 타이거튜터":"타이거튜터"}$("who2").textContent=d.role==="student"?`${d.name}${d.academy?` · ${d.academy}`:""}`:d.role==="teacher"||d.role==="admin"?"선생님 (체험)":"학원 공용";if(d.role==="student"||d.role==="demo"){const hi=d.role==="demo"?"":" "+d.name;show(`Hi${hi}! I'm Tia. Let's chat!`,(d.role==="demo"?"":`${d.name} 학생, `)+`반가워요! 아무 말이나 영어로 걸어 보세요.`,`[excited] Hi! I'm Tia. Let's chat!`);
+    const d=await r.json();$("checkin").hidden=d.role!=="student";if(d.role==="student"){setTimeout(installHint,1500);ciAuto()}{const an=$("acName"),nm=d.role==="student"&&d.academy?String(d.academy):"";an.hidden=!nm;an.textContent=nm?"🏫 "+nm:"";document.title=nm?nm+" · 타이거튜터":"타이거튜터"}$("who2").textContent=d.role==="student"?`${d.name}${d.academy?` · ${d.academy}`:""}`:d.role==="teacher"||d.role==="admin"?"선생님 (체험)":"학원 공용";if(d.role==="student"||d.role==="demo"){const hi=d.role==="demo"?"":" "+d.name;show(`Hi${hi}! I'm Tia. Let's chat!`,(d.role==="demo"?"":`${d.name} 학생, `)+`반가워요! 아무 말이나 영어로 걸어 보세요.`,`[excited] Hi! I'm Tia. Let's chat!`);
       if(d.lvl&&$("lvl").value!==String(d.lvl)){$("lvl").value=String(d.lvl);books();units()}}
     srvResume=d.resume||null;drawTasks(d.tasks);drawPerf(d.perf)}catch(e){}finally{meReadyRes()}}
 let codeT=0,lastCode="";function applyCode(){const v=$("code").value.trim().toUpperCase();if(!v||v===lastCode)return;lastCode=v;store.set("ellieCode",v);whoAmI();loadCur()}
