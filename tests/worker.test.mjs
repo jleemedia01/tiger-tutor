@@ -302,6 +302,15 @@ await t("시험지 분석: 선생님만, 사진 저장 안 함, 문항·유형·
   assert.equal((await call("/exam?id=" + d1.exam.id, null, "TCHFAKE1"))[0], 404);
 });
 
+await t("게임 순위: 학생 최고 점수만, 반끼리, 이름 가림, 선생님·체험은 저장 안 함", async () => {
+  assert.equal((await call("/game", { g: "nope", s: 10 }, tok))[0], 400);
+  assert.equal((await call("/game", { g: "ox", s: 300 }, tok))[1].best, 300);
+  assert.equal((await call("/game", { g: "ox", s: 100 }, tok))[1].best, 300);
+  const [, r] = await call("/game?g=ox", null, tok); assert.equal(r.top[0].s, 300); assert.equal(r.top[0].me, true); assert.equal(r.my.rank, 1);
+  const [, r2] = await call("/game?g=match", null, tok); assert.equal(r2.top.length, 0);
+  assert.equal((await call("/game", { g: "ox", s: 999 }, "TCHFAKE1"))[1].local, true);
+});
+
 // ---------- 강의 ----------
 await t("강의: 도입이 맨 앞, 모든 단계에 엘리 설명", async () => {
   const [s, d] = await call("/lesson", { lvl: 2, tone: "ban", unit: { name: "8과", grammar: "g", ex: ["May I ~?"] } }, tok);

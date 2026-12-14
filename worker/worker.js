@@ -675,6 +675,8 @@ const DEMO_MSG = { chat: "체험 대화는 여기까지예요! 티아와 신나�
 //   dc:<체험토큰>:<종류>:<id>  = 이 체험의 횟수 (4시간 뒤 사라짐)   dd:<날짜>:<종류>:<id> = 오늘 전체 횟수 (3일 뒤 사라짐)
 // 시각이 앞에 붙어 있어 정렬하면 도착 순서에 가깝다 → 상한 안에 든 순번만 통과시킨다 (동시에 여러 개 와도 상한이 거의 새지 않음).
 // 저장소가 실패하면 앱은 멈추지 않는다(허용). 대신 같은 서버 안에서의 횟수(memDemo)로 한 번 더 막는다.
+const GAMES = ["shoot", "match", "blocks", "run", "ox"];
+const weekKey = () => { const d = new Date(Date.now() + 9 * 3600e3); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
 const PARENT_ASK_MAX = 10, EXAM_PAGES = 10, EXAM_DAY = 10, EXAM_KEEP = 50;
 const memDemo = new Map();
 const demoEvt = () => Date.now().toString(36).padStart(9, "0") + Math.random().toString(36).slice(2, 8);
@@ -1146,6 +1148,19 @@ JSON {"answer":"...","handoff":false}`, 600);
       if (id) { const d = /^[a-z0-9]{6,20}$/.test(id) ? await env.DATA.get(`examd:${aid}:${id}`, "json") : null; return d ? json({ exam: d }, 200, cors) : json({ error: "none" }, 404, cors); }
       return json({ list: (await env.DATA.get("exam:" + aid, "json")) || [] }, 200, cors);
     }
+    // ---- 🎮 게임 반 순위: 이번 주 학생별 최고 점수(학생·주마다 키 하나), 같은 반(없으면 학원 전체)끼리, 이름은 가운데 글자 가림 ----
+    if (path === "/game" && req.method === "GET") {
+      if (role !== "student" || !env.DATA) return json({ top: [], scope: "반" }, 200, cors);
+      const g = String(new URL(req.url).searchParams.get("g") || ""); if (!GAMES.includes(g)) return json({ error: "game" }, 400, cors);
+      const wk = weekKey(), groups = await getGroups(env, aid), mine = groups.filter(x => x.members.includes(student));
+      const st = await getStudents(env, aid); let pool = mine.length ? [...new Set(mine.flatMap(x => x.members))] : Object.keys(st);
+      pool = pool.filter(c => st[c] && !st[c].left).slice(0, 80);
+      const rows = (await Promise.all(pool.map(async c => { const d = await env.DATA.get(`gs:${aid}:${wk}:${c}`, "json").catch(() => null); return d && d[g] ? { c, s: d[g] } : null }))).filter(Boolean).sort((a, b) => b.s - a.s);
+      const mask = n => { n = String(n || "학생"); return n.length <= 1 ? n : n.length === 2 ? n[0] + "*" : n[0] + "*".repeat(n.length - 2) + n[n.length - 1] };
+      const top = rows.slice(0, 10).map(x => ({ n: x.c === student ? (st[x.c].name || "나") : mask(st[x.c].name), s: x.s, me: x.c === student }));
+      const i = rows.findIndex(x => x.c === student);
+      return json({ top, my: i >= 0 ? { rank: i + 1, s: rows[i].s } : null, scope: mine.length ? (mine[0].name || "반") : "학원" }, 200, cors);
+    }
     if (path === "/groups" && req.method === "GET") {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
       const groups = await getGroups(env, aid), status = {}, cache = {};
@@ -1261,6 +1276,14 @@ JSON만 출력:
       for (const x of L.splice(EXAM_KEEP)) await env.DATA.delete(`examd:${aid}:${x.id}`).catch(() => {});
       await env.DATA.put(`examd:${aid}:${doc.id}`, JSON.stringify(doc)); await env.DATA.put(ik, JSON.stringify(L));
       return json({ ok: true, exam: doc }, 200, cors);
+    }
+    if (path === "/game" && req.method === "POST") { // 게임 점수: 이번 주 최고 점수만 덮어씀
+      if (role !== "student" || !env.DATA) return json({ ok: true, local: true }, 200, cors);
+      const g = String(b.g || ""), sc = Math.max(0, Math.min(5000, Math.round(+b.s || 0)));
+      if (!GAMES.includes(g)) return json({ error: "game" }, 400, cors);
+      const k = `gs:${aid}:${weekKey()}:${student}`, d = (await env.DATA.get(k, "json")) || {};
+      if (sc > (d[g] || 0)) { d[g] = sc; await env.DATA.put(k, JSON.stringify(d), { expirationTtl: 21 * 86400 }); }
+      return json({ ok: true, best: d[g] || sc }, 200, cors);
     }
     if (path === "/checkin") { // 학생 등원 체크: 학원 화면(선생님)에 뜬 오늘의 4자리 코드로
       if (role !== "student" || !env.DATA) return json({ error: "student" }, 403, cors);
@@ -1440,7 +1463,7 @@ async function errStats(env) {
 // 학생·학원·진도·알림 같은 '다시 만들 수 없는' 기록만 BACKUP 저장소에 날짜별로 14일 보관 (음성·강의 캐시는 제외)
 async function backup(env) {
   if (!env.DATA || !env.BACKUP) return { ok: false, why: "no binding" };
-  const skip = /^(tts:|lesson:|sess:|err:|demo:|dc:|dd:|lf:|busy:|pq:|eq:)/; const out = {}; let cursor, n = 0;
+  const skip = /^(tts:|lesson:|sess:|err:|demo:|dc:|dd:|lf:|busy:|pq:|eq:|gs:)/; const out = {}; let cursor, n = 0;
   do { const l = await env.DATA.list({ cursor, limit: 1000 }); cursor = l.list_complete ? null : l.cursor;
     for (const k of l.keys) { if (skip.test(k.name)) continue; const v = await env.DATA.get(k.name); if (v != null) { out[k.name] = v; n++; } }
   } while (cursor);
