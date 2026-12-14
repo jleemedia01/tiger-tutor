@@ -199,7 +199,7 @@ input,textarea,select{border:1px solid #d5d9e0;border-radius:8px;background:#fff
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215040000";
+const APPV="20261215043000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -452,16 +452,16 @@ if(window.ELLIE_STAGING){$("sampleBox").hidden=false;$("sampleGo").onclick=async
 async function startInit(){stBooks();await loadStu();$("acNm").value=(ACAD&&ACAD.name)||"";stGuide()}
 /* ---------- 학생 안전 알림 ---------- */
 let ALERTS=[];
-const ATYPE={safety:"위험 신호",bad:"해서는 안 되는 말",counsel:"개인 고민 상담"},ARISK={high:"높음",medium:"보통",low:"낮음"};
+const ATYPE={safety:"위험 신호",bad:"해서는 안 되는 말",counsel:"개인 고민 상담",parent:"학부모 상담"},ARISK={high:"높음",medium:"보통",low:"낮음"};
 async function loadAlerts(){try{const r=await apiFetch("/alerts",{headers:H()});if(!r.ok)return;ALERTS=(await r.json()).alerts||[];badge();if(!$("alerts").classList.contains("hidden"))drawAlerts()}catch(e){}}
 function badge(){const un=ALERTS.filter(a=>!a.read),hi=un.filter(a=>a.risk==="high");const n=$("alertN");n.hidden=!un.length;n.textContent=un.length;
   const b=$("alertBanner");b.classList.toggle("hidden",!hi.length);if(hi.length){b.textContent="";b.append(el("b",{textContent:`🚨 위험도 높은 알림 ${hi.length}건`}),` · ${[...new Set(hi.map(a=>a.name))].join(", ")} 학생을 먼저 확인해 주세요. `);const go=el("button",{type:"button",textContent:"알림 보기"});go.onclick=()=>tab("alerts");b.append(go)}}
 async function postAlert(body){const r=await apiFetch("/alerts",{method:"POST",headers:H(),body:JSON.stringify(body)});if(r.ok){ALERTS=(await r.json()).alerts||[];badge();drawAlerts()}}
 function drawAlerts(){const box=$("aList");box.textContent="";if(!ALERTS.length){box.append(el("p",{className:"note",textContent:"아직 알림이 없어요."}));return}
   ALERTS.forEach(a=>{const c=el("div",{className:"acard r-"+(a.risk||"low")+(a.read?" read":"")});
-    c.append(el("div",{className:"row"},el("span",{className:"rk",textContent:"위험도 "+(ARISK[a.risk]||"낮음")}),el("b",{textContent:`${a.name}${a.code?` (${a.code})`:""}`,style:"flex:1"}),el("span",{className:"note",textContent:`${ATYPE[a.type]||a.type} · ${new Date(a.at).toLocaleString("ko-KR",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})}`})));
+    c.append(el("div",{className:"row"},el("span",{className:"rk",textContent:a.type==="parent"?"👪 학부모":"위험도 "+(ARISK[a.risk]||"낮음")}),el("b",{textContent:`${a.name}${a.code?` (${a.code})`:""}`,style:"flex:1"}),el("span",{className:"note",textContent:`${ATYPE[a.type]||a.type} · ${new Date(a.at).toLocaleString("ko-KR",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})}`})));
     if(a.signal)c.append(el("p",{className:"sig",textContent:"⚠️ "+a.signal}));
-    if(a.said)c.append(el("div",{className:"said"},el("small",{textContent:"학생이 한 말"}),el("div",{textContent:a.said})));
+    if(a.said)c.append(el("div",{className:"said"},el("small",{textContent:a.type==="parent"?"학부모님이 남긴 말":"학생이 한 말"}),el("div",{textContent:a.said})));
     if(a.reply)c.append(el("p",{className:"note",textContent:"티아의 대답: "+a.reply}));
     if(a.memo)c.append(el("p",{className:"note",textContent:"📝 "+a.memo}));
     const memo=el("input",{placeholder:"조치 메모 (예: 상담함, 보호자 연락함)",value:a.memo||""});
@@ -513,9 +513,9 @@ function stuDetail(x){const st=x.stats||{n:0,w:0,fixes:[],used:{},days:[]};
     const msg=el("p",{className:"note"}),linkBox=el("div");
     const show=sh=>{linkBox.textContent="";if(!sh)return;const url=location.origin+"/report.html#"+sh.tok;
       const inp=el("input",{value:url,readOnly:true,style:"width:100%"});inp.onfocus=()=>inp.select();
-      const cp=el("button",{type:"button",className:"blue",textContent:"링크 복사"});cp.onclick=async()=>{try{await navigator.clipboard.writeText(url);cp.textContent="복사했어요 ✓"}catch(e){inp.select();cp.textContent="길게 눌러 복사하세요"}};
+      const cp=el("button",{type:"button",className:"blue",textContent:"링크 복사"});cp.onclick=async()=>{try{await navigator.clipboard.writeText("안녕하세요, 이번 주 영어 리포트예요. 아래 링크에서 보시고, 궁금한 점은 맨 아래 「티아 선생님께 물어보세요」에 적으시면 바로 답해 드려요.\n"+url);cp.textContent="복사했어요 ✓"}catch(e){inp.select();cp.textContent="길게 눌러 복사하세요"}};
       const op=el("a",{href:url,target:"_blank",rel:"noopener",textContent:"리포트 열어 보기·인쇄/PDF",style:"margin-left:10px"});
-      linkBox.append(inp,el("div",{className:"row",style:"margin-top:6px"},cp,op),el("p",{className:"note",textContent:`${sh.week} 주 리포트 · ${new Date(sh.exp).toLocaleDateString("ko-KR")}까지 열려요. 링크를 아는 사람은 이 학생의 리포트만 볼 수 있어요. 새 링크를 만들면 예전 링크는 닫혀요.`}))};
+      linkBox.append(inp,el("div",{className:"row",style:"margin-top:6px"},cp,op),el("p",{className:"note",textContent:`${sh.week} 주 리포트 · ${new Date(sh.exp).toLocaleDateString("ko-KR")}까지 열려요. 링크를 아는 사람은 이 학생의 리포트만 볼 수 있어요. 학부모님은 리포트 아래에서 티아에게 질문하거나 선생님께 상담을 요청할 수 있어요(알림 탭으로 와요). 새 링크를 만들면 예전 링크는 닫혀요.`}))};
     if(x.share&&x.share.exp>Date.now())show(x.share);
     const mk=el("button",{type:"button",className:"blue",textContent:"코멘트 저장 + 학부모 공유 링크 만들기"});
     mk.onclick=async()=>{mk.disabled=true;msg.textContent="만드는 중…";try{const r=await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({comment:{code:x.code,week:sel.value,text:cm.value},share:{code:x.code,week:sel.value}})});

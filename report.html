@@ -18,7 +18,12 @@ ul{padding-left:18px;margin:6px 0}li{margin:6px 0}
 .none{color:#8a8fa8}.ft{margin-top:26px;color:#8a8fa8;font-size:12px;text-align:center}
 button{min-height:46px;padding:0 18px;border:0;border-radius:12px;background:#2f5bff;color:#fff;font-weight:700;font-size:15px;margin-top:18px}
 .err{padding:60px 20px;text-align:center;color:#5b6280}
-@media print{body{background:#fff}.doc{padding:0}button{display:none}}
+.ask{margin-top:24px;background:#f3f5ff;border-radius:16px;padding:14px}.ask h2{margin-top:0}
+.qk{display:flex;flex-wrap:wrap;gap:8px}.qk button{margin:0;background:#fff;color:#2f5bff;border:1.5px solid #2f5bff;min-height:42px;font-size:14px}
+.ask textarea{width:100%;min-height:70px;margin-top:10px;border:1.5px solid #c9d0ee;border-radius:12px;padding:10px;font:inherit;font-size:15px}
+.arow{display:flex;gap:8px;flex-wrap:wrap}.arow button{margin-top:8px}.arow .tch{background:#fff;color:#1d2340;border:1.5px solid #c9d0ee}
+.bub{border-radius:14px;padding:10px 12px;margin:10px 0;font-size:15px;white-space:pre-wrap}.bub.me{background:#fff;margin-left:40px}.bub.tia{background:#fff7e8;margin-right:20px}.bub.tia b{display:block;font-size:13px;color:#c97a00}
+@media print{body{background:#fff}.doc{padding:0}button{display:none}.ask{display:none}}
 </style>
 </head>
 <body>
@@ -52,9 +57,23 @@ async function load(){
   if(R.fixes.length)R.fixes.forEach(f=>{const x=E("div","fx");x.append(E("s","",f.said),E("b","","→ "+f.better));if(f.why)x.append(E("small","",f.why));d.append(x)});else d.append(E("p","none","이번 주 교정 기록이 없어요."));
   d.append(E("h2","","선생님 한마디"));
   d.append(R.comment?E("div","cm",R.comment):E("p","none","아직 코멘트가 없어요."));
+  askBox(R.name);
   const b=E("button","","🖨️ 인쇄 / PDF로 저장");b.onclick=()=>window.print();d.append(b);
   d.append(E("div","ft","타이거튜터 · 티아 선생님과 함께한 한 주 · 이 링크는 "+new Date(R.exp).toLocaleDateString("ko-KR")+"까지 열 수 있어요"));
 }
+/* 학부모 상담: 티아가 이 아이의 이번 주 기록만 보고 답해요. 어려운 건 선생님께 넘겨요 */
+function askBox(nm){const w=E("div","ask");w.append(E("h2","","💬 티아 선생님께 물어보세요"),E("p","none","이번 주 "+nm+" 학생 기록을 보고 바로 답해 드려요. 중요한 상담은 선생님께 전달돼요."));
+  const log=E("div"),ta=E("textarea");ta.placeholder="예: 우리 아이가 말하기를 어려워하나요?";
+  const qk=E("div","qk");["이번 주 어땠나요?","무엇을 더 연습하면 좋을까요?","집에서 어떻게 도와줄까요?"].forEach(t=>{const x=E("button","",t);x.type="button";x.onclick=()=>send(t);qk.append(x)});
+  const go=E("button","","보내기");go.type="button";go.onclick=()=>send(ta.value);
+  const tc=E("button","tch","👩‍🏫 선생님께 상담 요청");tc.type="button";tc.onclick=()=>{if(!ta.value.trim()){ta.focus();ta.placeholder="선생님께 남길 말과 연락받을 시간을 적어 주세요";return}send(ta.value,true)};
+  let busy=false;
+  async function send(q,teacher){q=String(q||"").trim();if(!q||busy)return;busy=true;go.disabled=tc.disabled=true;
+    const me=E("div","bub me",q);const t=E("div","bub tia");t.append(E("b","","티아"),document.createTextNode(teacher?"선생님께 전달하는 중…":"생각하는 중…"));log.append(me,t);ta.value="";t.scrollIntoView({block:"nearest"});
+    let msg="지금은 답하지 못했어요. 잠시 뒤 다시 해 주세요.";
+    for(const base of APIS){try{const r=await fetch(base+"/report-ask",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({t:tok,q,teacher:!!teacher})});const j=await r.json().catch(()=>({}));msg=j.answer||j.detail||msg;if(j.handoff)msg+="\n\n(이 질문은 선생님께도 전달했어요)";break}catch(e){}}
+    t.lastChild.textContent=msg;busy=false;go.disabled=tc.disabled=false}
+  w.append(qk,log,ta,E("div","arow"));w.lastChild.append(go,tc);d.append(w)}
 load();
 </script>
 </body>

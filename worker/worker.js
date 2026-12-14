@@ -675,6 +675,7 @@ const DEMO_MSG = { chat: "체험 대화는 여기까지예요! 티아와 신나�
 //   dc:<체험토큰>:<종류>:<id>  = 이 체험의 횟수 (4시간 뒤 사라짐)   dd:<날짜>:<종류>:<id> = 오늘 전체 횟수 (3일 뒤 사라짐)
 // 시각이 앞에 붙어 있어 정렬하면 도착 순서에 가깝다 → 상한 안에 든 순번만 통과시킨다 (동시에 여러 개 와도 상한이 거의 새지 않음).
 // 저장소가 실패하면 앱은 멈추지 않는다(허용). 대신 같은 서버 안에서의 횟수(memDemo)로 한 번 더 막는다.
+const PARENT_ASK_MAX = 10;
 const memDemo = new Map();
 const demoEvt = () => Date.now().toString(36).padStart(9, "0") + Math.random().toString(36).slice(2, 8);
 async function demoTake(env, tok, kind, mode) { // mode: "take"(확인+기록) | "check"(확인만) | "mark"(기록만). 상한 넘으면 안내 문구, 아니면 null
@@ -906,7 +907,7 @@ async function handle(req, env, ctx) {
     if (req.method === "OPTIONS") return new Response(null, { headers: cors });
     // 연습 서버는 화면과 서버가 같은 주소라 /report·/admin 은 정적 파일(report.html·admin.html)이 가로챔 → 별칭 경로(-data)로도 받음(예전 경로도 유지)
     let path = new URL(req.url).pathname;
-    if (path === "/report-data") path = "/report"; else if (path === "/admin-data") path = "/admin";
+    if (path === "/report-data") path = "/report"; else if (path === "/report-ask-data") path = "/report-ask"; else if (path === "/admin-data") path = "/admin";
     if (req.method === "GET" && path === "/") return json({ ok: true, name: "tiger-tutor-api" }, 200, cors);
     if (req.method === "GET" && path === "/health") { let kv = "none"; try { if (env.DATA) { await env.DATA.get("students"); kv = "ok"; } } catch (e) { kv = "err " + String(e.message || e).slice(0, 80); } let errors = null, busy = null, lastBackup = null; try { if (env.DATA) { const e = await errStats(env); errors = { hour: e.hour, day: e.day }; busy = await busyStats(env).catch(() => null); } if (env.BACKUP) lastBackup = await env.BACKUP.get("latest", "json"); } catch (e) {}
       return json({ kv, errors, busy, lastBackup, bindings: Object.keys(env).filter(k => !/KEY|CODE|TOKEN/.test(k)) }, 200, cors); }
@@ -930,6 +931,40 @@ async function handle(req, env, ctx) {
       const sh = await env.DATA.get("share:" + tok, "json");
       const r = sh && sh.exp > Date.now() ? await buildReport(env, sh.aid, sh.code, sh.week) : null;
       return new Response(JSON.stringify(r ? { ok: true, exp: sh.exp, ...r } : { error: "expired" }), { status: r ? 200 : 404, headers: { ...h, "content-type": "application/json; charset=utf-8" } });
+    }
+
+    // ---- 학부모 상담(티아): 리포트 링크 토큰으로만, 그 학생 한 명의 그 주 기록만 보고 답함. 링크 하나당 하루 10번 ----
+    if (path === "/report-ask" && req.method === "POST") {
+      const b = await req.json().catch(() => ({}));
+      const tok = String(b.t || ""), q = clean(String(b.q || ""), 400);
+      if (!/^[a-f0-9]{48}$/.test(tok) || !env.DATA) return json({ error: "expired", detail: "링크가 만료되었어요. 선생님께 새 링크를 받아 주세요" }, 404, cors);
+      const sh = await env.DATA.get("share:" + tok, "json");
+      if (!sh || !(sh.exp > Date.now())) return json({ error: "expired", detail: "링크가 만료되었어요. 선생님께 새 링크를 받아 주세요" }, 404, cors);
+      if (!q.trim()) return json({ error: "empty", detail: "질문을 적어 주세요" }, 400, cors);
+      const day = kday(), pre = `pq:${tok}:${day}:`;
+      const l = await env.DATA.list({ prefix: pre, limit: 12 }).catch(() => ({ keys: [] }));
+      if ((l.keys || []).length >= PARENT_ASK_MAX) return json({ error: "limit", detail: "오늘은 질문을 많이 하셨어요. 내일 다시 물어보시거나 「선생님께 상담 요청」을 눌러 주세요" }, 429, cors);
+      await env.DATA.put(pre + demoEvt(), "1", { expirationTtl: 2 * 86400 });
+      const st = (await getStudents(env, sh.aid))[sh.code] || {};
+      if (b.teacher) { // 선생님께 직접 상담 요청 → 그 학원 선생님 알림으로만
+        await addAlert(env, sh.aid, { code: sh.code, name: (st.name || "학생") + " 학부모", type: "parent", risk: "low", said: q, signal: "학부모님이 상담을 요청했어요" }).catch(() => {});
+        return json({ ok: true, sent: true, answer: "선생님께 전달했어요. 학원에서 연락드릴 거예요." }, 200, cors);
+      }
+      const r = await buildReport(env, sh.aid, sh.code, sh.week);
+      if (!r) return json({ error: "expired", detail: "링크가 만료되었어요" }, 404, cors);
+      const facts = JSON.stringify({ name: r.name, week: r.week + "~" + r.end, days: r.days, spoken: r.spoken, units: r.units, used: r.used, writing: r.writing, fixes: (r.fixes || []).slice(0, 6), teacherComment: r.comment || "" }).slice(0, 3500);
+      try {
+        const out = await claudeJSON(env, `너는 중학생 AI 영어 선생님 "티아"야. 학부모님이 아이의 이번 주 영어 학습에 대해 물어봐.
+아래 기록(이 학생 한 명, 이번 주)만 근거로 한국어 존댓말로 3~5문장, 따뜻하고 구체적으로 답해. 기록에 없는 건 지어내지 말고 "기록에는 아직 없어요"라고 해.
+다른 학생 이야기, 성적 등수, 학원비·환불·시간표·반 변경·그만두기·불만·아이 마음 고민처럼 선생님이 정해야 하거나 민감한 질문은 짧게 공감하고 "선생님께 전달해 드릴게요"라고 한 뒤 handoff를 true로.
+집에서 도와줄 방법을 물으면 아이가 자주 틀린 표현(fixes)과 쓴 표현(used)을 예로 들어 하루 5분 안에 할 수 있는 것 1~2개만 알려 줘.
+기록: ${facts}
+학부모 질문: ${q}
+JSON {"answer":"...","handoff":false}`, 600);
+        const ans = clean(TIA(String(out.answer || "")), 900), hand = !!out.handoff;
+        if (hand) ctx.waitUntil(addAlert(env, sh.aid, { code: sh.code, name: (st.name || "학생") + " 학부모", type: "parent", risk: "low", said: q, signal: "학부모 질문 — 티아가 선생님께 넘김", reply: clean(ans, 300) }).catch(() => {}));
+        return json({ ok: true, answer: ans || "지금은 답을 만들지 못했어요. 「선생님께 상담 요청」을 눌러 주세요.", handoff: hand }, 200, cors);
+      } catch (e) { return json({ error: "busy", detail: "티아가 잠깐 바빠요. 잠시 뒤 다시 물어봐 주세요" }, 503, cors); }
     }
 
     // ---- 학생 로그인: 학원 코드 + 학생 코드 + 비밀번호 → 접속 토큰 ----
@@ -1349,7 +1384,7 @@ async function errStats(env) {
 // 학생·학원·진도·알림 같은 '다시 만들 수 없는' 기록만 BACKUP 저장소에 날짜별로 14일 보관 (음성·강의 캐시는 제외)
 async function backup(env) {
   if (!env.DATA || !env.BACKUP) return { ok: false, why: "no binding" };
-  const skip = /^(tts:|lesson:|sess:|err:|demo:|dc:|dd:|lf:|busy:)/; const out = {}; let cursor, n = 0;
+  const skip = /^(tts:|lesson:|sess:|err:|demo:|dc:|dd:|lf:|busy:|pq:)/; const out = {}; let cursor, n = 0;
   do { const l = await env.DATA.list({ cursor, limit: 1000 }); cursor = l.list_complete ? null : l.cursor;
     for (const k of l.keys) { if (skip.test(k.name)) continue; const v = await env.DATA.get(k.name); if (v != null) { out[k.name] = v; n++; } }
   } while (cursor);

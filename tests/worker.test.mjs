@@ -36,6 +36,10 @@ globalThis.fetch = async (url, opt) => {
   if (p.includes("SCHOOL SPEAKING TEST PRACTICE") && p.includes("This was the LAST question")) {
     return new Response(JSON.stringify({ content: [{ type: "tool_use", input: { voice: "[warm] Thank you!", rubric: { content: 4, accuracy: 3, fluency: 9, comment_ko: "내용이 좋아요. 과거시제를 더 써 보세요.", tip_ko: "because로 이유를 붙여 보세요.", fixes: [{ said: "I go park", better: "I went to the park.", why: "과거시제" }] } } }] }), { status: 200 });
   }
+  if (p.includes("학부모님이 아이의 이번 주")) {
+    const ho = p.includes("학부모 질문: 학원비");
+    return new Response(JSON.stringify({ content: [{ type: "tool_use", input: { answer: ho ? "선생님께 전달해 드릴게요." : "Ellie가 보기엔 이번 주 잘했어요.", handoff: ho } }] }), { status: 200 });
+  }
   if (p.includes("For each lesson step")) {
     const items = [...p.matchAll(/"i":(\d+)/g)].map(m => ({ i: +m[1], teach_ko: "설명 " + m[1] }));
     return new Response(JSON.stringify({ content: [{ type: "tool_use", input: { items } }] }), { status: 200 });
@@ -262,6 +266,23 @@ await t("학부모 리포트: 링크로만 그 학생 기록, 다른 학생·코
   assert.equal((await pub(o1.share.tok))[0], 404); assert.equal((await pub(o2.share.tok))[0], 200);
   await call("/students", { unshare: me.code }, "TCHFAKE1"); assert.equal((await pub(o2.share.tok))[0], 404);
   assert.equal((await call("/students", { share: { code: me.code } }, tok))[0], 403); // 학생은 링크를 못 만듦
+});
+
+await t("학부모 상담: 링크 토큰으로만 그 학생 기록에 답함, 민감 질문·상담 요청은 그 학원 알림으로, 하루 10번", async () => {
+  const [, L0] = await call("/students", null, "TCHFAKE1"); const me = L0.students.find(x => x.name === "테스트");
+  const [, o] = await call("/students", { share: { code: me.code, week: kdayT } }, "TCHFAKE1");
+  const ask = async b => { const r = await w.fetch(new Request("https://x/report-ask", { method: "POST", headers: { origin: "https://tiger.jleemedia.co.kr", "content-type": "application/json" }, body: JSON.stringify(b) }), env, { waitUntil(p) { pend.push(p) } }); return [r.status, await r.json()]; };
+  assert.equal((await ask({ t: "b".repeat(48), q: "hi" }))[0], 404);
+  const [s1, a1] = await ask({ t: o.share.tok, q: "이번 주 어땠나요?" });
+  assert.equal(s1, 200); assert.match(a1.answer, /티아|Tia/); assert.ok(!a1.answer.includes("Ellie")); assert.equal(a1.handoff, false);
+  assert.ok(lastAI.messages[0].content.includes("테스트")); assert.ok(!lastAI.messages[0].content.includes(me.code));
+  const [, a2] = await ask({ t: o.share.tok, q: "학원비 환불 되나요?" }); assert.equal(a2.handoff, true);
+  const [, a3] = await ask({ t: o.share.tok, q: "통화 가능할까요? 저녁 7시", teacher: true }); assert.equal(a3.sent, true);
+  await Promise.all(pend.splice(0));
+  const [, al] = await call("/alerts", null, "TCHFAKE1"); const pa = al.alerts.filter(x => x.type === "parent");
+  assert.ok(pa.length >= 2); assert.ok(pa.some(x => x.said.includes("저녁 7시")));
+  for (let i = 0; i < 7; i++) await ask({ t: o.share.tok, q: "또 " + i });
+  assert.equal((await ask({ t: o.share.tok, q: "11번째" }))[0], 429);
 });
 
 // ---------- 강의 ----------
