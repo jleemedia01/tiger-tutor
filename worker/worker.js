@@ -757,7 +757,7 @@ const mondayOf = d => { const x = new Date(d + "T00:00:00Z"); return addDays(d, 
 const validDay = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ""));
 
 /* ---------- 학원 학생 관리: 출석(등원 시각·지각)·숙제·수강료 납부 기록·퇴원 ----------
-   너무좋지 출퇴근처럼 날마다 한 줄: {st: ok|late|absent|excused, in: "HH:MM", hw: 1|0, m: 메모, by: t|s}
+   너무좋지 출퇴근처럼 날마다 한 줄: {st: ok|late|absent|excused, in: "HH:MM", hw: 1(제출)|0(미제출), hs: 숙제 점수(선생님 채점), m: 메모, by: t|s}
    출석은 학생·달마다 키 하나(att:<학원>:<학생>:<YYYY-MM>) → 선생님이 여러 학생을 빠르게 눌러도 같은 키를 겹쳐 쓰지 않음.
    수강료는 '냈다' 기록만(실제 결제는 하지 않음) */
 const attKey = (aid, c, mon) => `att:${aid}:${c}:${mon}`;
@@ -823,7 +823,7 @@ async function seedSample(env, aid, acad) {
   for (const [i, p] of P.entries()) { const c = newCode(taken); taken.add(c); codes.push(c); all[c] = { name: p.name, lvl: p.lvl, created: dayAt(10), sample: true, reg: addDays(today, -40 - i * 20), fee: 250000, pay: i < 4 ? { [mon]: { d: addDays(today, -i), amt: 250000 } } : {} }; if (idx) idx[c] = aid; }
   // 샘플 출석: 어제·그제 기록(숙제 포함), 오늘은 두 명만 등원
   for (const [i, c] of codes.entries()) { const rec = {}; const put = (d, r) => { if (d.slice(0, 7) === mon) rec[d.slice(8, 10)] = r; };
-    put(addDays(today, -2), i === 2 ? { st: "absent" } : { st: "ok", in: "17:5" + i, hw: i === 3 ? 0 : 1, by: "t" });
+    put(addDays(today, -2), i === 2 ? { st: "absent" } : { st: "ok", in: "17:5" + i, hw: i === 3 ? 0 : 1, hs: i === 3 ? null : String(80 + i * 4), by: "t" });
     put(yest, i === 1 ? { st: "late", in: "18:12", hw: 1, by: "s" } : i === 5 ? { st: "excused", m: "병원" } : { st: "ok", in: "17:5" + i, hw: i % 3 ? 1 : 0, by: "s" });
     if (i < 2) put(today, { st: "ok", in: "17:4" + i, by: "s" });
     if (Object.keys(rec).length) await env.DATA.put(attKey(aid, c, mon), JSON.stringify(rec), { expirationTtl: 60 * 60 * 24 * 30 }); }
@@ -1185,6 +1185,7 @@ JSON {"answer":"...","handoff":false}`, 600);
           if (st && !ATT_ST.includes(st)) return json({ error: "st" }, 400, cors);
           patch.st = st || null; patch.by = st ? "t" : null; }
         if ("hw" in b.att) patch.hw = b.att.hw === 1 || b.att.hw === true ? 1 : b.att.hw === 0 || b.att.hw === false ? 0 : null;
+        if ("hs" in b.att) patch.hs = clean(String(b.att.hs == null ? "" : b.att.hs), 8).trim() || null; // 종이 숙제 점수(선생님이 직접 채점: 90, A, 재제출 등)
         if ("m" in b.att) patch.m = clean(b.att.m, 100).trim() || null;
         return json({ ok: true, day, rec: await putAtt(env, aid, c, day, patch) }, 200, cors); }
       const me = all[c];

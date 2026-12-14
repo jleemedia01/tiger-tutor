@@ -36,7 +36,7 @@
 .rubric b.rt{display:block;margin-bottom:4px}.rubric .rr{display:flex;gap:8px;align-items:center;margin:2px 0}.rubric .rr span:first-child{width:58px;font-weight:700}.rubric .rs{color:light-dark(#9a5200,#ffd27a);letter-spacing:1px}.rubric small{display:block;opacity:.8;margin-top:6px;font-weight:400}.brandbox{min-width:0}.acname{font-size:12px;font-weight:700;color:#ffd27a;margin-top:1px;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;word-break:keep-all}
 .brand{font-family:'IBM Plex Sans KR','Noto Sans KR',sans-serif!important;font-weight:700!important;letter-spacing:-.02em}
 
-.introlink{display:block;text-align:center;margin:18px 0 4px;padding:12px;border-radius:14px;border:1.5px dashed var(--line);color:var(--mute);font-size:14px;font-weight:700;text-decoration:none}
+.introlink[hidden]{display:none}.introlink{display:block;text-align:center;margin:18px 0 4px;padding:12px;border-radius:14px;border:1.5px dashed var(--line);color:var(--mute);font-size:14px;font-weight:700;text-decoration:none}
 
 html{word-break:keep-all;overflow-wrap:break-word;line-break:strict}
 #pnote h1,#pnote h2{text-wrap:balance}
@@ -106,7 +106,8 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 
 <style>
 .stage{background:linear-gradient(180deg,var(--blue),var(--deep));color:#fff;padding:18px max(5vw,16px) 0;position:relative;overflow:hidden}
-.top{display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:760px;margin:0 auto}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px;max-width:760px;margin:0 auto}
+.pills{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.pills .ckin{margin-top:0}
 .top h1{font-size:30px}
 .topr{display:flex;align-items:center;gap:8px}.autov{display:flex;align-items:center;gap:4px;font-size:14px;background:rgba(255,255,255,.18);border-radius:12px;padding:0 10px;min-height:44px;cursor:pointer;white-space:nowrap}.autov input{width:18px;height:18px}
 .tonesw{display:flex;gap:6px;flex:1}.tonesw button{flex:1;min-height:40px;border-radius:12px;border:1.5px solid var(--line);background:transparent;font:700 14px "Noto Sans KR",sans-serif;color:inherit;opacity:.75}.tonesw button[aria-checked=true]{border-color:var(--coral);background:rgba(255,122,89,.16);color:var(--coral);opacity:1}
@@ -134,9 +135,10 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 <div class="ktop"><div id="kakaoTip" class="kbanner" hidden><b>카카오톡 안에서 열었어요.</b> 카톡 안에서는 마이크가 안 될 수 있어요.<button type="button" id="kakaoOut">크롬·사파리로 열기</button></div><div id="installTip" class="kbanner" hidden><b>📲 홈 화면에 티아 추가하기</b><span id="installHow"></span><span class="krow"><button type="button" id="installGo" hidden>추가하기</button><button type="button" id="installNo" class="ghost">닫기</button></span></div></div>
 <section class="stage">
   <div class="top">
-    <div class="brandbox"><h1 class="brand">타이거튜터</h1><div class="acname" id="acName" hidden></div><button type="button" id="checkin" class="ckin" hidden>🏫 등원 체크</button><button type="button" id="shareBtn" class="ckin big">💌 친구에게 티아 소개하기</button><button type="button" id="fbBtn" class="ckin">💬 의견 보내기</button></div>
+    <div class="brandbox"><h1 class="brand">타이거튜터</h1><div class="acname" id="acName" hidden></div></div>
     <div class="topr"><label class="autov"><input type="checkbox" id="autoV"> 🔊 자동 읽기</label>
     <select id="lvl" aria-label="학년"><option value="1">중1</option><option value="2" selected>중2</option><option value="3">중3</option></select></div>
+    <div class="pills"><button type="button" id="shareBtn" class="ckin big">💌 친구에게 티아 소개하기</button><button type="button" id="checkin" class="ckin" hidden>🏫 등원 체크</button><button type="button" id="fbBtn" class="ckin">💬 의견 보내기</button></div>
   </div>
   <div class="char">
     <img id="tutor" src="img/tiger-idle.webp?v=6" alt="호랑이 선생님 티아">
@@ -245,13 +247,13 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 .report ul{padding-left:18px;margin:6px 0}.report li{margin:6px 0}
 </style>
 <section class="report side s3">
-  <details id="rep"><summary>오늘의 리포트 (학부모·선생님용 미리보기)</summary>
+  <details id="rep"><summary id="repSum">📊 오늘 내 기록</summary>
     <div class="nums"><div><strong id="nS">0</strong>말한 문장</div><div><strong id="nW">0</strong>영어 단어</div><div><strong id="nF">0</strong>고친 표현</div></div>
     <p id="curRep" class="note"></p>
     <div id="fixList" class="note">아직 고친 표현이 없어요.</div>
   </details>
   <p class="note" style="text-align:center;margin-top:14px">🛡️ 티아와의 대화에서 위험하거나 해서는 안 되는 말은 학생 보호를 위해 선생님께 알려져요.</p>
-  <a class="introlink" href="intro.html">📄 원장님·선생님용 소개서 보기</a>
+  <a class="introlink" id="introLink" href="intro.html">📄 원장님·선생님용 소개서 보기</a>
 </section>
 <div class="wrap mainc"><div id="trialGuide" class="trialguide" hidden><h3>🐯 티아 베타 체험</h3><div>로그인 없이 바로 써 보세요. 베타 기간 동안은 매일 다시 와서 쓸 수 있어요. 써 보고 「💬 의견 보내기」로 솔직한 의견을 남겨 주면 큰 도움이 돼요!</div><ol><li>📘 <b>강의 듣기</b> — 티아가 한국어로 설명해 줘요</li><li>🎤 <b>말하기 연습</b> — 강의 중간중간 따라 말해 보기</li><li>💬 <b>티아와 대화</b> — 강의 끝에서 이어져요 (대화 횟수 제한이 있어요)</li><li>🖨️ <b>학습지</b> — 강의 마지막에서 인쇄·PDF</li></ol><div class="krow" style="margin-top:8px"><a class="kbtn" href="intro.html" target="_blank" rel="noopener">🏫 우리 학원에도 쓰고 싶어요</a><button type="button" class="kbtn" id="trialShare">💌 친구에게도 보내기</button></div></div><div id="perfs" class="tasks" hidden></div><div id="tasks" class="tasks" hidden></div><div class="chat" id="chat"><div class="empty"><span class="book-only">교과서와 단원을 고르고 📘 강의 듣기를 눌러 보세요. 바로 영어로 말을 걸어도 돼요.</span><span class="talk-only">주제를 고르거나, 아래 입력창에 바로 영어로 말을 걸어 보세요.</span></div></div></div>
 
@@ -468,7 +470,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215040000";
+const APPV="20261215052000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 티아가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -786,7 +788,7 @@ $("fbSend").onclick=async()=>{const text=$("fbText").value.trim();if(!fbStar&&!t
 function fbInvite(){const d=document.createElement("div");d.className="fbinv";const t=document.createElement("span");t.style.flex="1";t.textContent=K("오늘 수업 어땠어요? 별점 하나만 남겨 주세요!","오늘 수업 어땠어? 별점 하나만 남겨 줘!");const b=document.createElement("button");b.type="button";b.textContent="⭐ 의견 남기기";b.onclick=()=>openFb("lesson-end");d.append(t,b);return d}$("trialShare").onclick=shareTrial;
 $("logout").addEventListener("click",()=>{store.set("ellieCode","");$("code").value="";lastCode="";$("who2").textContent="-";showLogin()});
 /* ---------- 반 과제 (맨 위) ---------- */
-function drawTasks(list){const box=$("tasks");if(!box)return;box.textContent="";const L=(Array.isArray(list)?list:[]).sort((a,b)=>(a.state==="done")-(b.state==="done")||(a.due||"9").localeCompare(b.due||"9"));if(!L.length){box.hidden=true;return}box.hidden=false;
+function drawTasks(list){const box=$("tasks");if(!box)return;if(innerWidth<1024){const m=document.querySelector(".side.s1 .mode");if(m&&box.previousElementSibling!==m.parentNode&&!box.dataset.moved){box.dataset.moved=1;box.style.margin="12px 16px 4px";m.parentNode.before(box)}}box.textContent="";const L=(Array.isArray(list)?list:[]).sort((a,b)=>(a.state==="done")-(b.state==="done")||(a.due||"9").localeCompare(b.due||"9"));if(!L.length){box.hidden=true;return}box.hidden=false;
   const E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};box.append(E("h3","","📌 "+K("이번 주 과제","이번 주 과제")));
   const today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
   L.forEach(a=>{const d=E("div","tk"+(a.state==="done"?" done":""));d.append(E("div","tt",a.unit.name));
@@ -821,7 +823,7 @@ async function whoAmI(){const c=$("code").value.trim();if(!API||!c){meReadyRes()
   try{const r=await apiFetch("/me",{headers:{"X-Access-Code":c}});
     if(r.status===401){showLogin("다시 로그인해 주세요");return}
     if(r.status===403){const e=await r.json().catch(()=>({}));showLogin(e.detail||"지금은 들어올 수 없어요");return}
-    const d=await r.json();$("checkin").hidden=d.role!=="student";if(d.role==="student"){setTimeout(installHint,1500);ciAuto()}{const an=$("acName"),nm=d.role==="student"&&d.academy?String(d.academy):"";an.hidden=!nm;an.textContent=nm?"🏫 "+nm:"";document.title=nm?nm+" · 타이거튜터":"타이거튜터"}$("who2").textContent=d.role==="student"?`${d.name}${d.academy?` · ${d.academy}`:""}`:d.role==="teacher"||d.role==="admin"?"선생님 (체험)":"학원 공용";if(d.role==="student"||d.role==="demo"){const hi=d.role==="demo"?"":" "+d.name;show(`Hi${hi}! I'm Tia. Let's chat!`,(d.role==="demo"?"":`${d.name} 학생, `)+`반가워요! 아무 말이나 영어로 걸어 보세요.`,`[excited] Hi! I'm Tia. Let's chat!`);
+    const d=await r.json();$("checkin").hidden=d.role!=="student";if($("introLink"))$("introLink").hidden=d.role==="student";if(d.role==="student"){setTimeout(installHint,1500);ciAuto()}{const an=$("acName"),nm=d.role==="student"&&d.academy?String(d.academy):"";an.hidden=!nm;an.textContent=nm?"🏫 "+nm:"";document.title=nm?nm+" · 타이거튜터":"타이거튜터"}$("who2").textContent=d.role==="student"?`${d.name}${d.academy?` · ${d.academy}`:""}`:d.role==="teacher"||d.role==="admin"?"선생님 (체험)":"학원 공용";if(d.role==="student"||d.role==="demo"){const hi=d.role==="demo"?"":" "+d.name;show(`Hi${hi}! I'm Tia. Let's chat!`,(d.role==="demo"?"":`${d.name} 학생, `)+`반가워요! 아무 말이나 영어로 걸어 보세요.`,`[excited] Hi! I'm Tia. Let's chat!`);
       if(d.lvl&&$("lvl").value!==String(d.lvl)){$("lvl").value=String(d.lvl);books();units()}}
     srvResume=d.resume||null;drawTasks(d.tasks);drawPerf(d.perf)}catch(e){}finally{meReadyRes()}}
 let codeT=0,lastCode="";function applyCode(){const v=$("code").value.trim().toUpperCase();if(!v||v===lastCode)return;lastCode=v;store.set("ellieCode",v);whoAmI();loadCur()}

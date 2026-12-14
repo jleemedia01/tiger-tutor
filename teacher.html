@@ -199,7 +199,7 @@ input,textarea,select{border:1px solid #d5d9e0;border-radius:8px;background:#fff
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215043000";
+const APPV="20261215051500";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -542,7 +542,7 @@ let MG=null,attDay="",attGrp="";
 const ATTL={ok:"출석",late:"지각",absent:"결석",excused:"사유"};
 async function loadMg(mon){const r=await apiFetch("/mgmt"+(mon?"?month="+mon:""),{headers:H()});if(!r.ok)throw new Error("mgmt "+r.status);MG=await r.json();return MG}
 const monOf=d=>d.slice(0,7),thisMon=()=>kstDay(Date.now()).slice(0,7);
-function attSum(x){const v=Object.values(x.att||{});const c=k=>v.filter(r=>r.st===k).length,hw=v.filter(r=>r.hw===1||r.hw===0);return{ok:c("ok"),late:c("late"),absent:c("absent"),excused:c("excused"),hw:hw.length?Math.round(hw.filter(r=>r.hw===1).length/hw.length*100):null}}
+function attSum(x){const v=Object.values(x.att||{});const c=k=>v.filter(r=>r.st===k).length,hw=v.filter(r=>r.hw===1||r.hw===0);return{ok:c("ok"),late:c("late"),absent:c("absent"),excused:c("excused"),hw:hw.length?Math.round(hw.filter(r=>r.hw===1).length/hw.length*100):null,hs:(n=>n.length?Math.round(n.reduce((a,b)=>a+b,0)/n.length):null)(v.map(r=>parseFloat(r.hs)).filter(n=>isFinite(n)))}}
 async function mgPost(body){const r=await apiFetch("/mgmt",{method:"POST",headers:H(),body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||"저장하지 못했어요");return d}
 async function attInit(){const box=$("attBox");box.textContent="";box.append(el("p",{className:"note",textContent:"불러오는 중…"}));
   if(!attDay)attDay=kstDay(Date.now());
@@ -570,14 +570,17 @@ function drawAtt(){const box=$("attBox");box.textContent="";const dd=attDay.slic
   const done=list.filter(x=>(x.att[dd]||{}).st).length,okn=list.filter(x=>["ok","late"].includes((x.att[dd]||{}).st)).length;
   box.append(el("p",{className:"note",style:"margin:0 0 8px",textContent:`${attDay.slice(5).replace("-","/")} · 학생 ${list.length}명 · 출석 ${okn}명 · 체크 안 함 ${list.length-done}명`}));
   if(!list.length){box.append(el("p",{className:"note",textContent:"학생이 없어요."}));return}
-  const t=el("table",{className:"atbl"});t.append(el("tr",{},el("th",{textContent:"이름"}),el("th",{textContent:"출결"}),el("th",{className:"hide-s",textContent:"등원"}),el("th",{textContent:"숙제"}),el("th",{className:"hide-s",textContent:"이번 달"})));
+  const t=el("table",{className:"atbl"});t.append(el("tr",{},el("th",{textContent:"이름"}),el("th",{textContent:"출결"}),el("th",{className:"hide-s",textContent:"등원"}),el("th",{textContent:"종이 숙제 (제출·점수)"}),el("th",{className:"hide-s",textContent:"이번 달"})));
   list.forEach(x=>{const r=x.att[dd]||{};const tr=el("tr");
     const seg=el("div",{className:"seg"});["ok","late","absent","excused"].forEach(k=>{const b=el("button",{type:"button",className:k+(r.st===k?" on":""),textContent:ATTL[k]});
       b.onclick=async()=>{b.disabled=true;try{const st=r.st===k?"":(k==="ok"&&isToday&&!r.st?"auto":k);const d=await mgPost({att:{code:x.code,day:attDay,st}});x.att[dd]=d.rec||{};if(!d.rec)delete x.att[dd]}catch(e){alertMsg(e.message)}drawAtt()};seg.append(b)});
-    const hw=el("div",{className:"seg"});[[1,"했음"],[0,"안 함"]].forEach(([v,n])=>{const b=el("button",{type:"button",className:"hw"+v+(r.hw===v?" on":""),textContent:n});b.onclick=async()=>{b.disabled=true;try{const d=await mgPost({att:{code:x.code,day:attDay,hw:r.hw===v?null:v}});x.att[dd]=d.rec||{};if(!d.rec)delete x.att[dd]}catch(e){alertMsg(e.message)}drawAtt()};hw.append(b)});
+    const hw=el("div",{className:"seg"});[[1,"제출"],[0,"미제출"]].forEach(([v,n])=>{const b=el("button",{type:"button",className:"hw"+v+(r.hw===v?" on":""),textContent:n});b.onclick=async()=>{b.disabled=true;try{const d=await mgPost({att:{code:x.code,day:attDay,hw:r.hw===v?null:v}});x.att[dd]=d.rec||{};if(!d.rec)delete x.att[dd]}catch(e){alertMsg(e.message)}drawAtt()};hw.append(b)});
+    const hwBox=el("div",{style:"display:flex;gap:6px;align-items:center;flex-wrap:wrap"},hw);
+    if(r.hw===1){const sc=el("input",{value:r.hs||"",placeholder:"점수",maxLength:8,inputMode:"text",title:"선생님이 채점한 점수 (예: 90, A, 재제출)",style:"width:64px;min-height:34px;padding:0 6px"});
+      sc.onchange=async()=>{sc.disabled=true;try{const d=await mgPost({att:{code:x.code,day:attDay,hs:sc.value}});x.att[dd]=d.rec||{}}catch(e){alertMsg(e.message)}sc.disabled=false;sc.style.background="#e8f6ee"};hwBox.append(sc)}
     const sm=attSum(x);
-    tr.append(el("td",{},el("b",{textContent:x.name}),x.grp.length?el("div",{className:"note",style:"margin:0",textContent:x.grp.join(", ")}):""),el("td",{},seg),el("td",{className:"hide-s",textContent:r.in?(r.in+(r.by==="s"?" (학생)":"")):"-"}),el("td",{},hw),
-      el("td",{className:"hide-s note",textContent:`출 ${sm.ok} · 지 ${sm.late} · 결 ${sm.absent}${sm.hw!=null?` · 숙제 ${sm.hw}%`:""}`}));t.append(tr)});
+    tr.append(el("td",{},el("b",{textContent:x.name}),x.grp.length?el("div",{className:"note",style:"margin:0",textContent:x.grp.join(", ")}):""),el("td",{},seg),el("td",{className:"hide-s",textContent:r.in?(r.in+(r.by==="s"?" (학생)":"")):"-"}),el("td",{},hwBox),
+      el("td",{className:"hide-s note",textContent:`출 ${sm.ok} · 지 ${sm.late} · 결 ${sm.absent}${sm.hw!=null?` · 제출 ${sm.hw}%`:""}${sm.hs!=null?` · 평균 ${sm.hs}점`:""}`}));t.append(tr)});
   box.append(t,el("p",{className:"note",textContent:"「출석」을 누르면 지금 시각이 기록되고, 반 시간표보다 늦으면 자동으로 지각이 돼요. 같은 버튼을 다시 누르면 지워져요."}))}
 function alertMsg(t){const m=$("attBox").querySelector(".note");if(m)m.textContent="⚠️ "+t}
 /* 학생 상세 화면의 「학원 관리」 칸 */
@@ -594,7 +597,7 @@ function mgSection(x,c,sec){const box=el("div");box.append(el("p",{className:"no
     mons.forEach(mo=>{const paid=!!(m.pay||{})[mo];const b=el("button",{type:"button",textContent:`${+mo.slice(5)}월 ${paid?"✓ 납부 "+(m.pay[mo].d||"").slice(5).replace("-","/"):"미납"}`,style:paid?"background:#e7f6ec;color:#166534":"background:#fde8e8;color:#b42318"});
       b.onclick=async()=>{b.disabled=true;try{const d=await mgPost({pay:{code:x.code,month:mo,paid:!paid}});m.pay=d.student.pay;renderStu()}catch(e){msg.textContent=e.message;b.disabled=false}};pr.append(b)});
     box.append(pr,el("p",{className:"note",textContent:"납부는 기록만 해요. 실제 결제·청구는 하지 않아요."}));
-    const sm=attSum(m);box.append(el("p",{style:"margin:12px 0 0",textContent:`이번 달 출결: 출석 ${sm.ok} · 지각 ${sm.late} · 결석 ${sm.absent} · 사유 ${sm.excused}${sm.hw!=null?` · 숙제 ${sm.hw}%`:""}`}));
+    const sm=attSum(m);box.append(el("p",{style:"margin:12px 0 0",textContent:`이번 달 출결: 출석 ${sm.ok} · 지각 ${sm.late} · 결석 ${sm.absent} · 사유 ${sm.excused}${sm.hw!=null?` · 숙제 제출 ${sm.hw}%`:""}${sm.hs!=null?` · 숙제 평균 ${sm.hs}점`:""}`}));
     const lv=el("button",{type:"button",className:m.left?"blue":"danger",textContent:m.left?"재등록 (다시 다니게 됨)":"퇴원 처리",style:"margin-top:12px"});let armed=false;
     lv.onclick=async()=>{if(!m.left&&!armed){armed=true;lv.textContent="한 번 더 누르면 퇴원 (로그인이 막혀요)";setTimeout(()=>{armed=false;lv.textContent="퇴원 처리"},4000);return}
       lv.disabled=true;try{await mgPost({leave:{code:x.code,left:!m.left}});MG=null;await loadStu()}catch(e){msg.textContent=e.message;lv.disabled=false}};

@@ -497,6 +497,7 @@ await t("학생 관리: 출석(자동 지각 판단)·숙제·수강료 납부 �
   const [s1, d1] = await call("/mgmt", { att: { code: me.code, st: "auto" } }, "TCHFAKE1"); assert.equal(s1, 200); assert.ok(/^\d\d:\d\d$/.test(d1.rec.in));
   assert.equal(d1.rec.st, d1.rec.in === "00:00" ? "ok" : "late");
   assert.equal((await call("/mgmt", { att: { code: me.code, hw: 1 } }, "TCHFAKE1"))[1].rec.hw, 1);
+  assert.equal((await call("/mgmt", { att: { code: me.code, hs: " 95 " } }, "TCHFAKE1"))[1].rec.hs, "95"); assert.equal((await call("/mgmt", { att: { code: me.code, hs: "" } }, "TCHFAKE1"))[1].rec.hs, undefined);
   assert.equal((await call("/mgmt", { att: { code: me.code, st: "absent" } }, "TCHFAKE1"))[1].rec.in, undefined);
   assert.equal((await call("/mgmt", { att: { code: me.code, st: "bogus" } }, "TCHFAKE1"))[0], 400);
   assert.equal((await call("/mgmt", { info: { code: me.code, reg: "2026-03-02", fee: 250000 } }, "TCHFAKE1"))[1].student.fee, 250000);
