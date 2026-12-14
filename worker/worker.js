@@ -955,7 +955,7 @@ async function handle(req, env, ctx) {
       const facts = JSON.stringify({ name: r.name, week: r.week + "~" + r.end, days: r.days, spoken: r.spoken, units: r.units, used: r.used, writing: r.writing, fixes: (r.fixes || []).slice(0, 6), teacherComment: r.comment || "" }).slice(0, 3500);
       try {
         const out = await claudeJSON(env, `너는 중학생 AI 영어 선생님 "티아"야. 학부모님이 아이의 이번 주 영어 학습에 대해 물어봐.
-아래 기록(이 학생 한 명, 이번 주)만 근거로 한국어 존댓말로 3~5문장, 따뜻하고 구체적으로 답해. 기록에 없는 건 지어내지 말고 "기록에는 아직 없어요"라고 해.
+아래 기록(이 학생 한 명, 이번 주)만 근거로 한국어 존댓말로 3~5문장, 따뜻하고 구체적으로 답해. 부를 때는 "학부모님"(어머님·아버님이라고 넘겨짚지 말 것), 아이는 이름으로. 기록에 없는 건 지어내지 말고 "기록에는 아직 없어요"라고 해.
 다른 학생 이야기, 성적 등수, 학원비·환불·시간표·반 변경·그만두기·불만·아이 마음 고민처럼 선생님이 정해야 하거나 민감한 질문은 짧게 공감하고 "선생님께 전달해 드릴게요"라고 한 뒤 handoff를 true로.
 집에서 도와줄 방법을 물으면 아이가 자주 틀린 표현(fixes)과 쓴 표현(used)을 예로 들어 하루 5분 안에 할 수 있는 것 1~2개만 알려 줘.
 기록: ${facts}
