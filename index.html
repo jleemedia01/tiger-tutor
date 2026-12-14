@@ -461,7 +461,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215005500";
+const APPV="20261215010500";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -855,9 +855,10 @@ $("f").addEventListener("submit",async e=>{
     if(!API)throw new Error("서버 주소가 아직 설정되지 않았어요");
     const r=await apiFetch("/chat",{method:"POST",headers:headers(),body:JSON.stringify({lvl:$("lvl").value,tone:$("tone").value,topic:topic.en,lesson:!prac&&chat.querySelector(".lesson:not(.donecard)")?lessonNow:null,practice:prac?(()=>{const c=prac.steps[prac.k],n=prac.steps[prac.k+1];return{q:c.mission?c.ko:c.q,next:n&&!n.mission?n.q:"",n:prac.k+1,total:prac.steps.length,mission:!!c.mission}})():null,perf:prac&&prac.perf?{id:prac.perf.id,title:prac.perf.title,conds:prac.perf.conds,answers:prac.perf.answers.slice(-6),last:!prac.steps[prac.k+1]}:null,hist,cur:talkMode()||(prac&&prac.perf)?null:cur,unused:cur&&!talkMode()&&!(prac&&prac.perf)?cur.ex.map((x,i)=>usedSet.has(i)?null:i).filter(x=>x!==null):[]})});
     if(r.status===401){showLogin("다시 로그인해 주세요");throw new Error("다시 로그인해 주세요")}
-    if(r.status===429||r.status===403){const e=await r.json().catch(()=>({}));throw new Error(e.detail||"지금은 사용할 수 없어요")}
+    if(r.status===429||r.status===403){const e=await r.json().catch(()=>({}));if(e.free){handsOff();show(e.detail,"")}throw new Error(e.detail||"지금은 사용할 수 없어요")}
     if(!r.ok)throw new Error("서버 오류 ("+r.status+")");
     const a=await r.json();wait.remove();
+    const freeNote=typeof a.freeLeft==="number"&&a.freeLeft<=120?K(`⏳ 오늘 자유 대화 남은 시간: 약 ${Math.max(1,Math.round(a.freeLeft/60))}분`,`⏳ 오늘 자유 대화 남은 시간: 약 ${Math.max(1,Math.round(a.freeLeft/60))}분`):"";
     const askedKo=/[가-힣]/.test(text)&&!/[a-zA-Z]{3,}/.test(text);
     if(a.flag==="safety")helpCard();
     const nrm=x=>String(x||"").toLowerCase().replace(/[^a-z0-9가-힣]+/g,"");
@@ -874,7 +875,7 @@ $("f").addEventListener("submit",async e=>{
     if(lastAva){const p=usedSet.size>before?"cheer":(a.fix&&a.fix.better)?"idle":"thumb";lastAva.dataset.p=p;lastAva.src=img(me,p)}
     chips();
     const reply=String(a.reply||"Tell me more!"),v=String(a.voice||reply),ko=String(a.ko||"");
-    add("ai",reply,null,ko,v).dataset.fast="1";hist.push({r:"Ellie",t:reply});show(reply,a.fix&&a.fix.better&&a.flag!=="bad"?(askedKo?"💡 ":"✏️ ")+String(a.fix.better):String(a.cheer||""),v);stageView();autoSpeak(v,true).then(()=>{if(hands&&viaMic)setTimeout(listen,350)});
+    add("ai",reply,null,ko,v).dataset.fast="1";hist.push({r:"Ellie",t:reply});show(reply,[a.fix&&a.fix.better&&a.flag!=="bad"?(askedKo?"💡 ":"✏️ ")+String(a.fix.better):String(a.cheer||""),freeNote].filter(Boolean).join("  "),v);stageView();autoSpeak(v,true).then(()=>{if(hands&&viaMic)setTimeout(listen,350)});
     if(prac&&prac.perf&&a.rubric&&!prac.steps[prac.k+1]){showRubric(a.rubric,prac.perf);setTimeout(refreshTasks,2500)}
     if(prac&&!askedKo){const c=prac.steps[prac.k],n=prac.steps[prac.k+1];
       if(c.mission){const ns=text.split(/[.!?\n]+/).filter(x=>(x.match(/[A-Za-z']+/g)||[]).length>=3).length;

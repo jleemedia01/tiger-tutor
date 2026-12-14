@@ -444,6 +444,18 @@ await t("서버 오류는 기록되고 /health 에 개수로 나옴", async () =
   assert.ok(h.errors && typeof h.errors.hour === "number");
 });
 
+await t("자유 대화 하루 10분: 쓴 시간이 쌓이고, 다 쓰면 자유 대화만 막힘(강의 질문·연습은 계속), 남은 시간을 알려 줌", async () => {
+  const [s1, d1] = await call("/chat", { lvl: 2, topic: "food", hist: [{ r: "Student", t: "I like pizza very much." }] }, tok);
+  assert.equal(s1, 200); assert.ok(typeof d1.freeLeft === "number" && d1.freeLeft < 600 && d1.freeLeft > 500, String(d1.freeLeft));
+  const k = [...kv.keys()].find(x => x.startsWith("stats:") && JSON.parse(kv.get(x)).today?.fs > 0); assert.ok(k);
+  const st = JSON.parse(kv.get(k)); st.today.fs = 600; kv.set(k, JSON.stringify(st));
+  const [s2, d2] = await call("/chat", { lvl: 2, tone: "ban", topic: "food", hist: [{ r: "Student", t: "Hi" }] }, tok);
+  assert.equal(s2, 429); assert.equal(d2.free, true); assert.match(d2.detail, /10분/);
+  const [s3] = await call("/chat", { lvl: 2, topic: "food", lesson: { step: 1 }, hist: [{ r: "Student", t: "Hi" }] }, tok); assert.equal(s3, 200); // 강의 중 질문은 계속
+  const [s4] = await call("/chat", { lvl: 2, topic: "food", hist: [{ r: "Student", t: "Hi" }] }, "TCHFAKE1"); assert.equal(s4, 200); // 선생님은 한도 없음
+  st.today.fs = 0; kv.set(k, JSON.stringify(st));
+});
+
 await t("AI·음성 업체가 바쁘면(429·529) 잠깐 쉬고 다시 시도, 바쁨 횟수는 /health 에 나옴", async () => {
   globalThis.__UP_DELAY = 1; const real = globalThis.fetch; let n = 0;
   globalThis.fetch = async (u, o) => { n++; if (n <= 2) return new Response("{}", { status: n === 1 ? 429 : 529 }); return real(u, o); };

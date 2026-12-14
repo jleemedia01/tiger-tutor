@@ -146,6 +146,7 @@ async function chat(b, env, cors, ctx, student, who) {
     ctx.waitUntil(addAlert(env, who.aid, { code: student || "", name: who.name || "공용 코드 사용자", type: out.flag, risk: out.risk || (out.flag === "safety" ? "high" : "low"), said: clean(said, 300), signal: out.alert_ko || "", reply: clean(stripTags(out.voice), 300) }).catch(() => {}));
   }
   const { risk, alert_ko, ...pub } = out;
+  if (typeof b._freeUsed === "number") pub.freeLeft = Math.max(0, freeMax(env) - b._freeUsed - freeSec(b, out)); // 자유 대화 남은 초
   return json(pub, 200, cors);
 }
 
@@ -611,11 +612,18 @@ async function usedToday(env, aid) {
   if (!env.DATA) return 0; const day = kday(); const u = await env.DATA.get("use:" + aid + ":" + day.slice(0, 7), "json");
   const d = u && u.d[day] || {}; return (d.chat || 0) + (d.check || 0);
 }
+/* 자유 대화 하루 시간 한도(기본 10분, env FREE_SEC로 조정): 강의·강의 끝 연습·수행평가는 빼고 셈.
+   실제 말한 시간 대신 글자 수로 어림: 엘리 대답(초당 14자) + 학생 말(초당 12자) + 한 번에 3초 */
+const isFree = b => !b.lesson && !b.practice && !b.perf;
+const freeSec = (b, out) => { const said = [...(Array.isArray(b.hist) ? b.hist : [])].reverse().find(h => h.r === "Student")?.t || "";
+  return Math.round(String(stripTags(out.voice || out.reply || "")).length / 14 + String(said).length / 12 + 3); };
+const freeMax = env => Math.max(60, +env.FREE_SEC || 600);
 async function recordStats(env, code, b, out) {
   const key = "stats:" + code;
   const st = (await env.DATA.get(key, "json")) || { n: 0, w: 0, fixes: [], used: {}, days: [] };
   const said = [...(Array.isArray(b.hist) ? b.hist : [])].reverse().find(h => h.r === "Student")?.t || "";
-  const td = kday(); st.today = st.today && st.today.d === td ? { d: td, n: st.today.n + 1 } : { d: td, n: 1 };
+  const td = kday(); st.today = st.today && st.today.d === td ? { ...st.today, d: td, n: st.today.n + 1 } : { d: td, n: 1 };
+  if (isFree(b)) st.today.fs = (st.today.fs || 0) + freeSec(b, out);
   const wn = (String(said).match(/[A-Za-z']+/g) || []).length;
   st.n += 1; st.w += wn;
   st.dn = st.dn || {}; st.dn[td] = { n: ((st.dn[td] && st.dn[td].n) || 0) + 1, w: ((st.dn[td] && st.dn[td].w) || 0) + wn };
@@ -1158,6 +1166,10 @@ async function handle(req, env, ctx) {
       return json(c, 200, cors);
     }
     if (path === "/progress") { if (role === "demo") return json({ ok: true }, 200, cors); if (student && env.DATA) { const dl = await progress(env, student, b); if (dl) ctx.waitUntil(addUsage(env, aid, { ...dl, act: student }).catch(() => {})); } return json({ ok: true }, 200, cors); }
+    if (path === "/chat" && student && !isTeacher && role !== "demo" && env.DATA && isFree(b)) { // 자유 대화 하루 10분
+      const st = await env.DATA.get("stats:" + student, "json"); const used = st && st.today && st.today.d === kday() ? (st.today.fs || 0) : 0;
+      if (used >= freeMax(env)) return json({ error: "limit", free: true, detail: b.tone === "ban" ? `오늘 자유 대화 ${Math.round(freeMax(env) / 60)}분을 다 했어! 교과서 수업은 계속할 수 있어. 내일 또 얘기하자!` : `오늘 자유 대화 ${Math.round(freeMax(env) / 60)}분을 다 했어요! 교과서 수업은 계속할 수 있어요. 내일 또 얘기해요!` }, 429, cors);
+      b._freeUsed = used; }
     if (path === "/chat") { const g = await dgate("chat"); if (g) return g; count("chat"); return chat(b, env, cors, ctx, student, role === "demo" ? null : { aid, name: sInfo ? sInfo.name : "" }); }
     if (path === "/tts") { const g = await dgate("tts", "check"); if (g) return g; const r = await tts(b, env, cors); if (r.headers.get("x-tts") !== "cache") { count("tts"); if (role === "demo") await demoTake(env, code, "tts", "mark"); } return r; }
     if (path === "/translate") { const g = await dgate("translate"); if (g) return g; count("translate"); return translate(b, env, cors); }
