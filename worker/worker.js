@@ -675,7 +675,7 @@ const DEMO_MSG = { chat: "체험 대화는 여기까지예요! 티아와 신나�
 //   dc:<체험토큰>:<종류>:<id>  = 이 체험의 횟수 (4시간 뒤 사라짐)   dd:<날짜>:<종류>:<id> = 오늘 전체 횟수 (3일 뒤 사라짐)
 // 시각이 앞에 붙어 있어 정렬하면 도착 순서에 가깝다 → 상한 안에 든 순번만 통과시킨다 (동시에 여러 개 와도 상한이 거의 새지 않음).
 // 저장소가 실패하면 앱은 멈추지 않는다(허용). 대신 같은 서버 안에서의 횟수(memDemo)로 한 번 더 막는다.
-const PARENT_ASK_MAX = 10;
+const PARENT_ASK_MAX = 10, EXAM_PAGES = 10, EXAM_DAY = 10, EXAM_KEEP = 50;
 const memDemo = new Map();
 const demoEvt = () => Date.now().toString(36).padStart(9, "0") + Math.random().toString(36).slice(2, 8);
 async function demoTake(env, tok, kind, mode) { // mode: "take"(확인+기록) | "check"(확인만) | "mark"(기록만). 상한 넘으면 안내 문구, 아니면 null
@@ -1139,6 +1139,13 @@ JSON {"answer":"...","handoff":false}`, 600);
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
       return json({ alerts: (env.DATA && await env.DATA.get("alerts:" + aid, "json")) || [] }, 200, cors);
     }
+    // ---- 📝 시험지 분석(선생님): 목록·한 개 보기 ----
+    if (path === "/exam" && req.method === "GET") {
+      if (!isTeacher || !env.DATA) return json({ error: "teacher" }, 403, cors);
+      const id = new URL(req.url).searchParams.get("id");
+      if (id) { const d = /^[a-z0-9]{6,20}$/.test(id) ? await env.DATA.get(`examd:${aid}:${id}`, "json") : null; return d ? json({ exam: d }, 200, cors) : json({ error: "none" }, 404, cors); }
+      return json({ list: (await env.DATA.get("exam:" + aid, "json")) || [] }, 200, cors);
+    }
     if (path === "/groups" && req.method === "GET") {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
       const groups = await getGroups(env, aid), status = {}, cache = {};
@@ -1206,6 +1213,54 @@ JSON {"answer":"...","handoff":false}`, 600);
       fbMem.set(mk, (fbMem.get(mk) || 0) + 1); if (fbMem.size > 5000) fbMem.clear();
       if (env.DATA) await env.DATA.put(`fb:${kday()}:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, JSON.stringify({ at: Date.now(), role, aid: role === "demo" ? "" : aid, stars, text, where: clean(b.where, 40), mode: clean(b.mode, 20), unit: clean(b.unit, 60) }), { expirationTtl: 60 * 60 * 24 * 400 });
       return json({ ok: true }, 200, cors);
+    }
+    // ---- 📝 시험지 분석: 스캔(사진·PDF 페이지)을 Sonnet이 읽고 문항별 유형·출제 포인트·난이도·정답·해설 + 변형 문제. 원본 사진은 저장 안 함 ----
+    if (path === "/exam" && req.method === "POST") {
+      if (!isTeacher || !env.DATA) return json({ error: "teacher", detail: "선생님 화면에서만 쓸 수 있어요" }, 403, cors);
+      const ik = "exam:" + aid;
+      if (b.del) { const L = ((await env.DATA.get(ik, "json")) || []).filter(x => x.id !== b.del); await env.DATA.put(ik, JSON.stringify(L)); await env.DATA.delete(`examd:${aid}:${b.del}`).catch(() => {}); return json({ ok: true, list: L }, 200, cors); }
+      const imgs = (Array.isArray(b.imgs) ? b.imgs : []).slice(0, EXAM_PAGES).map(x => String(x || "").match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/)).filter(Boolean);
+      if (!imgs.length) return json({ error: "img", detail: "시험지 사진이나 PDF를 골라 주세요" }, 400, cors);
+      if (imgs.some(m => m[2].length > 2_500_000)) return json({ error: "big", detail: "페이지가 너무 커요. 다시 스캔해 주세요" }, 413, cors);
+      const day = kday(), pre = `eq:${aid}:${day}:`;
+      const l = await env.DATA.list({ prefix: pre, limit: EXAM_DAY + 2 }).catch(() => ({ keys: [] }));
+      if ((l.keys || []).length >= EXAM_DAY) return json({ error: "limit", detail: `시험지 분석은 하루 ${EXAM_DAY}번까지예요. 내일 다시 해 주세요` }, 429, cors);
+      await env.DATA.put(pre + demoEvt(), "1", { expirationTtl: 2 * 86400 });
+      const title = clean(String(b.title || ""), 60), grade = clean(String(b.grade || ""), 20);
+      const prompt = `너는 한국 중학교 영어 내신 시험을 20년 분석해 온 학원 선생님이야. 사진은 학생이 본 학교 영어 시험지(${grade || "중학교"}${title ? ", " + title : ""}) 스캔이야.
+1) 모든 문항을 직접 풀어 정답을 정해(시험지에 정답·채점 표시가 보이면 참고하되, 틀려 보이면 네 풀이를 따르고 why_ko에 적어).
+2) 문항마다 유형·출제 포인트·난이도(상/중/하)·오답 함정을 분석해.
+3) 시험 전체 경향과 학원 수업에 쓸 제안을 정리해.
+4) 이 시험의 핵심 포인트로 **새로 만든** 변형 문제 5개(객관식 4지선다 3개 + 서술형 2개).
+규칙: 시험지 지문·문장을 길게 옮겨 적지 마(문항은 번호·유형·포인트만, 정답은 보기 번호나 짧은 답만). 변형 문제는 시험지 문장을 쓰지 말고 새 문장으로. 안 보이는 문항은 level을 "?"로. 학생 이름·학교 이름은 쓰지 마.
+type은 다음 중 하나: 어휘, 문법, 대화문, 독해-주제·제목, 독해-세부 내용, 독해-빈칸·순서·삽입, 독해-지칭·어법, 서술형-영작, 서술형-문법, 서술형-요약, 듣기, 기타.
+JSON만 출력:
+{"total":문항 수,"summary_ko":"3~4문장 총평(난이도·출제 경향·변별 문항)","units":["다룬 단원/주제"],"items":[{"no":"1","type":"문법","point":"현재완료 계속 용법","level":"중","answer":"③","why_ko":"한두 문장 해설","trap_ko":"학생이 잘 틀리는 이유(없으면 빈 문자열)"}],"top_points":[{"point":"관계대명사 what","n":3}],"tips_ko":["수업 활용 제안 3~5개"],"practice":[{"kind":"객관식","q_ko":"문제 설명","q_en":"영어 문제(새 문장)","options":["...","...","...","..."],"answer":"정답","why_ko":"해설"}]}`;
+      let out;
+      try {
+        const r = await upFetch("https://api.anthropic.com/v1/messages", { method: "POST",
+          headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+          body: JSON.stringify({ model: env.EXAM_MODEL || "claude-sonnet-5-5", max_tokens: 12000,
+            messages: [{ role: "user", content: [...imgs.map(m => ({ type: "image", source: { type: "base64", media_type: "image/" + m[1], data: m[2] } })), { type: "text", text: prompt + "\n\nOutput only the JSON object, no other text." }] }] }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error("claude " + r.status);
+        const t = (j.content || []).map(c => c.text || "").join("").replace(/```(?:json)?/gi, "");
+        out = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+      } catch (e) { return json({ error: "busy", detail: "분석하지 못했어요. 잠시 뒤 다시 해 주세요 (" + String(e.message || e).slice(0, 60) + ")" }, 503, cors); }
+      const S = (v, n) => clean(TIA(String(v == null ? "" : v)), n);
+      const items = (Array.isArray(out.items) ? out.items : []).slice(0, 60).map(x => ({ no: S(x.no, 8), type: S(x.type, 20), point: S(x.point, 60), level: ["상", "중", "하"].includes(x.level) ? x.level : "?", answer: S(x.answer, 80), why: S(x.why_ko, 300), trap: S(x.trap_ko, 200) }));
+      const cnt = k => items.reduce((o, x) => (o[x[k]] = (o[x[k]] || 0) + 1, o), {});
+      const doc = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), title: title || "시험 분석 " + day, grade, pages: imgs.length,
+        total: items.length || +out.total || 0, summary: S(out.summary_ko, 800), units: (out.units || []).slice(0, 10).map(x => S(x, 40)), items,
+        byType: cnt("type"), byLevel: cnt("level"),
+        top: (out.top_points || []).slice(0, 10).map(x => ({ point: S(x.point, 60), n: +x.n || 0 })),
+        tips: (out.tips_ko || []).slice(0, 6).map(x => S(x, 300)),
+        practice: (out.practice || []).slice(0, 6).map(x => ({ kind: S(x.kind, 10), q_ko: S(x.q_ko, 200), q_en: S(x.q_en, 300), options: (x.options || []).slice(0, 5).map(o => S(o, 120)), answer: S(x.answer, 120), why: S(x.why_ko, 300) })) };
+      const L = (await env.DATA.get(ik, "json")) || [];
+      L.unshift({ id: doc.id, at: doc.at, title: doc.title, grade, total: doc.total }); 
+      for (const x of L.splice(EXAM_KEEP)) await env.DATA.delete(`examd:${aid}:${x.id}`).catch(() => {});
+      await env.DATA.put(`examd:${aid}:${doc.id}`, JSON.stringify(doc)); await env.DATA.put(ik, JSON.stringify(L));
+      return json({ ok: true, exam: doc }, 200, cors);
     }
     if (path === "/checkin") { // 학생 등원 체크: 학원 화면(선생님)에 뜬 오늘의 4자리 코드로
       if (role !== "student" || !env.DATA) return json({ error: "student" }, 403, cors);
@@ -1385,7 +1440,7 @@ async function errStats(env) {
 // 학생·학원·진도·알림 같은 '다시 만들 수 없는' 기록만 BACKUP 저장소에 날짜별로 14일 보관 (음성·강의 캐시는 제외)
 async function backup(env) {
   if (!env.DATA || !env.BACKUP) return { ok: false, why: "no binding" };
-  const skip = /^(tts:|lesson:|sess:|err:|demo:|dc:|dd:|lf:|busy:|pq:)/; const out = {}; let cursor, n = 0;
+  const skip = /^(tts:|lesson:|sess:|err:|demo:|dc:|dd:|lf:|busy:|pq:|eq:)/; const out = {}; let cursor, n = 0;
   do { const l = await env.DATA.list({ cursor, limit: 1000 }); cursor = l.list_complete ? null : l.cursor;
     for (const k of l.keys) { if (skip.test(k.name)) continue; const v = await env.DATA.get(k.name); if (v != null) { out[k.name] = v; n++; } }
   } while (cursor);

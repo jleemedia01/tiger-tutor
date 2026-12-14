@@ -122,6 +122,12 @@ input,textarea,select{border:1px solid #d5d9e0;border-radius:8px;background:#fff
 .attbar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}
 .attbar label{margin:0 0 4px}.attbar>div{min-width:140px}
 @media(max-width:700px){.atbl .hide-s{display:none}.atbl td,.atbl th{padding:7px 6px}}
+.exprev{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.exprev img{width:64px;height:86px;object-fit:cover;border:1px solid var(--line);border-radius:6px}
+.exr h2{margin:0 0 4px}.exbars{display:grid;grid-template-columns:1fr 1fr;gap:12px}.exbar{display:flex;align-items:center;gap:6px;font-size:14px;margin:3px 0}.exbar span:first-child{width:110px;flex:none;word-break:keep-all}.exbar b{white-space:nowrap;font-size:13px}.exbar i{display:block;height:14px;background:#1e3a8a;border-radius:4px}.exbar.l1 i{background:#d64545}.exbar.l2 i{background:#e3a008}.exbar.l3 i{background:#2f9e5b}
+.extbl{width:100%;border-collapse:collapse;font-size:14px}.extbl th,.extbl td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top;word-break:keep-all}.extbl .lv{font-weight:800}.extbl .lv.상{color:#d64545}.extbl .lv.중{color:#b7791f}.extbl .lv.하{color:#2f9e5b}
+.expq{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}.expq .ans{display:none;color:#1e3a8a;margin-top:6px}.exshow .expq .ans{display:block}
+@media(max-width:640px){.exbars{grid-template-columns:1fr}}
+@media print{body.exprint *{visibility:hidden}body.exprint #exView,body.exprint #exView *{visibility:visible}body.exprint #exView{position:absolute;left:0;top:0;width:100%}body.exprint .noprint{display:none!important}body.exprint .expq .ans{display:block}}
 </style>
 </head>
 <body>
@@ -134,9 +140,14 @@ input,textarea,select{border:1px solid #d5d9e0;border-radius:8px;background:#fff
     <p class="note" id="lmsg">GitHub에 등록한 TEACHER_CODE를 넣으세요. 따로 만들지 않았다면 학원 코드(ACCESS_CODE)와 같아요.</p>
   </div>
 
-  <div class="tabs hidden" id="tabs"><button type="button" data-t="today" aria-pressed="false">오늘</button><button type="button" data-t="att" aria-pressed="false">출석부</button><button type="button" data-t="students" aria-pressed="false">학생 관리</button><button type="button" data-t="groups" aria-pressed="false">반·과제</button><button type="button" data-t="alerts" aria-pressed="false">알림 <span id="alertN" class="anum" hidden></span></button><button type="button" data-t="more" id="moreBtn" aria-pressed="false" aria-expanded="false">더 보기 ▾</button>
+  <div class="tabs hidden" id="tabs"><button type="button" data-t="today" aria-pressed="false">오늘</button><button type="button" data-t="att" aria-pressed="false">출석부</button><button type="button" data-t="students" aria-pressed="false">학생 관리</button><button type="button" data-t="groups" aria-pressed="false">반·과제</button><button type="button" data-t="exam" aria-pressed="false">📝 시험 분석</button><button type="button" data-t="alerts" aria-pressed="false">알림 <span id="alertN" class="anum" hidden></span></button><button type="button" data-t="more" id="moreBtn" aria-pressed="false" aria-expanded="false">더 보기 ▾</button>
     <div id="moreTabs" class="moretabs hidden"><button type="button" data-t="editor" aria-pressed="true">교과 과정</button><button type="button" data-t="start" aria-pressed="false">처음 설정 도우미</button></div></div>
   <div id="att" class="hidden"><div id="attBox"></div></div>
+  <div id="exam" class="hidden"><div class="card exup"><h3 style="margin-top:0">📝 시험지 분석</h3><p class="note">학생이 가져온 학교 영어 시험지를 스캔(사진 또는 PDF)해서 올리면 티아가 문제를 풀고, 문항별 유형·출제 포인트·난이도·정답·해설과 수업에 쓸 변형 문제를 만들어 줘요. 시험지 사진은 저장하지 않고 분석 결과만 남아요. (한 번에 10쪽까지, 하루 10번)</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><input id="exTitle" placeholder="예: OO중 2학년 2학기 기말" maxlength="60" style="flex:1;min-width:200px"><select id="exGrade"><option>중1</option><option selected>중2</option><option>중3</option><option>고1</option></select></div>
+    <label class="docbtn" style="margin-top:10px">📷 시험지 사진 / PDF 고르기<input type="file" id="exFile" accept="image/*,application/pdf" multiple hidden></label>
+    <p class="note" id="exMsg"></p><div id="exPrev" class="exprev"></div><button type="button" id="exGo" disabled>🔍 분석 시작</button></div>
+    <div id="exView"></div><div class="card"><h3 style="margin-top:0">지난 분석</h3><div id="exList"><p class="note">불러오는 중…</p></div></div></div>
   <div id="alertBanner" class="abanner hidden" role="alert"></div>
   <div id="alerts" class="hidden"><div class="row" style="margin:6px 0 10px"><p class="note" style="flex:1;margin:0">티아가 학생의 위험한 말이나 해서는 안 되는 말을 감지하면 여기로 알려 드려요. 위험도가 높으면 바로 학생과 이야기하고, 필요하면 보호자에게 연락해 주세요.</p><button type="button" id="aReadAll">모두 확인함</button></div><div id="aList"></div></div>
 
@@ -199,7 +210,7 @@ input,textarea,select{border:1px solid #d5d9e0;border-radius:8px;background:#fff
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215051500";
+const APPV="20261215081000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -364,7 +375,42 @@ function drawGroups(){const nb=$("gNew");nb.textContent="";const ni=el("input",{
     card.append(nf);box.append(card)})}
 function tab(t){if(t==="more"){const m=$("moreTabs"),open=m.classList.toggle("hidden");$("moreBtn").setAttribute("aria-expanded",!open);return}
   $("moreTabs").classList.add("hidden");$("moreBtn").setAttribute("aria-expanded",false);document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===t));$("moreBtn").setAttribute("aria-pressed",t==="editor"||t==="start");$("att").classList.toggle("hidden",t!=="att");if(t==="att")attInit();
-  $("today").classList.toggle("hidden",t!=="today");if(t==="today")todayInit();$("start").classList.toggle("hidden",t!=="start");if(t==="start")startInit();$("editor").classList.toggle("hidden",t!=="editor");$("bar").classList.toggle("hidden",t!=="editor");$("students").classList.toggle("hidden",t!=="students");$("groups").classList.toggle("hidden",t!=="groups");if(t==="groups")loadGroups();$("alerts").classList.toggle("hidden",t!=="alerts");if(t==="students")loadStu();if(t==="alerts")drawAlerts()}
+  $("today").classList.toggle("hidden",t!=="today");if(t==="today")todayInit();$("start").classList.toggle("hidden",t!=="start");if(t==="start")startInit();$("editor").classList.toggle("hidden",t!=="editor");$("bar").classList.toggle("hidden",t!=="editor");$("students").classList.toggle("hidden",t!=="students");$("groups").classList.toggle("hidden",t!=="groups");if(t==="groups")loadGroups();$("alerts").classList.toggle("hidden",t!=="alerts");$("exam").classList.toggle("hidden",t!=="exam");if(t==="exam")examInit();if(t==="students")loadStu();if(t==="alerts")drawAlerts()}
+
+/* ---------- 📝 시험지 분석 ---------- */
+let exImgs=[],exDoc=null;
+async function examInit(){try{const r=await apiFetch("/exam",{headers:H()});const d=r.ok?await r.json():{list:[]};drawExList(d.list||[])}catch(e){$("exList").textContent="불러오지 못했어요."}}
+function drawExList(L){const b=$("exList");b.textContent="";if(!L.length){b.append(el("p",{className:"note",textContent:"아직 분석한 시험지가 없어요."}));return}
+  L.forEach(x=>{const r=el("div",{className:"row",style:"gap:8px;margin:4px 0"});const o=el("button",{type:"button",className:"ghost",textContent:`${x.title} · ${x.total}문항 · ${new Date(x.at).toLocaleDateString("ko-KR")}`,style:"flex:1;text-align:left"});
+    o.onclick=async()=>{const q=await apiFetch("/exam?id="+x.id,{headers:H()});if(q.ok){drawExam((await q.json()).exam);$("exView").scrollIntoView({behavior:"smooth"})}};
+    const d=el("button",{type:"button",className:"ghost",textContent:"삭제"});d.onclick=async()=>{if(d.dataset.ok!=="1"){d.dataset.ok="1";d.textContent="한 번 더 누르면 삭제";return}const q=await apiFetch("/exam",{method:"POST",headers:H(),body:JSON.stringify({del:x.id})});if(q.ok){drawExList((await q.json()).list||[]);if(exDoc&&exDoc.id===x.id)$("exView").textContent=""}};
+    r.append(o,d);b.append(r)})}
+$("exFile").onchange=async e=>{const fs=[...e.target.files];e.target.value="";if(!fs.length)return;const m=$("exMsg");exImgs=[];$("exPrev").textContent="";$("exGo").disabled=true;
+  try{for(const f of fs){if(exImgs.length>=10)break;
+      if(/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name)){m.textContent="PDF를 페이지 사진으로 바꾸는 중…";const pdf=await pdfDoc(f);exImgs.push(...(await pdfImages(pdf,10-exImgs.length)))}
+      else{m.textContent="사진 준비 중…";exImgs.push(await shrink(f))}}
+    exImgs.forEach(u=>$("exPrev").append(el("img",{src:u,alt:""})));m.textContent=exImgs.length+"쪽 준비됐어요."+(fs.length&&exImgs.length>=10?" (10쪽까지만 분석해요)":"");$("exGo").disabled=!exImgs.length}
+  catch(er){m.textContent="파일을 읽지 못했어요: "+er.message}};
+$("exGo").onclick=async()=>{if(!exImgs.length)return;const m=$("exMsg"),go=$("exGo");go.disabled=true;let t=0;const tm=setInterval(()=>{t+=5;m.textContent=`티아가 시험지를 풀고 분석하는 중… ${t}초 (보통 1~2분, 화면을 닫지 마세요)`},5000);m.textContent="티아가 시험지를 풀고 분석하는 중… (보통 1~2분, 화면을 닫지 마세요)";
+  try{const r=await apiFetch("/exam",{method:"POST",headers:H(),body:JSON.stringify({imgs:exImgs,title:$("exTitle").value,grade:$("exGrade").value})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||"분석하지 못했어요");
+    m.textContent="분석 끝!";exImgs=[];$("exPrev").textContent="";drawExam(d.exam);examInit();$("exView").scrollIntoView({behavior:"smooth"})}
+  catch(er){m.textContent=er.message;go.disabled=false}finally{clearInterval(tm)}};
+function drawExam(x){exDoc=x;const v=$("exView");v.textContent="";const c=el("div",{className:"card exr"});v.append(c);
+  c.append(el("h2",{textContent:x.title}),el("p",{className:"note",textContent:`${x.grade||""} · ${x.total}문항 · ${x.pages}쪽 · ${new Date(x.at).toLocaleString("ko-KR")}`}));
+  const tb=el("div",{className:"row noprint",style:"gap:8px;margin:6px 0"});const pr=el("button",{type:"button",textContent:"🖨️ 인쇄 / PDF 저장"});pr.onclick=()=>{document.body.classList.add("exprint");setTimeout(()=>{print();document.body.classList.remove("exprint")},50)};
+  const sa=el("button",{type:"button",className:"ghost",textContent:"변형 문제 정답 보기"});sa.onclick=()=>{c.classList.toggle("exshow");sa.textContent=c.classList.contains("exshow")?"변형 문제 정답 숨기기":"변형 문제 정답 보기"};tb.append(pr,sa);c.append(tb);
+  if(x.summary)c.append(el("h3",{textContent:"📌 총평"}),el("p",{textContent:x.summary}));
+  if(x.units&&x.units.length)c.append(el("p",{className:"note",textContent:"다룬 단원·주제: "+x.units.join(", ")}));
+  const bars=(o,cls,ord)=>{const w=el("div");const mx=Math.max(1,...Object.values(o));Object.entries(o).sort((a,b)=>ord?ord.indexOf(a[0])-ord.indexOf(b[0]):b[1]-a[1]).forEach(([k,n])=>{w.append(el("div",{className:"exbar "+(cls?cls(k):"")},el("span",{textContent:k}),el("i",{style:`width:${Math.round(n/mx*100)}%;min-width:6px`}),el("b",{textContent:n+"문항"})))});return w};
+  const lv={상:"l1",중:"l2",하:"l3"};const bx=el("div",{className:"exbars"});bx.append(el("div",{},el("h3",{textContent:"유형별"}),bars(x.byType||{})),el("div",{},el("h3",{textContent:"난이도"}),bars(x.byLevel||{},k=>lv[k]||"",["상","중","하","?"])));c.append(bx);
+  if(x.top&&x.top.length){c.append(el("h3",{textContent:"🎯 많이 나온 출제 포인트"}));const ol=el("ol");x.top.forEach(t=>ol.append(el("li",{textContent:t.point+(t.n?` (${t.n}문항)`:"")})));c.append(ol)}
+  c.append(el("h3",{textContent:"📋 문항별 분석"}));const t=el("table",{className:"extbl"});t.append(el("tr",{},...["번호","유형","출제 포인트","난이도","정답","해설 · 오답 함정"].map(h=>el("th",{textContent:h}))));
+  (x.items||[]).forEach(i=>t.append(el("tr",{},el("td",{textContent:i.no}),el("td",{textContent:i.type}),el("td",{textContent:i.point}),el("td",{className:"lv "+i.level,textContent:i.level}),el("td",{textContent:i.answer}),el("td",{},el("div",{textContent:i.why}),i.trap?el("div",{className:"note",textContent:"⚠️ "+i.trap}):""))));
+  c.append(el("div",{style:"overflow-x:auto"},t));
+  if(x.tips&&x.tips.length){c.append(el("h3",{textContent:"💡 수업 활용 제안"}));const ul=el("ul");x.tips.forEach(s=>ul.append(el("li",{textContent:s})));c.append(ul)}
+  if(x.practice&&x.practice.length){c.append(el("h3",{textContent:"✍️ 변형 문제 (새로 만든 문제)"}));x.practice.forEach((q,k)=>{const d=el("div",{className:"expq"});d.append(el("b",{textContent:`${k+1}. [${q.kind}] ${q.q_ko}`}));if(q.q_en)d.append(el("p",{textContent:q.q_en,style:"margin:6px 0"}));
+    if(q.options&&q.options.length){const ol=el("ol",{style:"margin:4px 0;padding-left:22px"});q.options.forEach(o=>ol.append(el("li",{textContent:o})));d.append(ol)}d.append(el("div",{className:"ans",textContent:"정답: "+q.answer+(q.why?" — "+q.why:"")}));c.append(d)})}
+  c.append(el("p",{className:"note",textContent:"※ 티아의 풀이·난이도는 참고용이에요. 정답은 꼭 선생님이 한 번 확인해 주세요."}))}
 /* ---------- ☀️ 오늘 아침 한눈에 ---------- */
 const kstDay=t=>new Date(t+9*3600e3).toISOString().slice(0,10);
 function activeOn(st,day){st=st||{};return (st.days||[]).includes(day)||!!(st.dn&&st.dn[day])||(st.lessons||[]).some(l=>l.at&&kstDay(l.at)===day)}

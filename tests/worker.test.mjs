@@ -19,6 +19,10 @@ globalThis.fetch = async (url, opt) => {
   aiCalls++;
   const body = JSON.parse(opt.body); lastAI = body;
   const p = body.messages[0].content;
+  if (Array.isArray(p) && p.some(x => x.type === "text" && x.text.includes("영어 시험지"))) {
+    const o = { total: 3, summary_ko: "Ellie 분석: 무난한 시험", units: ["3과"], items: [{ no: "1", type: "문법", point: "현재완료", level: "중", answer: "③", why_ko: "have p.p.", trap_ko: "" }, { no: "2", type: "어휘", point: "단어", level: "하", answer: "②", why_ko: "뜻" }, { no: "3", type: "서술형-영작", point: "관계대명사", level: "상", answer: "what I want", why_ko: "what" }], top_points: [{ point: "현재완료", n: 1 }], tips_ko: ["복습"], practice: [{ kind: "객관식", q_ko: "알맞은 것", q_en: "I ___ lived here.", options: ["have", "has", "am", "was"], answer: "have", why_ko: "I" }] };
+    return new Response(JSON.stringify({ content: [{ type: "text", text: "```json\n" + JSON.stringify(o) + "\n```" }] }), { status: 200 });
+  }
   if (p.includes("Split it into teaching units")) {
     const u = { name: "Lesson 3", func: "수동태", grammar: "수동태 be + p.p. + by ~", gex: "The window was broken by Tom yesterday evening.",
       ex: ["be + p.p. + by ~", "The window was broken by Tom yesterday evening.", "Can I ~?"], exs: ["The cake was made by Mina.", "The window was broken by Tom yesterday evening."],
@@ -283,6 +287,19 @@ await t("학부모 상담: 링크 토큰으로만 그 학생 기록에 답함, �
   assert.ok(pa.length >= 2); assert.ok(pa.some(x => x.said.includes("저녁 7시")));
   for (let i = 0; i < 7; i++) await ask({ t: o.share.tok, q: "또 " + i });
   assert.equal((await ask({ t: o.share.tok, q: "11번째" }))[0], 429);
+});
+
+await t("시험지 분석: 선생님만, 사진 저장 안 함, 문항·유형·난이도 집계, 목록·보기·삭제, 학원별", async () => {
+  const img = "data:image/jpeg;base64," + "B".repeat(500);
+  assert.equal((await call("/exam", { imgs: [img] }, tok))[0], 403);
+  assert.equal((await call("/exam", { imgs: [] }, "TCHFAKE1"))[0], 400);
+  const [s1, d1] = await call("/exam", { imgs: [img, img], title: "2학기 기말", grade: "중2" }, "TCHFAKE1");
+  assert.equal(s1, 200); assert.equal(d1.exam.total, 3); assert.equal(d1.exam.byLevel["상"], 1); assert.equal(d1.exam.byType["문법"], 1); assert.equal(d1.exam.pages, 2);
+  assert.ok(!JSON.stringify(d1).includes("BBBB")); assert.match(d1.exam.summary, /티아|Tia/);
+  const [, l] = await call("/exam", null, "TCHFAKE1"); assert.equal(l.list[0].id, d1.exam.id);
+  const [, one] = await call("/exam?id=" + d1.exam.id, null, "TCHFAKE1"); assert.equal(one.exam.items.length, 3);
+  const [, dl] = await call("/exam", { del: d1.exam.id }, "TCHFAKE1"); assert.equal(dl.list.length, 0);
+  assert.equal((await call("/exam?id=" + d1.exam.id, null, "TCHFAKE1"))[0], 404);
 });
 
 // ---------- 강의 ----------
