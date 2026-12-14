@@ -192,7 +192,7 @@ input,textarea,select{border:1px solid #d5d9e0;border-radius:8px;background:#fff
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215030000";
+const APPV="20261215031500";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -459,7 +459,9 @@ async function loadStu(){$("sMsg").textContent="불러오는 중…";
     $("sMsg").textContent=(d.academy&&d.academy.access?`${d.academy.name} · 학생 공용 코드 ${d.academy.access}${d.academy.maxStudents?` · 학생 ${d.academy.maxStudents}명까지`:""} · `:"")+(STU.length?`학생 ${STU.length}명`:"아직 학생이 없어요. 위에서 첫 학생 코드를 만들어 보세요.");
     if(d.academy&&d.academy.access){const link="https://tiger.jleemedia.co.kr/?ac="+encodeURIComponent(d.academy.access);let g=$("loginGuide");if(!g){g=el("div",{id:"loginGuide",className:"note",style:"margin:8px 0;padding:10px 12px;background:light-dark(#f1f4ff,#161e45);border-radius:12px;line-height:1.6"});$("sMsg").after(g)}
       g.innerHTML="";const cp=el("button",{type:"button",textContent:"링크 복사"});cp.onclick=async()=>{try{await navigator.clipboard.writeText(link);cp.textContent="복사됨 ✓"}catch(e){prompt("이 링크를 복사하세요",link)}};
-      g.append(el("b",{textContent:"학생 로그인: "}),document.createTextNode(`학원 이름 「${d.academy.name}」 + 자기 이름 + 비밀번호. 처음 들어올 때만 비밀번호를 정하면서 학원 코드 ${d.academy.access}를 한 번 넣어요. 아래 링크로 들어오면 그것도 필요 없어요. `),el("br"),el("code",{textContent:link})," ",cp)}
+      const kt=`[${d.academy.name}] AI 영어 말하기 선생님 「티아」 안내\n\n① 아래 링크를 눌러요. 카톡 안에서 열리면 「크롬·사파리로 열기」를 눌러 주세요(마이크 때문이에요).\n② 학원은 자동으로 들어가요. 자기 이름을 넣고, 처음 한 번만 비밀번호를 만들어요.\n③ 「홈 화면에 추가」를 해 두면 집에서도 아이콘만 누르면 바로 시작해요.\n\n▶ 시작하기: ${link}\n▶ 자유 대화 바로 가기: ${link}&go=talk`;
+      const kc=el("button",{type:"button",textContent:"카톡 안내문 복사"});kc.onclick=async()=>{try{await navigator.clipboard.writeText(kt);kc.textContent="복사됨 ✓ 단톡방에 붙여 넣으세요"}catch(e){prompt("이 안내문을 복사하세요",kt)}};
+      g.append(el("b",{textContent:"학생 로그인: "}),document.createTextNode(`학원 이름 「${d.academy.name}」 + 자기 이름 + 비밀번호. 처음 들어올 때만 비밀번호를 정하면서 학원 코드 ${d.academy.access}를 한 번 넣어요. 아래 링크로 들어오면 그것도 필요 없어요. `),el("br"),el("code",{textContent:link})," ",cp," ",kc,el("div",{className:"note",textContent:"카톡 안내문에는 링크·순서만 들어 있어요(학생 개인정보 없음). 문자·카톡은 자동으로 보내지 않아요."}))}
     renderStu()}catch(e){$("sMsg").textContent="학생 목록을 불러오지 못했어요."}}
 function stuDetail(x){const st=x.stats||{n:0,w:0,fixes:[],used:{},days:[]};
   const c=el("div",{className:"sdet"});

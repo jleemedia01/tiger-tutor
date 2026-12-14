@@ -95,6 +95,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .say:empty{display:flex;align-items:center;justify-content:center}.ebar .et .em:empty{display:flex;align-items:center;justify-content:center;height:100%}
 .say:empty::before,.ebar .et .em:empty::before{content:"● ● ●";display:block;letter-spacing:6px;font-size:22px;color:#9aa3c7;animation:dots 1.2s ease-in-out infinite}
 @keyframes dots{0%,100%{opacity:.35}50%{opacity:1}}
+.kbanner{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:10px 0;padding:12px 14px;border-radius:14px;background:#2a2410;border:1px solid #ffd54a;color:#fff3c4;font-size:15px;word-break:keep-all}.kbanner[hidden],.kbanner button[hidden]{display:none}.ktop{padding:0 max(4vw,12px)}.ktop .kbanner{margin:8px 0}.kbanner button,.kbtn{min-height:40px;padding:0 14px;border:0;border-radius:10px;background:#ffd54a;color:#141a33;font:800 14px "Noto Sans KR",sans-serif;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}.kbanner button.ghost{background:transparent;color:#fff3c4;border:1px solid rgba(255,243,196,.5)}.krow{display:flex;gap:8px;flex-wrap:wrap}
 .ckin{margin-top:6px;min-height:34px;padding:0 12px;border-radius:999px;border:0;background:rgba(255,255,255,.18);color:#fff;font:700 14px "Noto Sans KR",sans-serif;cursor:pointer}.ckin[hidden]{display:none}
 </style>
 </head>
@@ -126,9 +127,10 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .badge{display:none}
 @media(max-width:520px){.char{grid-template-columns:130px minmax(0,1fr)}.say{font-size:16px}}
 </style>
+<div class="ktop"><div id="kakaoTip" class="kbanner" hidden><b>카카오톡 안에서 열었어요.</b> 카톡 안에서는 마이크가 안 될 수 있어요.<button type="button" id="kakaoOut">크롬·사파리로 열기</button></div><div id="installTip" class="kbanner" hidden><b>📲 홈 화면에 티아 추가하기</b><span id="installHow"></span><span class="krow"><button type="button" id="installGo" hidden>추가하기</button><button type="button" id="installNo" class="ghost">닫기</button></span></div></div>
 <section class="stage">
   <div class="top">
-    <div class="brandbox"><h1 class="brand">타이거튜터</h1><div class="acname" id="acName" hidden></div><button type="button" id="checkin" class="ckin" hidden>🏫 등원 체크</button></div>
+    <div class="brandbox"><h1 class="brand">타이거튜터</h1><div class="acname" id="acName" hidden></div><button type="button" id="checkin" class="ckin" hidden>🏫 등원 체크</button><button type="button" id="shareBtn" class="ckin">💌 친구에게 소개</button></div>
     <div class="topr"><label class="autov"><input type="checkbox" id="autoV"> 🔊 자동 읽기</label>
     <select id="lvl" aria-label="학년"><option value="1">중1</option><option value="2" selected>중2</option><option value="3">중3</option></select></div>
   </div>
@@ -247,7 +249,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
   <p class="note" style="text-align:center;margin-top:14px">🛡️ 티아와의 대화에서 위험하거나 해서는 안 되는 말은 학생 보호를 위해 선생님께 알려져요.</p>
   <a class="introlink" href="intro.html">📄 원장님·선생님용 소개서 보기</a>
 </section>
-<div class="wrap mainc"><div id="trialGuide" class="trialguide" hidden><h3>🐯 5분 체험</h3><div>샘플 단원 하나로 티아 수업을 그대로 체험해 보세요.</div><ol><li>📘 <b>강의 듣기</b> — 티아가 한국어로 설명해 줘요</li><li>🎤 <b>말하기 연습</b> — 강의 중간중간 따라 말해 보기</li><li>💬 <b>티아와 대화</b> — 강의 끝에서 이어져요 (대화 횟수 제한이 있어요)</li><li>🖨️ <b>학습지</b> — 강의 마지막에서 인쇄·PDF</li></ol></div><div id="perfs" class="tasks" hidden></div><div id="tasks" class="tasks" hidden></div><div class="chat" id="chat"><div class="empty"><span class="book-only">교과서와 단원을 고르고 📘 강의 듣기를 눌러 보세요. 바로 영어로 말을 걸어도 돼요.</span><span class="talk-only">주제를 고르거나, 아래 입력창에 바로 영어로 말을 걸어 보세요.</span></div></div></div>
+<div class="wrap mainc"><div id="trialGuide" class="trialguide" hidden><h3>🐯 5분 체험</h3><div>샘플 단원 하나로 티아 수업을 그대로 체험해 보세요.</div><ol><li>📘 <b>강의 듣기</b> — 티아가 한국어로 설명해 줘요</li><li>🎤 <b>말하기 연습</b> — 강의 중간중간 따라 말해 보기</li><li>💬 <b>티아와 대화</b> — 강의 끝에서 이어져요 (대화 횟수 제한이 있어요)</li><li>🖨️ <b>학습지</b> — 강의 마지막에서 인쇄·PDF</li></ol><div class="krow" style="margin-top:8px"><a class="kbtn" href="intro.html" target="_blank" rel="noopener">🏫 우리 학원에도 쓰고 싶어요</a><button type="button" class="kbtn" id="trialShare">💌 친구에게도 보내기</button></div></div><div id="perfs" class="tasks" hidden></div><div id="tasks" class="tasks" hidden></div><div class="chat" id="chat"><div class="empty"><span class="book-only">교과서와 단원을 고르고 📘 강의 듣기를 눌러 보세요. 바로 영어로 말을 걸어도 돼요.</span><span class="talk-only">주제를 고르거나, 아래 입력창에 바로 영어로 말을 걸어 보세요.</span></div></div></div>
 
 
 <style>
@@ -462,7 +464,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215030000";
+const APPV="20261215031500";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 티아가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -668,7 +670,7 @@ const talkMode=()=>document.body.dataset.mode==="talk";
 /* 교과서 수업 ↔ 자유 회화 */
 function setMode(m){document.body.dataset.mode=m;store.set("ellieMode",m);document.querySelectorAll(".mode button").forEach(x=>x.setAttribute("aria-selected",x.dataset.m===m))}
 document.querySelector(".mode").addEventListener("click",e=>{const b=e.target.closest("button");if(b)setMode(b.dataset.m)});
-setMode(store.get("ellieMode")==="talk"?"talk":"book");
+{const go=new URLSearchParams(location.search).get("go");setMode(go==="talk"?"talk":go==="book"?"book":store.get("ellieMode")==="talk"?"talk":"book")} /* ?go=talk|book 링크로 바로 그 화면 */
 $("topics").addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b)return;
   document.querySelectorAll("#topics button").forEach(x=>x.setAttribute("aria-pressed",x===b));
@@ -745,6 +747,21 @@ $("checkin").addEventListener("click",async()=>{const b=$("checkin");const pin=(
   b.disabled=true;try{const r=await apiFetch("/checkin",{method:"POST",headers:headers(),body:JSON.stringify({pin})});const d=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(d.detail||"등원 체크를 못 했어요");const rc=d.rec||{};b.textContent=`🏫 ${rc.in||""} ${rc.st==="late"?"지각":"등원"} ✓`;show(rc.st==="late"?K("조금 늦었지만 잘 왔어요! 오늘도 화이팅!","조금 늦었지만 잘 왔어! 오늘도 화이팅!"):K("등원 완료! 오늘도 즐겁게 공부해요!","등원 완료! 오늘도 즐겁게 공부하자!"),d.already?K("이미 등원 체크했어요","이미 등원 체크했어"):"")}
   catch(e){stat(e.message);show(e.message,"")}b.disabled=false});
+/* ---------- 카카오톡·집에서 바로 쓰기 ----------
+   ① 카톡 안 브라우저면 바깥 브라우저(크롬·사파리)로 열기 안내 (카톡 안에서는 마이크가 막히는 경우가 많음)
+   ② 로그인 뒤 한 번만 '홈 화면에 추가' 안내 → 다음부터 아이콘 한 번으로 바로 시작 (로그인은 기기에 남아 있음)
+   ③ 친구에게 소개: 체험 링크 공유 (친구마다 따로 체험 아이디가 만들어져 기록이 섞이지 않음) */
+const UA=navigator.userAgent||"",inKakao=/KAKAOTALK/i.test(UA),isIOS=/iPhone|iPad|iPod/i.test(UA),standalone=matchMedia("(display-mode: standalone)").matches||navigator.standalone;
+if(inKakao){$("kakaoTip").hidden=false;$("kakaoOut").onclick=()=>{location.href="kakaotalk://web/openExternal?url="+encodeURIComponent(location.href)}}
+let deferredInstall=null;addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;$("installGo").hidden=false});
+function installHint(){if(standalone||inKakao||TRIAL||store.get("ttInstallSeen"))return;const t=$("installTip");t.hidden=false;
+  $("installHow").textContent=isIOS?" 아래 공유 버튼(□↑) → 「홈 화면에 추가」를 누르면, 다음부터 아이콘만 누르면 바로 시작해요.":" 브라우저 메뉴(⋮) → 「홈 화면에 추가」 또는 아래 「추가하기」를 누르세요. 다음부터 아이콘만 누르면 바로 시작해요.";
+  $("installGo").onclick=async()=>{if(deferredInstall){deferredInstall.prompt();try{await deferredInstall.userChoice}catch(e){}deferredInstall=null}t.hidden=true;store.set("ttInstallSeen","1")};
+  $("installNo").onclick=()=>{t.hidden=true;store.set("ttInstallSeen","1")}}
+async function shareTrial(){const url=location.origin+location.pathname.replace(/[^/]*$/,"")+"trial.html",text=K("AI 영어 선생님 티아랑 영어로 대화해 봐요! 로그인 없이 5분 체험할 수 있어요 🐯","AI 영어 선생님 티아랑 영어로 대화해 봐! 로그인 없이 5분 체험할 수 있어 🐯");
+  try{if(navigator.share){await navigator.share({title:"타이거튜터 · 티아",text,url});return}}catch(e){if(e&&e.name==="AbortError")return}
+  try{await navigator.clipboard.writeText(text+"\n"+url);stat(K("링크를 복사했어요. 카톡에 붙여 넣어 보내세요!","링크 복사했어. 카톡에 붙여 넣어 보내!"))}catch(e){prompt(K("이 링크를 복사해 보내세요","이 링크를 복사해 보내"),url)}}
+$("shareBtn").onclick=shareTrial;$("trialShare").onclick=shareTrial;
 $("logout").addEventListener("click",()=>{store.set("ellieCode","");$("code").value="";lastCode="";$("who2").textContent="-";showLogin()});
 /* ---------- 반 과제 (맨 위) ---------- */
 function drawTasks(list){const box=$("tasks");if(!box)return;box.textContent="";const L=(Array.isArray(list)?list:[]).sort((a,b)=>(a.state==="done")-(b.state==="done")||(a.due||"9").localeCompare(b.due||"9"));if(!L.length){box.hidden=true;return}box.hidden=false;
@@ -782,7 +799,7 @@ async function whoAmI(){const c=$("code").value.trim();if(!API||!c){meReadyRes()
   try{const r=await apiFetch("/me",{headers:{"X-Access-Code":c}});
     if(r.status===401){showLogin("다시 로그인해 주세요");return}
     if(r.status===403){const e=await r.json().catch(()=>({}));showLogin(e.detail||"지금은 들어올 수 없어요");return}
-    const d=await r.json();$("checkin").hidden=d.role!=="student";{const an=$("acName"),nm=d.role==="student"&&d.academy?String(d.academy):"";an.hidden=!nm;an.textContent=nm?"🏫 "+nm:"";document.title=nm?nm+" · 타이거튜터":"타이거튜터"}$("who2").textContent=d.role==="student"?`${d.name}${d.academy?` · ${d.academy}`:""}`:d.role==="teacher"||d.role==="admin"?"선생님 (체험)":"학원 공용";if(d.role==="student"||d.role==="demo"){const hi=d.role==="demo"?"":" "+d.name;show(`Hi${hi}! I'm Tia. Let's chat!`,(d.role==="demo"?"":`${d.name} 학생, `)+`반가워요! 아무 말이나 영어로 걸어 보세요.`,`[excited] Hi! I'm Tia. Let's chat!`);
+    const d=await r.json();$("checkin").hidden=d.role!=="student";if(d.role==="student")setTimeout(installHint,1500);{const an=$("acName"),nm=d.role==="student"&&d.academy?String(d.academy):"";an.hidden=!nm;an.textContent=nm?"🏫 "+nm:"";document.title=nm?nm+" · 타이거튜터":"타이거튜터"}$("who2").textContent=d.role==="student"?`${d.name}${d.academy?` · ${d.academy}`:""}`:d.role==="teacher"||d.role==="admin"?"선생님 (체험)":"학원 공용";if(d.role==="student"||d.role==="demo"){const hi=d.role==="demo"?"":" "+d.name;show(`Hi${hi}! I'm Tia. Let's chat!`,(d.role==="demo"?"":`${d.name} 학생, `)+`반가워요! 아무 말이나 영어로 걸어 보세요.`,`[excited] Hi! I'm Tia. Let's chat!`);
       if(d.lvl&&$("lvl").value!==String(d.lvl)){$("lvl").value=String(d.lvl);books();units()}}
     srvResume=d.resume||null;drawTasks(d.tasks);drawPerf(d.perf)}catch(e){}finally{meReadyRes()}}
 let codeT=0,lastCode="";function applyCode(){const v=$("code").value.trim().toUpperCase();if(!v||v===lastCode)return;lastCode=v;store.set("ellieCode",v);whoAmI();loadCur()}
