@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>엘리 목소리 비교 (연습 서버)</title>
+<style>
+body{margin:0;background:#121419;color:#eef0f5;font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;word-break:keep-all}
+main{max-width:640px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:22px;margin:0 0 6px}
+.note{color:#a8adbd;font-size:14px;margin:0 0 18px}
+.card{background:#1b1e26;border:1px solid #2e323d;border-radius:16px;padding:14px;margin-bottom:12px}
+.en{font-size:18px;font-weight:700;margin-bottom:10px}
+.row{display:flex;gap:8px}
+button{flex:1;min-height:48px;border:0;border-radius:12px;font:700 15px inherit;color:#fff;cursor:pointer}
+.a{background:#3b5bff}.b{background:#ef7a55}
+button:disabled{opacity:.5}
+#st{color:#ffd54a;font-size:14px;min-height:20px;margin-bottom:10px}
+</style>
+</head>
+<body>
+<main>
+<h1>엘리 목소리 비교</h1>
+<p class="note">같은 문장을 두 모델로 들어 보세요. 파란색은 지금 쓰는 고품질 모델(Eleven v4), 주황색은 자유 대화에 쓸 빠른 모델(Eleven v4 Turbo, 절반 값)이에요. 연습 서버에서만 동작해요.</p>
+<div id="st">준비 중…</div>
+<div id="list"></div>
+</main>
+<script src="config.js"></script>
+<script>
+const API=(window.ELLIE_API||"").replace(/\/$/,"");
+const S=["Hi! I'm Ellie. What did you do yesterday?",
+"Wow, it's really late! You should get some sleep soon.",
+"Great job! Why did you go to the park? Try: \"I went there because ...\"",
+"I think strawberries, chocolate, and vegetables are all delicious.",
+"Could you tell me about your favorite movie? What happened in the story?"];
+let tok="";const st=t=>document.getElementById("st").textContent=t;
+async function login(){if(!window.ELLIE_STAGING){st("연습 서버 주소에서 열어 주세요 (실제 서버에서는 비교가 안 돼요)");return}
+  const r=await fetch(API+"/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({academy:"테스트",student:"테스트",pin:"0000"})});
+  const d=await r.json().catch(()=>({}));tok=d.token||"";st(tok?"":"로그인 실패 ("+r.status+")")}
+let au=null;
+async function play(text,model,btn){try{au&&au.pause()}catch(e){}btn.disabled=true;const t0=performance.now();st("목소리 만드는 중…");
+  try{const r=await fetch(API+"/tts",{method:"POST",headers:{"content-type":"application/json","X-Access-Code":tok},body:JSON.stringify({text,model})});
+    if(!r.ok)throw new Error("오류 "+r.status);const b=await r.blob();const used=r.headers.get("x-tts-model")||model,ms=Math.round(performance.now()-t0);
+    au=new Audio(URL.createObjectURL(b));await au.play();st((used==="eleven_v4"?"고품질":"빠른")+" 모델 ("+used+") · 준비 "+(ms/1000).toFixed(1)+"초"+(r.headers.get("x-tts")==="cache"?" (저장된 것)":""))}
+  catch(e){st(e.message)}finally{btn.disabled=false}}
+document.getElementById("list").innerHTML=S.map((s,i)=>`<div class="card"><div class="en">${s.replace(/</g,"&lt;")}</div><div class="row"><button class="a" data-i="${i}" data-m="eleven_v4">고품질 듣기</button><button class="b" data-i="${i}" data-m="eleven_v4_turbo">빠른 모델 듣기</button></div></div>`).join("");
+document.getElementById("list").addEventListener("click",e=>{const b=e.target.closest("button");if(b&&tok)play(S[+b.dataset.i],b.dataset.m,b)});
+login();
+</script>
+</body>
+</html>

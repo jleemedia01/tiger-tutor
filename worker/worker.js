@@ -232,16 +232,20 @@ async function tts(b, env, cors) {
     headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "content-type": "application/json", accept: "audio/mpeg" },
     body: JSON.stringify({ text, model_id: model, voice_settings: { stability: 0.4, similarity_boost: 0.8 } }),
   });
+  // 모델: 기본(고품질) / fast(자유 대화용 빠른 모델, 절반 값) / 연습 서버에서만 비교용으로 직접 지정
+  const base = env.TTS_MODEL || "eleven_v4", FAST = env.TTS_FAST_MODEL || "eleven_v4_turbo";
+  const want = env.STAGING && ["eleven_v4", "eleven_v4_turbo", "eleven_flash_v2_5", "eleven_v3"].includes(b.model) ? b.model : (b.fast ? FAST : base);
   // 한 번 만든 음성은 서버(KV)에 저장해 두고 다시 쓴다 → 같은 문장은 다시 돈이 들지 않음
-  const ek = "tts:en:" + await sha(JSON.stringify([voice, env.TTS_MODEL || "eleven_v4", text]));
+  const ek = "tts:en:" + await sha(JSON.stringify([voice, want, text]));
   const hit = env.DATA ? await env.DATA.get(ek, "arrayBuffer") : null;
-  if (hit) return new Response(hit, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": "cache", "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") } });
-  let r = await call(env.TTS_MODEL || "eleven_v4");
-  if (!r.ok && (env.TTS_MODEL || "eleven_v4") !== "eleven_v3") r = await call("eleven_v3");
+  if (hit) return new Response(hit, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": "cache", "x-tts-model": want, "access-control-expose-headers": [...TTS_DEBUG_HEADERS, "x-tts-model"].join(",") } });
+  let r = await call(want), used = want;
+  if (!r.ok && want !== base) { r = await call(base); used = base; }
+  if (!r.ok && base !== "eleven_v3") { r = await call("eleven_v3"); used = "eleven_v3"; }
   if (!r.ok) return json({ error: "tts", detail: (await r.text()).slice(0, 300) }, 502, cors);
   const buf = await r.arrayBuffer();
-  if (env.DATA) await env.DATA.put(ek, buf, { expirationTtl: 60 * 60 * 24 * 120 });
-  return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store" } });
+  if (env.DATA && used === want) await env.DATA.put(ek, buf, { expirationTtl: 60 * 60 * 24 * 120 });
+  return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts-model": used, "access-control-expose-headers": [...TTS_DEBUG_HEADERS, "x-tts-model"].join(",") } });
 }
 
 const CUR_KEY = "curriculum";
