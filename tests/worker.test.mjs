@@ -227,7 +227,7 @@ await t("엘리 지시문: 짧은 대답엔 꼬리 질문, 한국어 답엔 영�
   const p = lastAI.messages[0].content;
   assert.match(p, /SHORT ANSWERS/); assert.match(p, /whole sentence/); assert.match(p, /say it once in English themselves/);
   assert.match(p, /Do NOT do this for lesson questions or in PRACTICE MODE/);
-  assert.match(p, /CLEAR BUT NOT AN ANSWER/); assert.match(p, /NEVER say you don't understand/);
+  assert.match(p, /CLEAR BUT NOT AN ANSWER/); assert.match(p, /put EVERY real mistake in "fix"/); assert.match(p, /NEVER say you don't understand/);
 });
 
 // ---------- 반·과제 ----------
