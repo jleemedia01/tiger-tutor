@@ -161,6 +161,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .mode button[aria-selected=true]{background:var(--blue);color:#fff}
 body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!important}
 .topics{flex-direction:column;gap:10px;overflow:visible;margin-top:10px}
+.topics.fold .tg{display:none}.topicmore{display:block;width:100%;margin:4px 0 6px;min-height:42px;border-radius:12px;border:1.5px dashed var(--line);background:transparent;color:var(--ink);font:700 15px "Noto Sans KR",sans-serif;word-break:keep-all}.topicmore[hidden]{display:none}
 .tgl{font-size:13px;font-weight:700;color:var(--mute);margin-bottom:6px}
 .tgb{display:flex;flex-wrap:wrap;gap:6px}
 .tgb button{flex:none;border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;min-height:40px;font-size:15px}
@@ -170,7 +171,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
   <div class="mode" role="tablist"><button type="button" role="tab" data-m="book">📘 교과서 수업</button><button type="button" role="tab" data-m="talk">💬 자유 회화</button></div>
   <p class="note talk-only">주제를 고르면 티아가 먼저 말을 걸어요. 아무 말이나 영어로 해도 돼요.</p>
   <p class="note book-only">교과서와 단원을 고르고 강의를 들은 뒤, 그 단원 표현으로 티아와 대화해요.</p>
-  <div class="topics talk-only" id="topics"></div>
+  <div class="topics talk-only" id="topics"></div><button type="button" id="topicMore" class="topicmore talk-only" hidden></button>
   
 </div>
 
@@ -470,7 +471,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215052000";
+const APPV="20261215060000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 티아가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -678,8 +679,11 @@ const talkMode=()=>document.body.dataset.mode==="talk";
 function setMode(m){document.body.dataset.mode=m;store.set("ellieMode",m);document.querySelectorAll(".mode button").forEach(x=>x.setAttribute("aria-selected",x.dataset.m===m))}
 document.querySelector(".mode").addEventListener("click",e=>{const b=e.target.closest("button");if(b)setMode(b.dataset.m)});
 {const go=new URLSearchParams(location.search).get("go");setMode(go==="talk"?"talk":go==="book"?"book":store.get("ellieMode")==="talk"?"talk":"book")} /* ?go=talk|book 링크로 바로 그 화면 */
+/* 주제를 고르거나 말을 시작하면 주제 목록을 접어 대화가 바로 보이게 */
+function foldTopics(on){const t=$("topics"),m=$("topicMore");if(!t||!m)return;t.classList.toggle("fold",!!on);m.hidden=!on;m.textContent=on?"🔄 "+K("주제 바꾸기","주제 바꾸기")+(topic&&topic.k?" · 지금: "+topic.k:""):""}
+$("topicMore").addEventListener("click",()=>{foldTopics(false);$("topics").scrollIntoView({block:"start",behavior:"smooth"})});
 $("topics").addEventListener("click",e=>{
-  const b=e.target.closest("button");if(!b)return;
+  const b=e.target.closest("button");if(!b)return;setTimeout(()=>foldTopics(true),0);
   document.querySelectorAll("#topics button").forEach(x=>x.setAttribute("aria-pressed",x===b));
   topic=T[+b.dataset.i];hist=[{r:"Ellie",t:topic.open}];[...chat.children].forEach(x=>{if(!x.classList.contains("lesson"))x.remove()});
   if(!chat.querySelector(".lesson:not(.donecard)"))showMe();add("ai",topic.open,null,topic.ko,topic.v);show(topic.open,"주제: "+topic.k,topic.v);autoSpeak(topic.v);
@@ -900,6 +904,7 @@ $("f").addEventListener("submit",async e=>{
   busy=true;const wait=add("ai","","dots");
   try{
     if(!API)throw new Error("서버 주소가 아직 설정되지 않았어요");
+    if(talkMode())foldTopics(true);
     const r=await apiFetch("/chat",{method:"POST",headers:headers(),body:JSON.stringify({lvl:$("lvl").value,tone:$("tone").value,topic:topic.en,lesson:!talkMode()&&!prac&&chat.querySelector(".lesson:not(.donecard)")?lessonNow:null,practice:prac&&(!talkMode()||prac.perf)?(()=>{const c=prac.steps[prac.k],n=prac.steps[prac.k+1];return{q:c.mission?c.ko:c.q,next:n&&!n.mission?n.q:"",n:prac.k+1,total:prac.steps.length,mission:!!c.mission}})():null,perf:prac&&prac.perf?{id:prac.perf.id,title:prac.perf.title,conds:prac.perf.conds,answers:prac.perf.answers.slice(-6),last:!prac.steps[prac.k+1]}:null,hist,cur:talkMode()||(prac&&prac.perf)?null:cur,unused:cur&&!talkMode()&&!(prac&&prac.perf)?cur.ex.map((x,i)=>usedSet.has(i)?null:i).filter(x=>x!==null):[]})});
     if(r.status===401){showLogin("다시 로그인해 주세요");throw new Error("다시 로그인해 주세요")}
     if(r.status===429||r.status===403){const e=await r.json().catch(()=>({}));if(e.free){handsOff();show(e.detail,"")}throw new Error(e.detail||"지금은 사용할 수 없어요")}
