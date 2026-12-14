@@ -386,7 +386,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 .bar form{display:flex;gap:8px;max-width:760px;margin:0 auto}
 .bar input{flex:1;font-size:16px;border:2px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--card);color:var(--ink);min-height:48px}
 .bar button{border:0;border-radius:14px;min-width:48px;min-height:48px;padding:0 14px;color:#fff;background:var(--coral);font-weight:700}
-#mic{background:var(--blue);display:none}#mic.on{background:#e0245e}
+#mic{background:var(--blue);display:none}#mic.on{background:#e0245e}#mic.hf{box-shadow:0 0 0 4px #ffd54a;animation:hfp 1.6s ease-in-out infinite}@keyframes hfp{50%{box-shadow:0 0 0 7px rgba(255,213,74,.45)}}
 
 /* ── PC 넓은 화면: 왼쪽 설정, 오른쪽 대화·강의 ── */
 @media (min-width:1024px){
@@ -461,7 +461,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215002000";
+const APPV="20261215005000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 엘리가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -658,7 +658,7 @@ function caption(text,buf,id){const t=String(text).replace(/\[[^\]]*\]\s*/g,"").
     if(say.dataset.v!==vis){say.dataset.v=vis;say.textContent=vis;say.scrollTop=say.scrollHeight}
     if(e<dur+.06)requestAnimationFrame(step);else{say.classList.remove("live")}};
   requestAnimationFrame(step)}
-function autoSpeak(v){if($("autoV").checked)speak(v)}
+function autoSpeak(v){return $("autoV").checked?speak(v):Promise.resolve()}
 $("autoV").checked=store.get("ellieAuto")==="1";$("autoV").addEventListener("change",e=>store.set("ellieAuto",e.target.checked?"1":"0"));
 function show(text,ko,v){if(talker==="partner"&&pAni===me&&!pwrap.hidden)meTalk(false);last={text,v:v||text};say.textContent=text;if(ko){const s=document.createElement("small");s.textContent=ko;say.appendChild(s)}}
 tutor.addEventListener("click",()=>speak(last.v));
@@ -845,7 +845,7 @@ function helpCard(){if(Date.now()-helpShown<60000)return;helpShown=Date.now();co
   h.innerHTML='<b>💛 혼자 견디지 않아도 돼요</b>지금 많이 힘들다면 바로 이야기해 주세요. 청소년상담 <a href="tel:1388">1388</a> (문자 #1388, 24시간) · 자살예방상담 <a href="tel:109">109</a> · 긴급할 땐 <a href="tel:112">112</a><br>부모님이나 선생님께도 꼭 말해 주세요.';chat.appendChild(h);seeEnd(h)}
 $("f").addEventListener("submit",async e=>{
   e.preventDefault();audioCtx();
-  const text=inp.value.trim();if(!text||busy)return;
+  const text=inp.value.trim();if(!text||busy)return;const viaMic=fromMic;fromMic=false;if(!viaMic&&hands)handsOff();
   if(!topic){topic=T[0];hist=[];chat.querySelector(".empty")?.remove();document.querySelector('#topics button[data-i="0"]').setAttribute("aria-pressed","true")} /* 진행 중인 강의는 지우지 않음 */
   inp.value="";add("me",text);meSay(text);stageView();hist.push({r:"Student",t:text});if(prac&&prac.perf&&/[A-Za-z]{2}/.test(text))prac.perf.answers.push(text.slice(0,300));
   const danger=RISKY.test(text.replace(/\s+/g,""));if(danger)helpCard();
@@ -874,7 +874,7 @@ $("f").addEventListener("submit",async e=>{
     if(lastAva){const p=usedSet.size>before?"cheer":(a.fix&&a.fix.better)?"idle":"thumb";lastAva.dataset.p=p;lastAva.src=img(me,p)}
     chips();
     const reply=String(a.reply||"Tell me more!"),v=String(a.voice||reply),ko=String(a.ko||"");
-    add("ai",reply,null,ko,v);hist.push({r:"Ellie",t:reply});show(reply,a.fix&&a.fix.better&&a.flag!=="bad"?(askedKo?"💡 ":"✏️ ")+String(a.fix.better):String(a.cheer||""),v);stageView();autoSpeak(v);
+    add("ai",reply,null,ko,v);hist.push({r:"Ellie",t:reply});show(reply,a.fix&&a.fix.better&&a.flag!=="bad"?(askedKo?"💡 ":"✏️ ")+String(a.fix.better):String(a.cheer||""),v);stageView();autoSpeak(v).then(()=>{if(hands&&viaMic)setTimeout(listen,350)});
     if(prac&&prac.perf&&a.rubric&&!prac.steps[prac.k+1]){showRubric(a.rubric,prac.perf);setTimeout(refreshTasks,2500)}
     if(prac&&!askedKo){const c=prac.steps[prac.k],n=prac.steps[prac.k+1];
       if(c.mission){const ns=text.split(/[.!?\n]+/).filter(x=>(x.match(/[A-Za-z']+/g)||[]).length>=3).length;
@@ -898,7 +898,7 @@ let lastRec=null,myPlay=null;
 async function playMine(blob){const c=audioCtx();if(!c||!blob)return;stopVoice();try{myPlay&&myPlay.stop()}catch(e){}
   const b=await new Promise((ok,no)=>blob.arrayBuffer().then(ab=>c.decodeAudioData(ab,ok,no)).catch(no));
   const s=c.createBufferSource();s.buffer=b;s.connect(c.destination);myPlay=s;s.onended=()=>{if(myPlay===s)myPlay=null};s.start()}
-function recordSpeech(btn,hint){return new Promise(async(resolve,reject)=>{
+function recordSpeech(btn,hint,idleMs){return new Promise(async(resolve,reject)=>{
   stopVoice();const c=audioCtx();
   let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
   catch(e){return reject(new Error("마이크를 허용해 주세요 (설정 → Safari → 마이크)"))}
@@ -910,7 +910,7 @@ function recordSpeech(btn,hint){return new Promise(async(resolve,reject)=>{
   const buf2=new Uint8Array(1024);const keepSay=[...say.childNodes].map(n=>n.cloneNode(true)),meOn=meTalk(true);if(meOn)stageView();if(meOn){say.textContent="🎤";say.dataset.v=""}const back=()=>{if(meOn){meTalk(false);say.replaceChildren(...keepSay)}};
   const watch=()=>{if(!R||R.mr!==mr||mr.state!=="recording")return;const now=performance.now();
     if(an2){an2.getByteTimeDomainData(buf2);let q=0;for(const x of buf2){const d=(x-128)/128;q+=d*d}const rms=Math.sqrt(q/buf2.length);if(meOn)micLv=rms<.03?0:Math.min(1,rms*4);if(rms>.035){spoke=true;loudAt=now}}
-    if((spoke&&now-loudAt>1800)||now-t0>30000)stopRec();else requestAnimationFrame(watch)};
+    if((spoke&&now-loudAt>1800)||now-t0>30000||(!spoke&&idleMs&&now-t0>idleMs))stopRec();else requestAnimationFrame(watch)};
   mr.onstop=async()=>{micLv=null;stream.getTracks().forEach(t=>t.stop());try{srcN&&srcN.disconnect()}catch(e){}R=null;btn.classList.remove("on");
     const blob=new Blob(chunks,{type:(mr.mimeType||mime||"audio/webm").split(";")[0]});
     if(!spoke||blob.size<2000)return back(),reject(new Error(K("잘 안 들렸어요. 다시 말해 보세요.","잘 안 들렸어. 다시 말해 봐!")));
@@ -925,7 +925,15 @@ function recordSpeech(btn,hint){return new Promise(async(resolve,reject)=>{
 })}
 if(canRec){mic.style.display="block";
   mic.addEventListener("click",()=>{if(R){stopRec();return}
-    recordSpeech(mic).then(t=>{inp.value=t;$("f").requestSubmit()}).catch(e=>stat(e.message))})}
+    if(hands&&!R){handsOff(K("마이크를 껐어요. 다시 말하려면 🎤를 누르세요.","마이크 껐어. 다시 말하려면 🎤 눌러!"));stopVoice();return}
+    hands=true;mic.classList.add("hf");listen()})}
+/* 대화 모드: 🎤를 한 번 누르면 엘리 대답이 끝날 때마다 마이크가 저절로 다시 열림.
+   8초 동안 말이 없거나, 글자로 보내거나, 🎤를 다시 누르면 꺼짐 */
+let hands=false,fromMic=false;
+function handsOff(msg){hands=false;mic.classList.remove("hf");if(msg)stat(msg)}
+function listen(){if(!canRec||R||busy)return;
+  recordSpeech(mic,K("듣고 있어요… 말을 멈추면 알아서 보내요 (끄려면 🎤)","듣고 있어… 말 멈추면 알아서 보낼게 (끄려면 🎤)"),hands?8000:0)
+    .then(t=>{inp.value=t;fromMic=true;$("f").requestSubmit()}).catch(e=>{handsOff();stat(e.message)})}
 
 /* ---------- 강의 ---------- */
 const lessonBtn=$("lessonBtn");
