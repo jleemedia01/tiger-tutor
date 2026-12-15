@@ -3,6 +3,8 @@ name: gen-art
 on:
   push:
     branches: [art-gen]
+permissions:
+  contents: write
 jobs:
   gen:
     runs-on: ubuntu-latest
@@ -15,5 +17,9 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           ONLY: ${{ vars.ART_ONLY }}
-      - uses: actions/upload-artifact@v4
-        with: { name: art-raw, path: art/raw/ }
+      - name: 만든 그림을 art-gen 브랜치에 저장(확인용, main에는 사람이 확인 후 반영)
+        run: |
+          git config user.name "art-bot"; git config user.email "art-bot@users.noreply.github.com"
+          git add -f art/raw || true
+          git commit -m "그림 결과 [skip ci]" || echo "바뀐 것 없음"
+          git push origin HEAD:art-gen
