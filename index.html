@@ -486,7 +486,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215100000";
+const APPV="20261215101500";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 티아가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -875,6 +875,12 @@ function shootGame(qs){if(!qs||!qs.length)return;
     raf=requestAnimationFrame(frame)}
   hud();load();raf=requestAnimationFrame(frame)}
 let lastGameSteps=null;
+/* 게임 미리보기: index.html?games=1 → 샘플 단원으로 게임 고르기 화면을 바로 띄움(강의 끝까지 안 가도 확인 가능) */
+const GAME_DEMO=[{type:"words",items:[{en:"beach",ko:"해변"},{en:"vacation",ko:"방학"},{en:"travel",ko:"여행하다"},{en:"memory",ko:"추억"},{en:"camp",ko:"야영하다"},{en:"festival",ko:"축제"}]},
+ {type:"expression",en:"I went to the beach last summer.",meaning_ko:"나는 지난여름 해변에 갔어.",examples:[{en:"We had a great time there.",ko:"우리는 거기서 즐거운 시간을 보냈어."},{en:"How was your vacation?",ko:"방학은 어땠어?"},{en:"I visited my grandparents.",ko:"나는 조부모님을 찾아뵀어."}]},
+ {type:"check",q_ko:"빈칸에 알맞은 말은?",q_en:"I ___ to the park yesterday.",options:["go","went","going","goes"],answer:1},
+ {type:"check",q_ko:"빈칸에 알맞은 말은?",q_en:"She ___ pizza last night.",options:["eats","ate","eating","eaten"],answer:1}];
+addEventListener("load",()=>{if(!/[?&]games=1/.test(location.search))return;setTimeout(()=>{lastGameSteps=GAME_DEMO;const h=gameHub(GAME_DEMO);if(!h)return;h.style.cssText+=";position:fixed;left:12px;right:12px;bottom:calc(90px + env(safe-area-inset-bottom));z-index:900;box-shadow:0 8px 30px #000a";const x=document.createElement("button");x.type="button";x.textContent="✕";x.style.cssText="position:absolute;top:8px;right:8px;width:34px;height:34px;border-radius:50%;border:0;background:#ffffff22;color:#fff";x.onclick=()=>h.remove();h.append(x);document.body.append(h)},1200)});
 /* ---------- 🎮 복습 게임 모음: 짝 맞추기 · 문장 블록 · 말하기 달리기 · 스피드 O/X · 반 순위 (슈팅은 위 shootGame) ---------- */
 let MYROLE="";
 function gamePool(steps){const sh=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
