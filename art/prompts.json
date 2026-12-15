@@ -1,0 +1,14 @@
+{
+  "style": "Bright, polished 3D cartoon game art for a middle-school English learning app, soft global illumination, rounded friendly shapes, rich saturated but not neon colors, clean composition, high detail, no text, no letters, no numbers, no logos, no watermark, no people, no existing characters or franchises.",
+  "items": [
+    {"id":"bg-space","ar":"9:16","prompt":"Vertical game background for a cute space shooting game: deep navy-to-violet starry sky, soft glowing nebula clouds in teal and magenta, a few small cartoon planets with rings near the edges, gentle sparkles. Keep the center and bottom third calm and darker so game objects stay readable. Seamless, no spaceships."},
+    {"id":"bg-run","ar":"16:9","prompt":"Wide side-view game background for an endless runner: bright sunny meadow with rolling green hills, a dirt path running horizontally along the bottom quarter, small trees and flowers, fluffy clouds, distant cartoon school building on a hill. Flat even horizon, the left and right edges should look similar so the image can repeat."},
+    {"id":"bg-ox","ar":"9:16","prompt":"Vertical background of a colorful kids TV quiz show stage: spotlights, soft blue and purple curtains, glossy stage floor, small confetti in the air, an empty large glowing panel area in the middle third. Cheerful and exciting."},
+    {"id":"bg-blocks","ar":"9:16","prompt":"Vertical background of a cozy bright classroom play corner: wooden shelves with colorful toy blocks, a chalk-green board with nothing written on it, warm afternoon sunlight from a window, soft blur toward the edges, plenty of empty space in the center."},
+    {"id":"bg-match","ar":"9:16","prompt":"Vertical background for a memory card game: warm wooden table seen from above with a soft green felt mat in the middle, a few scattered colored pencils and stickers near the edges only, gentle lighting, center area empty."},
+    {"id":"card-back","ar":"3:4","prompt":"Back side of a playing card for a kids game: rounded rectangle card filling the whole image, orange and gold gradient, a cute embossed tiger paw print emblem in the center, subtle star pattern, glossy edge. Card fills the frame edge to edge."},
+    {"id":"obstacle","ar":"1:1","prompt":"Single game prop: a cute cartoon wooden hurdle made of a small log and two stumps with a little red flag, centered, side view, on a perfectly flat solid pure magenta #FF00FF background, no shadow on the background."},
+    {"id":"pod","ar":"4:3","prompt":"Single game prop: a glossy rounded capsule-shaped space pod / bubble panel, translucent blue glass with a white rim and soft inner glow, front view, empty in the middle, centered, on a perfectly flat solid pure magenta #FF00FF background."},
+    {"id":"star-burst","ar":"1:1","prompt":"Single game effect: a bright golden cartoon star burst explosion with small sparkles, centered, on a perfectly flat solid pure magenta #FF00FF background."}
+  ]
+}

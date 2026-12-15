@@ -1,0 +1,19 @@
+name: gen-art
+# art-gen 브랜치에 push하면 게임 그림을 만들어 결과물(artifact)로 올림. 저장소에 바로 넣지 않음(사람이 확인 후 반영).
+on:
+  push:
+    branches: [art-gen]
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/gen-art.mjs
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ONLY: ${{ vars.ART_ONLY }}
+      - uses: actions/upload-artifact@v4
+        with: { name: art-raw, path: art/raw/ }
