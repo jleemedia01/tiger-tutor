@@ -1,0 +1,9 @@
+bg-space gemini-3-pro-image OK
+bg-run gemini-3-pro-image OK
+bg-ox gemini-3-pro-image OK
+bg-blocks gemini-3-pro-image OK
+bg-match gemini-3-pro-image OK
+card-back gemini-3-pro-image OK
+obstacle gemini-3-pro-image OK
+pod gemini-3-pro-image OK
+star-burst gemini-3-pro-image OK
