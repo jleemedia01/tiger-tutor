@@ -13,6 +13,14 @@
 const json = (obj, status, cors) =>
   new Response(JSON.stringify(obj), { status, headers: { ...cors, "content-type": "application/json; charset=utf-8", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "no-store" } });
 
+/* 학년별 말 수준: 선생님이 정한 학생 학년(중1~3) 교육과정 범위의 단어·문법으로 말하게 함 (2026-12-18, 대표님 요청)
+   2022 개정 영어과 교육과정: 초등 누계 600단어, 중학교 1,500단어 이내. 학년별 문법은 curriculum.js 흐름과 같게. */
+const GRADE_LANG = {
+  1: "very common everyday words a Korean 중1 student already knows (about the 600 words of elementary school English plus easy 중1 words). Grammar only up to: be verbs, simple present, present progressive, can, simple past, will / be going to, there is/are, imperatives. Do NOT use present perfect, relative clauses, the passive, would/could for wishes or conditions, phrasal verbs, idioms or slang",
+  2: "common words a Korean 중2 student knows (elementary words plus the first two years of middle school, about 1,000 words). Grammar up to: everything of 중1 plus to-infinitives, should / must / have to, present perfect for experience, comparatives and superlatives, gerunds, simple who/which/that clauses, if / that clauses. Do NOT use the passive with complex tenses, past perfect, perfect continuous, would-conditionals (가정법), participle phrases, uncommon idioms or slang",
+  3: "words within the Korean middle school curriculum (about 1,500 words in total). Grammar up to the 중3 curriculum: present perfect, relative pronouns (including what), the passive, participles before nouns, if + past / would (가정법 과거), I wish, too ~ to / enough to / so ~ that, indirect questions. Do NOT use rare or academic words, long idioms or slang"
+};
+const gradeRule = lvl => `GRADE LEVEL (most important for how you speak): the student is 중${lvl}. Speak only with ${GRADE_LANG[lvl] || GRADE_LANG[2]}. Words and grammar of the current lesson or unit (if any) are always allowed. If you really need a harder word, use an easier word instead or explain it right away in easy English.`;
 function buildPrompt(b) {
   const lvl = [1, 2, 3].includes(+b.lvl) ? +b.lvl : 2;
   const topic = String(b.topic || "free conversation").slice(0, 200);
@@ -88,7 +96,8 @@ How to talk:
 - Talk like a real friend, not a teacher running a lesson. React genuinely first ("No way!", "That sounds awesome", "Haha, same here"), then share a little about yourself (your opinions, favorite things, small stories) like a real person would. You love tteokbokki.
 - Follow the student's lead. If they change the subject, go with it happily. The starting topic is only a starting point.
 - Vary your turns: sometimes ask a question, sometimes just comment or tell a short story, sometimes ask "why?" or "what happened next?". Do not end every turn with a question.
-- Use natural, simple English the student can follow (1-3 sentences). Contractions and casual words are good.
+- Use natural, simple English the student can follow (1-3 sentences), following the GRADE LEVEL rule below. Contractions are good.
+- ${gradeRule(lvl)}
 - Keep it school-appropriate.
 Rules for special messages (these override everything above):
 - "WHAT WAS WRONG?" QUESTIONS: if the student asks about their own earlier sentence or your correction (e.g. "뭐가 틀린 거야?", "맞게 쓴 거야?", "왜 고쳤어?", "Is that right?"), look at THEIR most recent English sentence in the conversation (and your fix for it, if any) and answer about exactly that: say clearly whether it had a mistake; if yes, show the wrong part → right part and why in one short line; if no, say "틀린 데 없어(요)!" and, only if useful, one more natural way to say it. Answer in Korean if they asked in Korean. Do not change the subject (no new quiz, no new topic) in that turn, and "fix" is null.
@@ -445,6 +454,7 @@ MAKE IT FUN — middle schoolers said the lessons feel stiff. Be the teacher stu
 - Examples, drills and quiz sentences use things 중학생 really care about (in the dialogue, pick only ONE of these as its situation; never mix several): 급식 메뉴, 매점, 시험 기간, 수행평가, 체육대회, 수학여행, 게임, 웹툰, 아이돌 콘서트, 반려동물, 유튜브, 편의점 간식, 친구랑 떡볶이, 늦잠. Small funny twists are welcome (e.g. a cat who ignores homework, a friend who eats 3 bowls of 라면).
 - In teach_ko, add one light joke, funny comparison or 암기 꿀팁/말장난 per expression or grammar step (e.g. "so ~ that은 '너무 ~해서 결국 ~했다'의 드라마 공식이야"), and react like a person ("이거 진짜 꿀팁", "다들 여기서 한 번씩 틀려").
 - Keep the content accurate and exam-ready; fun is the wrapping, not a replacement.
+${gradeRule(lvl).replace("for how you speak", "for every English sentence in the lesson")}
 Write ALL Korean in ${ban ? "friendly 반말 (like a fun, close 학원 쌤 or older sibling: \"~해\", \"~거든\", \"~지?\")" : "friendly, soft 존댓말"}. Fill every "~" blank with real words. English must be natural and level-appropriate.
 "say" on every step = what Tia says aloud in English to open the step (1-2 short sentences, warm; may start with one ElevenLabs tag like [excited] or [warmly]).
 "teach_ko" is REQUIRED on every step, especially the first intro step (greet the class and say what today's lesson covers) = what Tia says ALOUD in Korean, exactly like a warm, skilled 학원 선생님 talking to the class (${ban ? '반말, spoken style: "자, 얘들아~", "여기서 진짜 중요한 거!", "이거 시험에 무조건 나와!"' : '존댓말, spoken style: "자, 여러분~", "여기서 중요한 건요,", "시험에 진짜 잘 나와요!"'}). It is read by a voice engine, so write natural speech, not a list: no bullets, no symbols like → / ~ / ( ), no tables. English words and example sentences may appear inside the Korean. Length: expression and grammar steps 5-8 sentences that really TEACH (what it means, how it is built, when to use it, a common mistake and why, an exam tip); intro, dialogue, reading, words, summary 3-4 sentences; check, drill, roleplay, quiz 1-2 sentences telling the students what to do. Max 600 characters.
@@ -1321,6 +1331,9 @@ JSON만 출력:
         else await env.DATA.put("acname:main", nm);
         return json({ ok: true, name: nm }, 200, cors); }
       const idx = aid === "main" ? null : ((await env.DATA.get("scodes", "json")) || {});
+      if (b.add && ![1, 2, 3].includes(+b.add.lvl)) return json({ error: "lvl", detail: "학년(중1·중2·중3)을 골라 주세요. 학년을 정해야 티아가 그 학년 수준으로 말해요." }, 400, cors);
+      if (b.setLvl && (!all[b.setLvl.code] || ![1, 2, 3].includes(+b.setLvl.lvl))) return json({ error: "lvl", detail: "학년(중1·중2·중3)을 골라 주세요." }, 400, cors);
+      if (b.setLvl) all[b.setLvl.code].lvl = +b.setLvl.lvl; // 선생님이 학생 학년 바꾸기
       if (b.add) {
         if (acad && acad.maxStudents && Object.values(all).filter(x => !x.left).length >= acad.maxStudents) return json({ error: "too_many", detail: `학생은 ${acad.maxStudents}명까지 등록할 수 있어요` }, 400, cors);
         const ac = academies || await getAcademies(env);
@@ -1340,13 +1353,16 @@ JSON만 출력:
         const nm = x => String(x || "").replace(/\s+/g, "").toLowerCase();
         const have = new Set(Object.values(all).map(v => nm(v.name)));
         const max = acad && acad.maxStudents ? acad.maxStudents : 500;
-        bulk = { added: [], skipped: [], full: [] };
+        bulk = { added: [], skipped: [], full: [], nolvl: [] };
+        const defLvl = [1, 2, 3].includes(+b.lvl) ? +b.lvl : 0; // 명단에 학년이 안 적힌 줄에 쓸 학년
         for (const it of b.addMany.slice(0, 200)) {
           const name = clean(it && it.name, 30).trim(); if (!name) continue;
           if (have.has(nm(name))) { bulk.skipped.push(name); continue; }
+          const lv = [1, 2, 3].includes(+(it && it.lvl)) ? +it.lvl : defLvl;
+          if (!lv) { bulk.nolvl.push(name); continue; } // 학년 없는 학생은 등록하지 않음
           if (Object.values(all).filter(x => !x.left).length >= max) { bulk.full.push(name); continue; }
           const c = newCode(taken); taken.add(c); have.add(nm(name));
-          all[c] = { name, lvl: [1, 2, 3].includes(+it.lvl) ? +it.lvl : 0, created: Date.now(), reg: kday() };
+          all[c] = { name, lvl: lv, created: Date.now(), reg: kday() };
           if (idx) idx[c] = aid; bulk.added.push({ code: c, name, lvl: all[c].lvl }); } }
       let shareOut = null;
       if (b.comment && all[b.comment.code] && validDay(b.comment.week)) { const s1 = all[b.comment.code]; s1.cmt = s1.cmt || {}; const wk = mondayOf(b.comment.week);
@@ -1392,6 +1408,7 @@ JSON만 출력:
       const st = await env.DATA.get("stats:" + student, "json"); const used = st && st.today && st.today.d === kday() ? (st.today.fs || 0) : 0;
       if (used >= freeMax(env)) return json({ error: "limit", free: true, detail: b.tone === "ban" ? `오늘 자유 대화 ${Math.round(freeMax(env) / 60)}분을 다 했어! 교과서 수업은 계속할 수 있어. 내일 또 얘기하자!` : `오늘 자유 대화 ${Math.round(freeMax(env) / 60)}분을 다 했어요! 교과서 수업은 계속할 수 있어요. 내일 또 얘기해요!` }, 429, cors);
       b._freeUsed = used; }
+    if (path === "/chat" && role === "student" && sInfo && [1, 2, 3].includes(+sInfo.lvl)) b.lvl = +sInfo.lvl; // 학생이 고른 학년보다 선생님이 정한 학년이 우선
     if (path === "/chat") { const g = await dgate("chat"); if (g) return g; count("chat"); return chat(b, env, cors, ctx, student, role === "demo" ? null : { aid, name: sInfo ? sInfo.name : "" }); }
     if (path === "/tts") { const g = await dgate("tts", "check"); if (g) return g; const r = await tts(b, env, cors); if (r.headers.get("x-tts") !== "cache") { count("tts"); if (role === "demo") await demoTake(env, code, "tts", "mark"); } return r; }
     if (path === "/translate") { const g = await dgate("translate"); if (g) return g; count("translate"); return translate(b, env, cors); }

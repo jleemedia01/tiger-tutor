@@ -488,7 +488,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215233000";
+const APPV="20261218174000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 티아가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -1024,7 +1024,9 @@ async function whoAmI(){const c=$("code").value.trim();if(!API||!c){meReadyRes()
     if(r.status===401){showLogin("다시 로그인해 주세요");return}
     if(r.status===403){const e=await r.json().catch(()=>({}));showLogin(e.detail||"지금은 들어올 수 없어요");return}
     const d=await r.json();MYROLE=d.role||"";$("checkin").hidden=d.role!=="student";if($("introLink"))$("introLink").hidden=d.role==="student";if(d.role==="student"){setTimeout(installHint,1500);ciAuto()}{const an=$("acName"),nm=d.role==="student"&&d.academy?String(d.academy):"";an.hidden=!nm;an.textContent=nm?"🏫 "+nm:"";document.title=nm?nm+" · 타이거튜터":"타이거튜터"}$("who2").textContent=d.role==="student"?`${d.name}${d.academy?` · ${d.academy}`:""}`:d.role==="teacher"||d.role==="admin"?"선생님 (체험)":"학원 공용";if(d.role==="student"||d.role==="demo"){const hi=d.role==="demo"?"":" "+d.name;show(`Hi${hi}! I'm Tia. Let's chat!`,(d.role==="demo"?"":`${d.name} 학생, `)+`반가워요! 아무 말이나 영어로 걸어 보세요.`,`[excited] Hi! I'm Tia. Let's chat!`);
-      if(d.lvl&&$("lvl").value!==String(d.lvl)){$("lvl").value=String(d.lvl);books();units()}}
+      if(d.lvl&&$("lvl").value!==String(d.lvl)){$("lvl").value=String(d.lvl);books();units()}
+      /* 선생님이 정한 학년으로 고정 (티아가 그 학년 수준으로 말함) */
+      if(d.role==="student"&&d.lvl){$("lvl").disabled=true;$("lvl").title="선생님이 정한 학년이에요"}else $("lvl").disabled=false}
     srvResume=d.resume||null;drawTasks(d.tasks);drawPerf(d.perf)}catch(e){}finally{meReadyRes()}}
 let codeT=0,lastCode="";function applyCode(){const v=$("code").value.trim().toUpperCase();if(!v||v===lastCode)return;lastCode=v;store.set("ellieCode",v);whoAmI();loadCur()}
 $("code").addEventListener("change",()=>{$("code").value=$("code").value.trim().toUpperCase();applyCode()});
@@ -1207,7 +1209,7 @@ async function tryResume(){if(resumed)return;await Promise.race([meReady,new Pro
   if(srvResume&&(!r||(srvResume.t||0)>(r.t||0)))r=srvResume;
   if(!r||!r.name||Date.now()-r.t>14*864e5)return;resumed=true;
   if(document.body.dataset.mode!=="book")setMode("book");
-  if($("lvl").value!==r.lvl){$("lvl").value=r.lvl;books()}
+  if($("lvl").value!==r.lvl){if($("lvl").disabled)return;$("lvl").value=r.lvl;books()}
   if(r.book!=null&&[...$("book").options].some(o=>o.value===r.book)){$("book").value=r.book}
   units(r.unit);if($("unit").value!==r.unit||!cur||cur.name!==r.name)return;
   if(r.done){doneCard(r);return}

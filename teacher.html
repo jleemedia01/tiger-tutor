@@ -173,7 +173,7 @@ input,textarea,select{border:1px solid #d5d9e0;border-radius:8px;background:#fff
       <p class="note">반 이름만 넣고 다음으로 가도 돼요. 아래 명단을 등록하면 학생들이 이 반에 자동으로 들어가요.</p></div>
     <div class="stepbox"><h3>④ 학생 명단 붙여 넣기</h3>
       <textarea id="stList" rows="6" placeholder="엑셀에서 이름·학년 두 칸을 복사해서 여기에 붙여 넣으세요&#10;김민지  중2&#10;박서준  중2&#10;이하늘  3"></textarea>
-      <div class="row" style="margin-top:6px"><button type="button" class="blue" id="stListGo">명단 등록</button><span class="note" id="stListMsg" style="flex:1;margin:0">한 줄에 한 명. 학년은 중1·2학년·3처럼 써도 돼요. 이름 말고 다른 개인정보는 받지 않아요.</span></div></div>
+      <div class="row" style="margin-top:6px"><select id="stDefLvl" style="width:auto" aria-label="학년이 안 적힌 학생의 학년"><option value="">학년 안 적힌 학생은…</option><option value="1">중1</option><option value="2">중2</option><option value="3">중3</option></select><button type="button" class="blue" id="stListGo">명단 등록</button><span class="note" id="stListMsg" style="flex:1;margin:0">한 줄에 한 명. 학년은 중1·2학년·3처럼 써도 돼요. 이름 말고 다른 개인정보는 받지 않아요.</span></div></div>
     <div class="stepbox"><h3>⑤ 학생·학부모 안내문 (카톡에 붙여 넣기)</h3>
       <p class="note" id="stGuideNote">학생이 한 명 이상 있으면 만들어져요.</p>
       <div id="stGuide" class="hidden">
@@ -184,7 +184,7 @@ input,textarea,select{border:1px solid #d5d9e0;border-radius:8px;background:#fff
   </div>
   <div id="students" class="hidden">
     <p class="note">학생 이름을 넣고 코드를 만들어 나눠 주세요. 학생은 타이거튜터 첫 화면에서 <b>학원 이름 + 자기 이름</b>을 넣고, 처음 한 번 비밀번호를 정해요. 같은 반에 이름이 같은 학생이 있으면 이름을 다르게(예: 김민준A) 저장해 두세요. 이름 말고 다른 개인정보는 받지 않아요.</p>
-    <div class="row" style="margin-top:10px"><input id="sName" placeholder="학생 이름 (예: 김민지)" style="flex:2"><input id="sCode" placeholder="코드 (비우면 자동)" style="flex:1;text-transform:uppercase" maxlength="12"><select id="sLvl" style="flex:1"><option value="0">학년</option><option value="1">중1</option><option value="2">중2</option><option value="3">중3</option></select><button class="main" id="sAdd">코드 만들기</button></div>
+    <div class="row" style="margin-top:10px"><input id="sName" placeholder="학생 이름 (예: 김민지)" style="flex:2"><input id="sCode" placeholder="코드 (비우면 자동)" style="flex:1;text-transform:uppercase" maxlength="12"><select id="sLvl" style="flex:1"><option value="">학년 선택</option><option value="1">중1</option><option value="2">중2</option><option value="3">중3</option></select><button class="main" id="sAdd">코드 만들기</button></div>
     <p class="note" id="sMsg"></p>
     <div id="sList"></div>
   </div>
@@ -210,7 +210,7 @@ input,textarea,select{border:1px solid #d5d9e0;border-radius:8px;background:#fff
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215081000";
+const APPV="20261218174000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -467,10 +467,12 @@ function parseRoster(t){const out=[];const G=/^(?:중학교|중)?\s*([1-3])\s*(?
     const name=nm.join(" ").slice(0,30);if(!name||/^(이름|성명|학생)(\s*(학년|반))?$/.test(name))return;out.push({name,lvl})});return out}
 $("stList").oninput=()=>{const L=parseRoster($("stList").value);$("stListMsg").textContent=L.length?`${L.length}명 인식: ${L.slice(0,4).map(x=>x.name+(x.lvl?`(중${x.lvl})`:"")).join(", ")}${L.length>4?" …":""}`:"한 줄에 한 명. 학년은 중1·2학년·3처럼 써도 돼요. 이름 말고 다른 개인정보는 받지 않아요."};
 $("stListGo").onclick=async()=>{const L=parseRoster($("stList").value);if(!L.length){$("stListMsg").textContent="붙여 넣은 명단이 없어요.";return}
+  const noL=L.filter(x=>!x.lvl),defL=+$("stDefLvl").value||0;
+  if(noL.length&&!defL){$("stListMsg").textContent=`학년이 안 적힌 학생이 ${noL.length}명 있어요(${noL.slice(0,3).map(x=>x.name).join(", ")}${noL.length>3?" …":""}). 이름 옆에 학년을 쓰거나, 왼쪽에서 학년을 골라 주세요.`;$("stDefLvl").focus();return}
   if(L.length>200){$("stListMsg").textContent="한 번에 200명까지 넣을 수 있어요. 나눠서 넣어 주세요.";return}
   $("stListGo").disabled=true;$("stListMsg").textContent="등록 중…";
-  try{const r=await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({addMany:L})});if(!r.ok)throw 0;const d=await r.json(),b=d.bulk||{added:[],skipped:[],full:[]};
-    $("stListMsg").textContent=`✓ ${b.added.length}명 등록`+(b.skipped.length?` · 이미 있는 이름 ${b.skipped.length}명은 건너뜀(${b.skipped.slice(0,3).join(", ")}${b.skipped.length>3?" …":""})`:"")+(b.full.length?` · 인원 한도로 ${b.full.length}명은 못 넣었어요`:"");
+  try{const r=await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({addMany:L,lvl:defL})});if(!r.ok)throw 0;const d=await r.json(),b=d.bulk||{added:[],skipped:[],full:[]};
+    $("stListMsg").textContent=`✓ ${b.added.length}명 등록`+(b.skipped.length?` · 이미 있는 이름 ${b.skipped.length}명은 건너뜀(${b.skipped.slice(0,3).join(", ")}${b.skipped.length>3?" …":""})`:"")+(b.full.length?` · 인원 한도로 ${b.full.length}명은 못 넣었어요`:"")+((b.nolvl||[]).length?` · 학년이 없어 ${b.nolvl.length}명은 못 넣었어요`:"");
     if(b.added.length)$("stList").value="";
     /* ③에서 반 이름을 넣었으면, 방금 등록한 학생을 그 반에 넣고 요일·시작 시각을 저장 */
     const cn=$("stCls").value.trim();if(cn&&b.added.length){try{const gr=await apiFetch("/groups",{headers:H()});const gd=gr.ok?await gr.json():{groups:[]};const groups=gd.groups||[];
@@ -532,6 +534,10 @@ function stuDetail(x){const st=x.stats||{n:0,w:0,fixes:[],used:{},days:[]};
   const h=el("div",{className:"row",style:"align-items:flex-start"});
   h.append(el("div",{style:"flex:1"},el("h2",{textContent:x.name,style:"font-size:28px"}),el("p",{className:"note",textContent:`${x.lvl?`중${x.lvl} · `:""}마지막 접속 ${ago(st.last)} · 최근 ${(st.days||[]).length}일 접속`})),
     el("div",{style:"text-align:right"},el("div",{className:"note",textContent:"학생 코드"}),el("span",{className:"code",textContent:x.code})));c.append(h);
+  {const gl=el("select",{style:"width:auto"});[["","학년 선택"],["1","중1"],["2","중2"],["3","중3"]].forEach(([v,t])=>gl.append(el("option",{value:v,textContent:t})));gl.value=x.lvl?String(x.lvl):"";
+   const gm=el("span",{className:"note",style:"margin:0",textContent:x.lvl?"티아가 이 학년 수준의 단어·문법으로 말해요.":"⚠️ 학년이 정해지지 않았어요. 학년을 골라야 티아가 그 학년 수준으로 말해요."});
+   gl.onchange=async()=>{if(!gl.value)return;gl.disabled=true;gm.textContent="저장 중…";try{const r=await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({setLvl:{code:x.code,lvl:+gl.value}})});if(!r.ok)throw 0;x.lvl=+gl.value;renderStu()}catch(e){gm.textContent="학년을 저장하지 못했어요. 다시 골라 주세요.";gl.disabled=false}};
+   const gr=el("div",{className:"row",style:"align-items:center;margin:4px 0 8px"});gr.append(el("b",{textContent:"학년"}),gl,gm);c.append(gr)}
   const LS=st.lessons||[];const T=LS.reduce((a,y)=>a+(y.T||0),0),O=LS.reduce((a,y)=>a+(y.O||0),0);
   const n=el("div",{className:"snums"});[["말한 문장",st.n],["영어 단어",st.w],["고친 표현",(st.fixes||[]).length],["들은 강의",LS.length],["말하기 연습",T],["성공률",T?Math.round(O/T*100)+"%":"-"]].forEach(([k,v])=>n.append(el("div",{},el("b",{textContent:String(v||0)}),k)));c.append(n);
   const sec=(t,body)=>{const s=el("section",{className:"ssec"});s.append(el("h3",{textContent:t}),body);c.append(s)};
@@ -654,12 +660,13 @@ function renderStu(){const box=$("sList");box.textContent="";if(!STU.length)retu
   STU.forEach(x=>{const st=x.stats||{};const LS=st.lessons||[];
     const row=el("button",{type:"button",className:"urow"+(x.code===stuOpen?" on":"")});
     const tm=kstDay(Date.now()).slice(0,7),unpaid=!x.left&&x.fee>0&&!(x.pay||{})[tm];
-    row.append(el("span",{className:"un",textContent:(x.name||"?").slice(0,1)}),el("span",{className:"ut"},el("b",{textContent:x.name+(x.lvl?` · 중${x.lvl}`:"")}),el("small",{textContent:`${ago(st.last)} · 문장 ${st.n||0} · 강의 ${LS.length}`})),x.left?el("span",{className:"chip left",textContent:"퇴원"}):unpaid?el("span",{className:"chip unpaid",textContent:"미납"}):"",el("span",{className:"scode",textContent:x.code}));
+    row.append(el("span",{className:"un",textContent:(x.name||"?").slice(0,1)}),el("span",{className:"ut"},el("b",{textContent:x.name+(x.lvl?` · 중${x.lvl}`:"")}),el("small",{textContent:`${ago(st.last)} · 문장 ${st.n||0} · 강의 ${LS.length}`})),x.left?el("span",{className:"chip left",textContent:"퇴원"}):!x.lvl?el("span",{className:"chip unpaid",textContent:"학년 미정"}):unpaid?el("span",{className:"chip unpaid",textContent:"미납"}):"",el("span",{className:"scode",textContent:x.code}));
     row.onclick=()=>{stuOpen=x.code;renderStu();if(innerWidth<1024)setTimeout(()=>document.querySelector(".sdet")?.scrollIntoView({behavior:"smooth",block:"start"}),30)};
     list.append(row);
     if(x.code===stuOpen){const d=stuDetail(x);if(innerWidth<1024)list.append(d);else box.append(d)}})}
 addEventListener("resize",(()=>{let w=innerWidth>=1024;return()=>{const n=innerWidth>=1024;if(n!==w){w=n;if(STU.length)renderStu()}}})());
 $("sAdd").onclick=async()=>{const name=$("sName").value.trim();if(!name){$("sMsg").textContent="학생 이름을 넣어 주세요.";return}
+  if(!$("sLvl").value){$("sMsg").textContent="학년(중1·중2·중3)을 골라 주세요. 학년을 정해야 티아가 그 학년 수준으로 말해요.";$("sLvl").focus();return}
   $("sAdd").disabled=true;try{const r=await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({add:{name,lvl:+$("sLvl").value,code:$("sCode").value.trim()}})});if(r.status===400){const e=await r.json().catch(()=>({}));$("sMsg").textContent=e.detail||"그 코드는 쓸 수 없어요 (이미 있거나, 영문·숫자 4~12자가 아님).";$("sAdd").disabled=false;return}if(!r.ok)throw 0;$("sName").value="";$("sCode").value="";await loadStu()}catch(e){$("sMsg").textContent="코드를 만들지 못했어요. 다시 눌러 주세요."}$("sAdd").disabled=false};
 $("sName").addEventListener("keydown",e=>{if(e.key==="Enter")$("sAdd").click()});
 
