@@ -497,7 +497,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261219173000";
+const APPV="20261219172000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 티아가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -987,6 +987,8 @@ function openGames(){let d=null;try{d=JSON.parse(localStorage.getItem("ttGame")|
   const o=gOv("🎮 "+K("복습 게임","복습 게임"),"bg-space");o.sub(d&&d.name?K("「"+d.name+"」 단원 문제로 해요","「"+d.name+"」 단원 문제로!"):K("샘플 문제예요. 강의를 한 번 들으면 그 단원 문제로 바뀌어요","샘플 문제야. 강의 한 번 들으면 그 단원 문제로 바뀌어"));
   const h=gameHub(steps);if(!h){o.body.append(document.createTextNode("문제가 부족해요."));return}h.querySelector("b")?.remove();h.style.background="rgba(10,14,36,.55)";
   h.querySelectorAll(".ghub button").forEach(b=>{const f=b.onclick;b.onclick=()=>{o.close();f()}});o.body.append(h)}
+/* 해설 + 오답 함정 + 기억할 한 줄을 이어서 읽음 */
+const exSpeech=(st,i)=>[st.teach,i&&i.trap?"조심할 점. "+i.trap:"",st.tip?"기억할 한 줄. "+st.tip:""].filter(Boolean).join(" ");
 /* 📝 시험 해설 강의: 선생님이 보낸 학교 시험 해설을 문항마다 티아가 설명 + 같은 포인트 새 문제 */
 let exLecList=[];
 async function exLecCheck(){try{const r=await apiFetch("/exam-lec",{headers:headers()});const d=r.ok?await r.json():{list:[]};exLecList=d.list||[];const b=$("exLecBtn");b.hidden=!exLecList.length;b.textContent="📝 시험 해설"+(exLecList.length>1?" "+exLecList.length:"")}catch(e){}}
@@ -1009,12 +1011,12 @@ async function exLecOpen(id){const o=gOv("📝 "+K("시험 해설","시험 해�
     const st=S[k],i=it[st.no]||{};o.sub(`${k+1}/${S.length}`);
     const c=E("div","excard");const h=E("div","exhead");h.append(E("b","exno",st.no+(/^\d+$/.test(st.no)?"번":"")),E("span","exchip",i.type||""),E("span","exchip lv"+(i.level||""),i.level?K("난이도 ","난이도 ")+i.level:""));c.append(h);
     if(i.point)c.append(E("div","expoint","🎯 "+i.point));if(i.answer)c.append(E("div","exans",K("정답: ","정답: ")+i.answer));
-    const t=E("div","exteachbox");const sp=E("button","exsp","🔊");sp.type="button";sp.onclick=()=>say(st.teach,"ko");t.append(sp,E("p","exteach",st.teach));c.append(t);
+    const t=E("div","exteachbox");const sp=E("button","exsp","🔊");sp.type="button";sp.onclick=()=>say(exSpeech(st,i),"ko");t.append(sp,E("p","exteach",st.teach));c.append(t);
     if(i.trap)c.append(E("p","extrap","⚠️ "+i.trap));if(st.tip)c.append(E("p","extip","💡 "+st.tip));
     if(st.ex_en){const e=E("div","exex");const b=E("button","exsp","🔊");b.type="button";b.onclick=()=>say(st.ex_en,"en");e.append(b,E("b","",st.ex_en),E("small","",st.ex_ko||""));c.append(e)}
     if(st.q){const q=E("div","exq");q.append(E("b","",K("✍️ 같은 포인트 새 문제","✍️ 같은 포인트 새 문제")));if(st.q.q_ko)q.append(E("p","note",st.q.q_ko));q.append(E("p","exqen",st.q.q_en));const res=E("p","exres");let done=false;
       st.q.options.forEach((op,j)=>{const b=E("button","exopt",(j+1)+". "+op);b.type="button";b.onclick=()=>{if(done)return;done=true;tried++;const ok=j===st.q.answer;if(ok)right++;b.classList.add(ok?"ok":"no");q.querySelectorAll(".exopt")[st.q.answer].classList.add("ok");res.textContent=(ok?"⭕ ":"❌ ")+(st.q.why||"");gBeep(ok?880:220,.15)};q.append(b)});q.append(res);c.append(q)}
-    o.body.append(c,nav(()=>{k--;page()},()=>{k++;page()},k===S.length-1?K("마무리 ▶","마무리 ▶"):null));say(st.teach,"ko")}
+    o.body.append(c,nav(()=>{k--;page()},()=>{k++;page()},k===S.length-1?K("마무리 ▶","마무리 ▶"):null));say(exSpeech(st,i),"ko")}
   o.onclose=()=>stopVoice();page()}
 /* 강의 끝 게임 고르기 카드 */
 function gameHub(steps){const P=gamePool(steps),can={shoot:gameQs(steps).length>=2,match:P.words.length>=3,blocks:P.sents.filter(s=>s.en.split(/\s+/).length<=10).length>=2,run:P.sents.filter(s=>s.en.split(/\s+/).length<=8).length>=2,ox:(P.checks.length+P.words.length)>=3};
