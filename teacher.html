@@ -210,7 +210,7 @@ input,textarea,select{border:1px solid #d5d9e0;border-radius:8px;background:#fff
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261218174000";
+const APPV="20261219173000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -395,10 +395,23 @@ $("exGo").onclick=async()=>{if(!exImgs.length)return;const m=$("exMsg"),go=$("ex
   try{const r=await apiFetch("/exam",{method:"POST",headers:H(),body:JSON.stringify({imgs:exImgs,title:$("exTitle").value,grade:$("exGrade").value})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||"분석하지 못했어요");
     m.textContent="분석 끝!";exImgs=[];$("exPrev").textContent="";drawExam(d.exam);examInit();$("exView").scrollIntoView({behavior:"smooth"})}
   catch(er){m.textContent=er.message;go.disabled=false}finally{clearInterval(tm)}};
+/* 학생에게 「시험 해설 강의」로 보내기: 반 또는 학원 전체 */
+function exShareBox(x){const w=el("div",{className:"card noprint",style:"background:#f3f6ff;border:1px solid #c9d4f5;margin:8px 0"});
+  w.append(el("b",{textContent:"📤 학생에게 해설 강의로 보내기"}),el("p",{className:"note",textContent:"학생 화면에 「📝 시험 해설」이 생겨요. 티아가 문항마다 왜 그 답인지 설명하고, 같은 포인트의 새 문제로 연습시켜요. 학생은 시험지를 보면서 들으면 돼요. (처음 보낼 때 1분쯤 걸려요)"}));
+  const sel=el("select");sel.append(el("option",{value:"all",textContent:"학원 전체"}));const row=el("div",{className:"row",style:"gap:8px;flex-wrap:wrap;align-items:center"});
+  const go=el("button",{type:"button",textContent:"보내기"});const msg=el("p",{className:"note"});const cur=el("div");row.append(sel,go);w.append(row,msg,cur);
+  const names={all:"학원 전체"};
+  const drawCur=()=>{cur.textContent="";(x.shared||[]).forEach(t=>{const r=el("div",{className:"row",style:"gap:8px;margin-top:4px;align-items:center"});const u=el("button",{type:"button",className:"ghost",textContent:"보내기 취소"});
+    u.onclick=async()=>{u.disabled=true;try{const q=await apiFetch("/exam",{method:"POST",headers:H(),body:JSON.stringify({share:{id:x.id,to:t,on:false}})});const d=await q.json();if(!q.ok)throw new Error(d.detail||"실패");x.shared=d.exam.shared;drawCur()}catch(e){msg.textContent=e.message;u.disabled=false}};
+    r.append(el("span",{textContent:"✅ "+(names[t]||"반")+"에 보냄"}),u);cur.append(r)})};
+  (async()=>{try{const q=await apiFetch("/groups",{headers:H()});if(q.ok)((await q.json()).groups||[]).forEach(g=>{names[g.id]=g.name;sel.append(el("option",{value:g.id,textContent:g.name}))})}catch(e){}drawCur()})();
+  go.onclick=async()=>{go.disabled=true;msg.textContent="티아가 해설 강의를 준비하는 중… (처음엔 1분쯤)";try{const q=await apiFetch("/exam",{method:"POST",headers:H(),body:JSON.stringify({share:{id:x.id,to:sel.value,on:true}})});const d=await q.json();if(!q.ok)throw new Error(d.detail||"보내지 못했어요");x.shared=d.exam.shared;x.lecture=d.exam.lecture;msg.textContent="보냈어요! 학생 화면에 「📝 시험 해설」이 떠요.";drawCur()}catch(e){msg.textContent=e.message}go.disabled=false};
+  return w}
 function drawExam(x){exDoc=x;const v=$("exView");v.textContent="";const c=el("div",{className:"card exr"});v.append(c);
   c.append(el("h2",{textContent:x.title}),el("p",{className:"note",textContent:`${x.grade||""} · ${x.total}문항 · ${x.pages}쪽 · ${new Date(x.at).toLocaleString("ko-KR")}`}));
   const tb=el("div",{className:"row noprint",style:"gap:8px;margin:6px 0"});const pr=el("button",{type:"button",textContent:"🖨️ 인쇄 / PDF 저장"});pr.onclick=()=>{document.body.classList.add("exprint");setTimeout(()=>{print();document.body.classList.remove("exprint")},50)};
   const sa=el("button",{type:"button",className:"ghost",textContent:"변형 문제 정답 보기"});sa.onclick=()=>{c.classList.toggle("exshow");sa.textContent=c.classList.contains("exshow")?"변형 문제 정답 숨기기":"변형 문제 정답 보기"};tb.append(pr,sa);c.append(tb);
+  c.append(exShareBox(x));
   if(x.summary)c.append(el("h3",{textContent:"📌 총평"}),el("p",{textContent:x.summary}));
   if(x.units&&x.units.length)c.append(el("p",{className:"note",textContent:"다룬 단원·주제: "+x.units.join(", ")}));
   const bars=(o,cls,ord)=>{const w=el("div");const mx=Math.max(1,...Object.values(o));Object.entries(o).sort((a,b)=>ord?ord.indexOf(a[0])-ord.indexOf(b[0]):b[1]-a[1]).forEach(([k,n])=>{w.append(el("div",{className:"exbar "+(cls?cls(k):"")},el("span",{textContent:k}),el("i",{style:`width:${Math.round(n/mx*100)}%;min-width:6px`}),el("b",{textContent:n+"문항"})))});return w};

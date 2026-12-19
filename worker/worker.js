@@ -1152,6 +1152,18 @@ JSON {"answer":"...","handoff":false}`, 600);
       return json({ alerts: (env.DATA && await env.DATA.get("alerts:" + aid, "json")) || [] }, 200, cors);
     }
     // ---- 📝 시험지 분석(선생님): 목록·한 개 보기 ----
+    // ---- 📝 시험 해설 강의(학생): 선생님이 보낸 시험만, 내 반(또는 학원 전체)에 보낸 것만 ----
+    if (path === "/exam-lec" && req.method === "GET") {
+      if (role !== "student" || !env.DATA) return json({ list: [] }, 200, cors);
+      const mine = (await getGroups(env, aid)).filter(x => x.members.includes(student)).map(x => x.id);
+      const L = ((await env.DATA.get("examshare:" + aid, "json")) || []).filter(x => x.to === "all" || mine.includes(x.to));
+      const id = new URL(req.url).searchParams.get("id");
+      if (!id) return json({ list: L.map(x => ({ id: x.id, title: x.title, at: x.at })) }, 200, cors);
+      if (!L.some(x => x.id === id)) return json({ error: "none", detail: "이 시험 해설은 볼 수 없어요" }, 404, cors);
+      const d = await env.DATA.get(`examd:${aid}:${id}`, "json");
+      if (!d || !d.lecture) return json({ error: "none", detail: "해설이 아직 준비되지 않았어요" }, 404, cors);
+      return json({ exam: { id: d.id, title: d.title, grade: d.grade, total: d.total, summary: d.summary, items: d.items, lecture: d.lecture } }, 200, cors);
+    }
     if (path === "/exam" && req.method === "GET") {
       if (!isTeacher || !env.DATA) return json({ error: "teacher" }, 403, cors);
       const id = new URL(req.url).searchParams.get("id");
@@ -1243,7 +1255,37 @@ JSON {"answer":"...","handoff":false}`, 600);
     if (path === "/exam" && req.method === "POST") {
       if (!isTeacher || !env.DATA) return json({ error: "teacher", detail: "선생님 화면에서만 쓸 수 있어요" }, 403, cors);
       const ik = "exam:" + aid;
-      if (b.del) { const L = ((await env.DATA.get(ik, "json")) || []).filter(x => x.id !== b.del); await env.DATA.put(ik, JSON.stringify(L)); await env.DATA.delete(`examd:${aid}:${b.del}`).catch(() => {}); return json({ ok: true, list: L }, 200, cors); }
+      if (b.share) { // 학생에게 해설 강의로 보내기: 처음 한 번 강의를 만들어 저장(문항 분석만 보고 만듦 — 시험지 사진은 이미 없음)
+        const id = String(b.share.id || ""), to = String(b.share.to || "all"), on = b.share.on !== false;
+        const dk = `examd:${aid}:${id}`, d = /^[a-z0-9]{6,20}$/.test(id) ? await env.DATA.get(dk, "json") : null;
+        if (!d) return json({ error: "none", detail: "분석 결과를 찾지 못했어요" }, 404, cors);
+        if (to !== "all" && !(await getGroups(env, aid)).some(x => x.id === to)) return json({ error: "group", detail: "반을 찾지 못했어요" }, 400, cors);
+        if (on && !d.lecture) {
+          try {
+            const facts = JSON.stringify({ grade: d.grade, items: d.items.map(i => ({ no: i.no, type: i.type, point: i.point, level: i.level, answer: i.answer, why: i.why, trap: i.trap })) }).slice(0, 9000);
+            const out = await claudeJSON(env, `너는 중학생 영어 선생님 "티아"야. 학생들이 학교 영어 시험을 보고 왔어. 아래는 문항별 분석이야(학생은 시험지를 손에 들고 있음).
+문항마다 짧은 해설 강의를 만들어. 시험지 문장을 옮겨 적지 말고 "3번 문제"처럼 번호로 가리켜.
+- teach_ko: 학생에게 말하듯 친근한 존댓말 2~4문장. 왜 그 답인지, 핵심 개념, 오답 함정. 소리 내 읽을 거라 기호·괄호 최소화.
+- tip_ko: 다음 시험에서 기억할 한 줄.
+- ex_en/ex_ko: 그 개념을 보여 주는 새 예문 1개(시험지 문장 금지).
+- q: 같은 포인트의 새 4지선다 1문제 {q_en(빈칸은 ___), q_ko, options[4], answer(0~3), why_ko}.
+- 서술형·듣기처럼 연습문제가 어려우면 q는 null.
+분석: ${facts}
+JSON만: {"intro_ko":"시험 전체를 2~3문장으로 정리","steps":[{"no":"1","teach_ko":"...","tip_ko":"...","ex_en":"...","ex_ko":"...","q":{...}}],"outro_ko":"마무리 응원 1~2문장"}`, 8000, "claude-sonnet-5-5", "auto");
+            const S = (v, n) => clean(TIA(String(v == null ? "" : v)), n);
+            d.lecture = { intro: S(out.intro_ko, 500), outro: S(out.outro_ko, 300), steps: (out.steps || []).slice(0, 60).map(x => ({ no: S(x.no, 8), teach: S(x.teach_ko, 700), tip: S(x.tip_ko, 200), ex_en: S(x.ex_en, 200), ex_ko: S(x.ex_ko, 200),
+              q: x.q && Array.isArray(x.q.options) && x.q.options.length >= 2 ? { q_en: S(x.q.q_en, 300), q_ko: S(x.q.q_ko, 200), options: x.q.options.slice(0, 5).map(o => S(o, 120)), answer: Math.max(0, Math.min(4, +x.q.answer || 0)), why: S(x.q.why_ko, 300) } : null })) };
+            if (!d.lecture.steps.length) throw new Error("빈 강의");
+          } catch (e) { return json({ error: "busy", detail: "해설 강의를 만들지 못했어요. 잠시 뒤 다시 해 주세요" }, 503, cors); }
+        }
+        d.shared = (d.shared || []).filter(x => x !== to); if (on) d.shared.push(to);
+        await env.DATA.put(dk, JSON.stringify(d));
+        const sk = "examshare:" + aid; let SL = ((await env.DATA.get(sk, "json")) || []).filter(x => !(x.id === id && x.to === to));
+        if (on) SL.unshift({ id, to, title: d.title, at: Date.now() }); SL = SL.slice(0, 40);
+        await env.DATA.put(sk, JSON.stringify(SL));
+        return json({ ok: true, exam: d }, 200, cors);
+      }
+      if (b.del) { const L = ((await env.DATA.get(ik, "json")) || []).filter(x => x.id !== b.del); await env.DATA.put(ik, JSON.stringify(L)); await env.DATA.delete(`examd:${aid}:${b.del}`).catch(() => {}); { const sk = "examshare:" + aid, SL = ((await env.DATA.get(sk, "json")) || []).filter(x => x.id !== b.del); await env.DATA.put(sk, JSON.stringify(SL)); } return json({ ok: true, list: L }, 200, cors); }
       const imgs = (Array.isArray(b.imgs) ? b.imgs : []).slice(0, EXAM_PAGES).map(x => String(x || "").match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/)).filter(Boolean);
       if (!imgs.length) return json({ error: "img", detail: "시험지 사진이나 PDF를 골라 주세요" }, 400, cors);
       if (imgs.some(m => m[2].length > 2_500_000)) return json({ error: "big", detail: "페이지가 너무 커요. 다시 스캔해 주세요" }, 413, cors);

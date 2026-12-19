@@ -19,6 +19,10 @@ globalThis.fetch = async (url, opt) => {
   aiCalls++;
   const body = JSON.parse(opt.body); lastAI = body;
   const p = body.messages[0].content;
+  if (typeof p === "string" && p.includes("학교 영어 시험을 보고")) {
+    const o = { intro_ko: "Ellie 정리", outro_ko: "화이팅", steps: [{ no: "1", teach_ko: "현재완료", tip_ko: "for", ex_en: "I have lived here.", ex_ko: "여기 살아 왔어", q: { q_en: "I ___ lived here.", q_ko: "알맞은 것", options: ["have", "has", "am", "was"], answer: 0, why_ko: "I" } }, { no: "2", teach_ko: "뜻", q: null }] };
+    return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(o) }], stop_reason: "end_turn" }), { status: 200 });
+  }
   if (Array.isArray(p) && p.some(x => x.type === "text" && x.text.includes("영어 시험지"))) {
     const o = { total: 3, summary_ko: "Ellie 분석: 무난한 시험", units: ["3과"], items: [{ no: "1", type: "문법", point: "현재완료", level: "중", answer: "③", why_ko: "have p.p.", trap_ko: "" }, { no: "2", type: "어휘", point: "단어", level: "하", answer: "②", why_ko: "뜻" }, { no: "3", type: "서술형-영작", point: "관계대명사", level: "상", answer: "what I want", why_ko: "what" }], top_points: [{ point: "현재완료", n: 1 }], tips_ko: ["복습"], practice: [{ kind: "객관식", q_ko: "알맞은 것", q_en: "I ___ lived here.", options: ["have", "has", "am", "was"], answer: "have", why_ko: "I" }] };
     return new Response(JSON.stringify({ content: [{ type: "text", text: "```json\n" + JSON.stringify(o) + "\n```" }] }), { status: 200 });
@@ -334,6 +338,21 @@ await t("게임 순위: 학생 최고 점수만, 반끼리, 이름 가림, 선�
   const [, r] = await call("/game?g=ox", null, tok); assert.equal(r.top[0].s, 300); assert.equal(r.top[0].me, true); assert.equal(r.my.rank, 1);
   const [, r2] = await call("/game?g=match", null, tok); assert.equal(r2.top.length, 0);
   assert.equal((await call("/game", { g: "ox", s: 999 }, "TCHFAKE1"))[1].local, true);
+});
+
+await t("시험 해설 강의: 선생님이 반/전체에 보내면 그 학생만 보고, 취소·삭제하면 사라짐", async () => {
+  const img = "data:image/jpeg;base64," + "C".repeat(500);
+  const [, d1] = await call("/exam", { imgs: [img], title: "기말" }, "TCHFAKE1"); const id = d1.exam.id;
+  assert.equal((await call("/exam-lec", null, tok))[1].list.length, 0);
+  assert.equal((await call("/exam", { share: { id, to: "nogroup" } }, "TCHFAKE1"))[0], 400);
+  const [s1, d2] = await call("/exam", { share: { id, to: "all" } }, "TCHFAKE1"); assert.equal(s1, 200); assert.ok(d2.exam.lecture.steps.length >= 1); assert.match(d2.exam.lecture.intro, /티아|Tia/);
+  const [, l1] = await call("/exam-lec", null, tok); assert.equal(l1.list[0].id, id);
+  const [, e1] = await call("/exam-lec?id=" + id, null, tok); assert.equal(e1.exam.lecture.steps[0].q.answer, 0); assert.ok(e1.exam.items.length);
+  assert.equal((await call("/exam-lec?id=zzzzzzzz", null, tok))[0], 404);
+  await call("/exam", { share: { id, to: "all", on: false } }, "TCHFAKE1");
+  assert.equal((await call("/exam-lec", null, tok))[1].list.length, 0);
+  await call("/exam", { share: { id, to: "all" } }, "TCHFAKE1"); await call("/exam", { del: id }, "TCHFAKE1");
+  assert.equal((await call("/exam-lec", null, tok))[1].list.length, 0);
 });
 
 // ---------- 강의 ----------
