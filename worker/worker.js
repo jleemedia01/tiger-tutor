@@ -1178,7 +1178,7 @@ JSON {"answer":"...","handoff":false}`, 600);
       if (!L.some(x => x.id === id)) return json({ error: "none", detail: "이 시험 해설은 볼 수 없어요" }, 404, cors);
       const d = await env.DATA.get(`examd:${aid}:${id}`, "json");
       if (!d || !d.lecture) return json({ error: "none", detail: "해설이 아직 준비되지 않았어요" }, 404, cors);
-      return json({ exam: { id: d.id, title: d.title, grade: d.grade, total: d.total, summary: d.summary, items: d.items, lecture: d.lecture } }, 200, cors);
+      return json({ exam: { id: d.id, title: d.title, grade: d.grade, total: d.total, summary: d.summary, items: d.items, passages: d.passages || [], lecture: d.lecture } }, 200, cors);
     }
     if (path === "/exam" && req.method === "GET") {
       if (!isTeacher || !env.DATA) return json({ error: "teacher" }, 403, cors);
@@ -1283,7 +1283,7 @@ JSON {"answer":"...","handoff":false}`, 600);
             const chunks = []; for (let k = 0; k < its.length; k += 8) chunks.push(its.slice(k, k + 8));
             const one = async ch => { const out = await claudeJSON(env, `너는 중학생 영어 선생님 "티아"야. 학생들이 학교 영어 시험을 보고 왔어. 아래는 그 중 일부 문항 분석이야(학생은 시험지를 손에 들고 있음).
 문항마다 짧은 해설 강의를 만들어. 시험지 문장을 옮겨 적지 말고 "3번 문제"처럼 번호로 가리켜.
-- teach_ko: 학생에게 말하듯 친근한 존댓말 2~3문장. 왜 그 답인지, 핵심 개념. 소리 내 읽을 거라 기호·괄호 최소화.
+- teach_ko: 옆에 앉은 학생에게 말로 설명하듯 다정한 해요체 2~3문장. 왜 그 답인지, 핵심 개념. 교과서 말투·번역투·보고서 말투 금지. 소리 내 읽을 거라 기호·괄호·영어 약어 쓰지 말 것.
 - tip_ko: 다음 시험에서 기억할 한 줄.
 - ex_en/ex_ko: 그 개념을 보여 주는 짧은 새 예문 1개(시험지 문장 금지).
 - q: 같은 포인트의 새 4지선다 1문제 {q_en(빈칸은 ___), q_ko, options[4], answer(0~3), why_ko 한 문장}. 독해 내용 일치·서술형·듣기처럼 새 문제가 어려우면 null.
@@ -1313,15 +1313,19 @@ JSON만: {"steps":[{"no":"1","teach_ko":"...","tip_ko":"...","ex_en":"...","ex_k
       if ((l.keys || []).length >= EXAM_DAY) return json({ error: "limit", detail: `시험지 분석은 하루 ${EXAM_DAY}번까지예요. 내일 다시 해 주세요` }, 429, cors);
       const lk = pre + demoEvt(); await env.DATA.put(lk, "1", { expirationTtl: 2 * 86400 });
       const title = clean(String(b.title || ""), 60), grade = clean(String(b.grade || ""), 20);
-      const prompt = `너는 한국 중학교 영어 내신 시험을 20년 분석해 온 학원 선생님이야. 사진은 학생이 본 학교 영어 시험지(${grade || "중학교"}${title ? ", " + title : ""}) 스캔이야.
+      const prompt = `너는 중학교 영어 내신을 오래 가르쳐 온 학원 선생님이야. 사진은 학생이 본 학교 영어 시험지(${grade || "중학교"}${title ? ", " + title : ""}) 스캔이야.
 1) 모든 문항을 직접 풀어 정답을 정해(시험지에 정답·채점 표시가 보이면 참고하되, 틀려 보이면 네 풀이를 따르고 why_ko에 적어).
-2) 문항마다 유형·출제 포인트·난이도(상/중/하)·오답 함정을 분석해. why_ko·trap_ko는 각각 한 문장으로 짧게.
-3) 시험 전체 경향과 학원 수업에 쓸 제안을 정리해.
-4) 이 시험의 핵심 포인트로 **새로 만든** 변형 문제 5개(객관식 4지선다 3개 + 서술형 2개).
-규칙: 시험지 지문·문장을 길게 옮겨 적지 마(문항은 번호·유형·포인트만, 정답은 보기 번호나 짧은 답만). 변형 문제는 시험지 문장을 쓰지 말고 새 문장으로. 안 보이는 문항은 level을 "?"로. 학생 이름·학교 이름은 쓰지 마.
+2) 문항마다 유형·출제 포인트·난이도(상/중/하)·오답 함정을 정리해. why_ko·trap_ko는 각각 한 문장.
+3) 읽기 지문마다 「지문 이해」를 정리해: 무슨 내용인지(주제·요지), 글의 흐름을 단락 순서대로 우리말로 풀어 쓰기(네 말로 요약, 번역 아님), 꼭 알아야 할 핵심 문장 최대 3개(한 문장씩, 20단어 이내)와 해석·구문 설명, 핵심 어휘.
+4) 시험 전체 경향과 학원 수업에 쓸 제안을 정리해.
+5) 이 시험의 핵심 포인트로 **새로 만든** 변형 문제 5개(객관식 4지선다 3개 + 서술형 2개).
+말투: 경력 많은 학원 선생님이 동료 선생님이나 학부모에게 말로 설명하듯 자연스러운 해요체로 써. "~입니다/~됨/~임" 같은 보고서 말투, 번역투, 명사만 나열하기, 괄호·슬래시·영어 약어(Q2 등) 남발은 하지 마. 문항은 "2번"처럼 불러. 한 문장은 짧게.
+규칙: 지문 전체를 옮기거나 통째로 번역하지 마(저작권). 지문은 흐름 요약과 핵심 문장 최대 3개만. 변형 문제는 시험지 문장을 쓰지 말고 새 문장으로. 안 보이는 문항은 level을 "?"로. 학생 이름·학교 이름은 쓰지 마.
 type은 다음 중 하나: 어휘, 문법, 대화문, 독해-주제·제목, 독해-세부 내용, 독해-빈칸·순서·삽입, 독해-지칭·어법, 서술형-영작, 서술형-문법, 서술형-요약, 듣기, 기타.
 JSON만 출력:
-{"total":문항 수,"summary_ko":"3~4문장 총평(난이도·출제 경향·변별 문항)","units":["다룬 단원/주제"],"items":[{"no":"1","type":"문법","point":"현재완료 계속 용법","level":"중","answer":"③","why_ko":"한두 문장 해설","trap_ko":"학생이 잘 틀리는 이유(없으면 빈 문자열)"}],"top_points":[{"point":"관계대명사 what","n":3}],"tips_ko":["수업 활용 제안 3~5개"],"practice":[{"kind":"객관식","q_ko":"문제 설명","q_en":"영어 문제(새 문장)","options":["...","...","...","..."],"answer":"정답","why_ko":"해설"}]}`;
+{"total":문항 수,"summary_ko":"3~4문장 총평(난이도, 어떤 게 많이 나왔는지, 점수가 갈린 문항)","units":["다룬 단원이나 주제"],
+"passages":[{"title":"지문을 한마디로(우리말)","nos":"18~20번","topic_ko":"무슨 이야기인지 한 문장","gist_ko":"글쓴이가 말하려는 것 한 문장","flow_ko":["처음에는 ~","이어서 ~","마지막으로 ~"],"key":[{"en":"핵심 문장 한 개","ko":"자연스러운 해석","note_ko":"구문·문법 포인트 한 문장"}],"vocab":[{"en":"단어","ko":"뜻"}]}],
+"items":[{"no":"1","type":"문법","point":"현재완료 계속 용법","level":"중","answer":"③","why_ko":"한 문장 해설","trap_ko":"학생이 잘 틀리는 이유(없으면 빈 문자열)"}],"top_points":[{"point":"관계대명사 what","n":3}],"tips_ko":["수업 활용 제안 3~5개"],"practice":[{"kind":"객관식","q_ko":"문제 설명","q_en":"영어 문제(새 문장)","options":["...","...","...","..."],"answer":"정답","why_ko":"해설"}]}`;
       let out;
       try {
         const r = await upFetch("https://api.anthropic.com/v1/messages", { method: "POST",
@@ -1346,6 +1350,10 @@ JSON만 출력:
         byType: cnt("type"), byLevel: cnt("level"),
         top: (out.top_points || []).slice(0, 10).map(x => ({ point: S(x.point, 60), n: +x.n || 0 })),
         tips: (out.tips_ko || []).slice(0, 6).map(x => S(x, 300)),
+        passages: (Array.isArray(out.passages) ? out.passages : []).slice(0, 12).map(p => ({ title: S(p.title, 60), nos: S(p.nos, 30), topic: S(p.topic_ko, 200), gist: S(p.gist_ko, 200),
+          flow: (Array.isArray(p.flow_ko) ? p.flow_ko : []).slice(0, 6).map(x => S(x, 200)),
+          key: (Array.isArray(p.key) ? p.key : []).slice(0, 3).map(k => ({ en: clean(String(k.en || ""), 220), ko: S(k.ko, 220), note: S(k.note_ko, 200) })),
+          vocab: (Array.isArray(p.vocab) ? p.vocab : []).slice(0, 10).map(v => ({ en: clean(String(v.en || ""), 40), ko: S(v.ko, 40) })) })),
         practice: (out.practice || []).slice(0, 6).map(x => ({ kind: S(x.kind, 10), q_ko: S(x.q_ko, 200), q_en: S(x.q_en, 300), options: (x.options || []).slice(0, 5).map(o => S(o, 120)), answer: S(x.answer, 120), why: S(x.why_ko, 300) })) };
       const L = (await env.DATA.get(ik, "json")) || [];
       L.unshift({ id: doc.id, at: doc.at, title: doc.title, grade, total: doc.total }); 

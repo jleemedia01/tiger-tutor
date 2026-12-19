@@ -112,6 +112,7 @@ button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible,sele
 .goxbtn{display:flex;gap:14px;margin-top:22px}.goxbtn button{flex:1;min-height:90px;border-radius:20px;border:0;font-size:44px}.goxbtn .o{background:#2f9e5b}.goxbtn .x{background:#d64545}
 .ghub{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;width:100%}.ghub button{min-height:74px;border-radius:14px;border:0;background:#ffffff1f;color:#fff;font:800 14px "Noto Sans KR",sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;word-break:keep-all}.ghub button span{font-size:26px}.sginv .grk{min-height:44px;font-size:15px;background:#ffd54a}
 .grank{margin-top:12px;background:#ffffff14;border-radius:14px;padding:10px 14px;min-width:240px;text-align:left}.grank b{display:block;margin-bottom:6px}.grow{padding:4px 0;font-weight:700}.grow.me{color:#ffd54a}.sgend{overflow:auto}
+.exflow{margin:4px 0 6px;padding-left:22px;line-height:1.6}.exvoc{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.exvoc span{background:#ffffff14;border-radius:10px;padding:4px 8px;font-size:14px}
 .ckin.exl{background:#ff7a59;color:#fff}
 .excard{background:rgba(14,18,44,.88);border:1.5px solid #ffffff30;border-radius:18px;padding:14px;color:#eef1f8;word-break:keep-all;max-width:640px;margin:0 auto}.exava{width:84px;height:84px;display:block;margin:0 auto 6px}
 .exhead{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.exno{font:900 24px Nunito,"Noto Sans KR",sans-serif;color:#ffd54a;margin-right:4px}.exchip{font-size:13px;padding:3px 8px;border-radius:999px;background:#ffffff1f}.exchip:empty{display:none}.exchip.lv상{background:#d6454566}.exchip.lv중{background:#e3a00866}.exchip.lv하{background:#2f9e5b66}
@@ -497,7 +498,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261219172000";
+const APPV="20261219203000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 티아가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -996,7 +997,10 @@ $("exLecBtn").onclick=()=>{if(exLecList.length===1)return exLecOpen(exLecList[0]
   exLecList.forEach(x=>{const b=document.createElement("button");b.type="button";b.className="exitem";b.textContent="📝 "+x.title;b.onclick=()=>{o.close();exLecOpen(x.id)};o.body.append(b)})};
 async function exLecOpen(id){const o=gOv("📝 "+K("시험 해설","시험 해설"));o.sub(K("불러오는 중…","불러오는 중…"));
   let X;try{const r=await apiFetch("/exam-lec?id="+encodeURIComponent(id),{headers:headers()});const d=await r.json();if(!r.ok)throw new Error(d.detail||"불러오지 못했어요");X=d.exam}catch(e){o.sub(e.message);return}
-  const it={};(X.items||[]).forEach(i=>it[i.no]=i);const S=X.lecture.steps;let k=-1,right=0,tried=0;
+  const it={};(X.items||[]).forEach(i=>it[i.no]=i);const S0=X.lecture.steps;let k=-1,right=0,tried=0;
+  /* 지문 이해 페이지를 그 지문 첫 문항 앞에 끼움 */
+  const num=t=>{const m=String(t||"").match(/\d+/);return m?+m[0]:null};const S=[];const ps=(X.passages||[]).map(p=>({...p,at:num(p.nos)})).sort((a,b)=>(a.at??-1)-(b.at??-1));
+  S0.forEach(st=>{const n=num(st.no);while(ps.length&&(ps[0].at==null||(n!=null&&ps[0].at<=n)))S.push({psg:ps.shift()});S.push(st)});ps.forEach(p=>S.push({psg:p}));
   const E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
   const say=(t,l)=>{stopVoice();speak(t,null,l==="ko"?"ko":undefined)};
   function nav(prev,next,nextLabel){const n=E("div","exnav");if(prev){const b=E("button","ghost","◀ 이전");b.type="button";b.onclick=prev;n.append(b)}const g=E("button","go",nextLabel||"다음 ▶");g.type="button";g.onclick=next;n.append(g);return n}
@@ -1008,7 +1012,14 @@ async function exLecOpen(id){const o=gOv("📝 "+K("시험 해설","시험 해�
       const gq=S.filter(x=>x.q).map(x=>({type:"check",q_en:x.q.q_en,q_ko:x.q.q_ko,options:x.q.options,answer:x.q.answer}));
       const btns=E("div","exnav");if(gq.length>=2){const g=E("button","go","🚀 "+K("이 시험 문제로 게임하기","이 시험 문제로 게임!"));g.type="button";g.onclick=()=>{saveGameSteps(gq,X.title);lastGameSteps=gq;o.close();shootGame(gameQs(gq))};btns.append(g)}
       const b=E("button","ghost",K("처음부터 다시","처음부터"));b.type="button";b.onclick=()=>{k=-1;page()};btns.append(b);o.body.append(c,btns);say(X.lecture.outro||"","ko");return}
-    const st=S[k],i=it[st.no]||{};o.sub(`${k+1}/${S.length}`);
+    const st=S[k];o.sub(`${k+1}/${S.length}`);
+    if(st.psg){const P=st.psg,c=E("div","excard");const h=E("div","exhead");h.append(E("b","exno","📖"),E("span","exchip",P.nos||""),E("b","",P.title||K("지문 이해","지문 이해")));c.append(h);
+      if(P.topic)c.append(E("p","exteach",P.topic));if(P.gist)c.append(E("div","expoint","🎯 "+P.gist));
+      if(P.flow&&P.flow.length){const ol=E("ol","exflow");P.flow.forEach(f=>ol.append(E("li","",f)));c.append(E("b","",K("글의 흐름","글의 흐름")),ol)}
+      (P.key||[]).forEach(x=>{const e=E("div","exex");const b=E("button","exsp","🔊");b.type="button";b.onclick=()=>say(x.en,"en");e.append(b,E("b","",x.en),E("small","",x.ko+(x.note?"  · "+x.note:"")));c.append(e)});
+      if(P.vocab&&P.vocab.length){const v=E("div","exvoc");P.vocab.forEach(w=>v.append(E("span","",w.en+" "+w.ko)));c.append(v)}
+      o.body.append(c,nav(()=>{k--;page()},()=>{k++;page()}));say([P.title,P.topic,P.gist?"글쓴이가 말하려는 건, "+P.gist:"",...(P.flow||[])].filter(Boolean).join(" "),"ko");return}
+    const i=it[st.no]||{};
     const c=E("div","excard");const h=E("div","exhead");h.append(E("b","exno",st.no+(/^\d+$/.test(st.no)?"번":"")),E("span","exchip",i.type||""),E("span","exchip lv"+(i.level||""),i.level?K("난이도 ","난이도 ")+i.level:""));c.append(h);
     if(i.point)c.append(E("div","expoint","🎯 "+i.point));if(i.answer)c.append(E("div","exans",K("정답: ","정답: ")+i.answer));
     const t=E("div","exteachbox");const sp=E("button","exsp","🔊");sp.type="button";sp.onclick=()=>say(exSpeech(st,i),"ko");t.append(sp,E("p","exteach",st.teach));c.append(t);

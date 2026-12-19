@@ -122,6 +122,7 @@ input,textarea,select{border:1px solid #d5d9e0;border-radius:8px;background:#fff
 .attbar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}
 .attbar label{margin:0 0 4px}.attbar>div{min-width:140px}
 @media(max-width:700px){.atbl .hide-s{display:none}.atbl td,.atbl th{padding:7px 6px}}
+.expsg{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;word-break:keep-all}.expsg p{margin:4px 0}.expsg ol{margin:4px 0;padding-left:22px}.expkey{background:#f3f6ff;border-radius:8px;padding:8px;margin:6px 0}
 .exprev{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.exprev img{width:64px;height:86px;object-fit:cover;border:1px solid var(--line);border-radius:6px}
 .exr h2{margin:0 0 4px}.exbars{display:grid;grid-template-columns:1fr 1fr;gap:12px}.exbar{display:flex;align-items:center;gap:6px;font-size:14px;margin:3px 0}.exbar span:first-child{width:110px;flex:none;word-break:keep-all}.exbar b{white-space:nowrap;font-size:13px}.exbar i{display:block;height:14px;background:#1e3a8a;border-radius:4px}.exbar.l1 i{background:#d64545}.exbar.l2 i{background:#e3a008}.exbar.l3 i{background:#2f9e5b}
 .extbl{width:100%;border-collapse:collapse;font-size:14px}.extbl th,.extbl td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top;word-break:keep-all}.extbl .lv{font-weight:800}.extbl .lv.상{color:#d64545}.extbl .lv.중{color:#b7791f}.extbl .lv.하{color:#2f9e5b}
@@ -210,7 +211,7 @@ input,textarea,select{border:1px solid #d5d9e0;border-radius:8px;background:#fff
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261219173000";
+const APPV="20261219203000";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -417,6 +418,11 @@ function drawExam(x){exDoc=x;const v=$("exView");v.textContent="";const c=el("di
   const bars=(o,cls,ord)=>{const w=el("div");const mx=Math.max(1,...Object.values(o));Object.entries(o).sort((a,b)=>ord?ord.indexOf(a[0])-ord.indexOf(b[0]):b[1]-a[1]).forEach(([k,n])=>{w.append(el("div",{className:"exbar "+(cls?cls(k):"")},el("span",{textContent:k}),el("i",{style:`width:${Math.round(n/mx*100)}%;min-width:6px`}),el("b",{textContent:n+"문항"})))});return w};
   const lv={상:"l1",중:"l2",하:"l3"};const bx=el("div",{className:"exbars"});bx.append(el("div",{},el("h3",{textContent:"유형별"}),bars(x.byType||{})),el("div",{},el("h3",{textContent:"난이도"}),bars(x.byLevel||{},k=>lv[k]||"",["상","중","하","?"])));c.append(bx);
   if(x.top&&x.top.length){c.append(el("h3",{textContent:"🎯 많이 나온 출제 포인트"}));const ol=el("ol");x.top.forEach(t=>ol.append(el("li",{textContent:t.point+(t.n?` (${t.n}문항)`:"")})));c.append(ol)}
+  if(x.passages&&x.passages.length){c.append(el("h3",{textContent:"📖 지문 해석·분석"}));x.passages.forEach(P=>{const d=el("div",{className:"expsg"});
+    d.append(el("b",{textContent:(P.nos?P.nos+" · ":"")+(P.title||"지문")}));if(P.topic)d.append(el("p",{textContent:P.topic}));if(P.gist)d.append(el("p",{textContent:"🎯 요지: "+P.gist}));
+    if(P.flow&&P.flow.length){const ol=el("ol");P.flow.forEach(f=>ol.append(el("li",{textContent:f})));d.append(el("div",{className:"note",textContent:"글의 흐름"}),ol)}
+    (P.key||[]).forEach(k=>d.append(el("div",{className:"expkey"},el("b",{textContent:k.en}),el("div",{textContent:k.ko}),k.note?el("div",{className:"note",textContent:"✏️ "+k.note}):"")));
+    if(P.vocab&&P.vocab.length)d.append(el("p",{className:"note",textContent:"핵심 어휘: "+P.vocab.map(v=>v.en+" "+v.ko).join(" · ")}));c.append(d)})}
   c.append(el("h3",{textContent:"📋 문항별 분석"}));const t=el("table",{className:"extbl"});t.append(el("tr",{},...["번호","유형","출제 포인트","난이도","정답","해설 · 오답 함정"].map(h=>el("th",{textContent:h}))));
   (x.items||[]).forEach(i=>t.append(el("tr",{},el("td",{textContent:i.no}),el("td",{textContent:i.type}),el("td",{textContent:i.point}),el("td",{className:"lv "+i.level,textContent:i.level}),el("td",{textContent:i.answer}),el("td",{},el("div",{textContent:i.why}),i.trap?el("div",{className:"note",textContent:"⚠️ "+i.trap}):""))));
   c.append(el("div",{style:"overflow-x:auto"},t));
