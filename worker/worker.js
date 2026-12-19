@@ -324,6 +324,22 @@ async function fillTeachAll(env, steps, ban, lvl, title) {
   }));
   return n > 0;
 }
+/* 모델이 낸 JSON 글이 조금 깨졌거나(따옴표·쉼표) 길이 제한으로 잘렸을 때 최대한 살려 읽기 */
+function looseJSON(t) {
+  t = String(t || "").replace(/```(?:json)?/gi, ""); const a = t.indexOf("{"); if (a < 0) return null; t = t.slice(a);
+  const tryP = x => { try { return JSON.parse(x) } catch (e) { return null } };
+  let o = tryP(t.slice(0, t.lastIndexOf("}") + 1)); if (o) return o;
+  const noTrail = x => x.replace(/,\s*([}\]])/g, "$1");
+  o = tryP(noTrail(t.slice(0, t.lastIndexOf("}") + 1))); if (o) return o;
+  // 잘린 경우: 문자열·괄호를 따라가며 마지막으로 완성된 항목까지 자르고 남은 괄호를 닫음
+  const st = []; let inS = false, esc = false, lastOk = -1, stackAt = [];
+  for (let i = 0; i < t.length; i++) { const c = t[i];
+    if (inS) { if (esc) esc = false; else if (c === "\\") esc = true; else if (c === '"') inS = false; continue }
+    if (c === '"') inS = true; else if (c === "{" || c === "[") st.push(c); else if (c === "}" || c === "]") { st.pop(); lastOk = i; stackAt = st.slice() } }
+  if (lastOk < 0) return null;
+  const close = stackAt.slice().reverse().map(c => c === "{" ? "}" : "]").join("");
+  return tryP(noTrail(t.slice(0, lastOk + 1) + close));
+}
 async function claudeJSON(env, prompt, max, model, noTool) {
   const r = await upFetch("https://api.anthropic.com/v1/messages", { method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -336,8 +352,8 @@ async function claudeJSON(env, prompt, max, model, noTool) {
   if (j.stop_reason === "max_tokens") throw new Error("too long (max_tokens)");
   const tool = (j.content || []).find(c => c.type === "tool_use");
   if (tool && tool.input && Object.keys(tool.input).length) return tool.input;
-  const t = (j.content || []).map(c => c.text || "").join("").replace(/```(?:json)?/gi, "");
-  return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+  const t = (j.content || []).map(c => c.text || "").join("");
+  const o = looseJSON(t); if (!o) throw new Error("bad json"); return o;
 }
 // 문자열만 길이 제한하며 구조는 그대로 두는 정리 함수
 function deepClean(v, depth = 0) {
@@ -1292,11 +1308,11 @@ JSON만: {"intro_ko":"시험 전체를 2~3문장으로 정리","steps":[{"no":"1
       const day = kday(), pre = `eq:${aid}:${day}:`;
       const l = await env.DATA.list({ prefix: pre, limit: EXAM_DAY + 2 }).catch(() => ({ keys: [] }));
       if ((l.keys || []).length >= EXAM_DAY) return json({ error: "limit", detail: `시험지 분석은 하루 ${EXAM_DAY}번까지예요. 내일 다시 해 주세요` }, 429, cors);
-      await env.DATA.put(pre + demoEvt(), "1", { expirationTtl: 2 * 86400 });
+      const lk = pre + demoEvt(); await env.DATA.put(lk, "1", { expirationTtl: 2 * 86400 });
       const title = clean(String(b.title || ""), 60), grade = clean(String(b.grade || ""), 20);
       const prompt = `너는 한국 중학교 영어 내신 시험을 20년 분석해 온 학원 선생님이야. 사진은 학생이 본 학교 영어 시험지(${grade || "중학교"}${title ? ", " + title : ""}) 스캔이야.
 1) 모든 문항을 직접 풀어 정답을 정해(시험지에 정답·채점 표시가 보이면 참고하되, 틀려 보이면 네 풀이를 따르고 why_ko에 적어).
-2) 문항마다 유형·출제 포인트·난이도(상/중/하)·오답 함정을 분석해.
+2) 문항마다 유형·출제 포인트·난이도(상/중/하)·오답 함정을 분석해. why_ko·trap_ko는 각각 한 문장으로 짧게.
 3) 시험 전체 경향과 학원 수업에 쓸 제안을 정리해.
 4) 이 시험의 핵심 포인트로 **새로 만든** 변형 문제 5개(객관식 4지선다 3개 + 서술형 2개).
 규칙: 시험지 지문·문장을 길게 옮겨 적지 마(문항은 번호·유형·포인트만, 정답은 보기 번호나 짧은 답만). 변형 문제는 시험지 문장을 쓰지 말고 새 문장으로. 안 보이는 문항은 level을 "?"로. 학생 이름·학교 이름은 쓰지 마.
@@ -1307,13 +1323,18 @@ JSON만 출력:
       try {
         const r = await upFetch("https://api.anthropic.com/v1/messages", { method: "POST",
           headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-          body: JSON.stringify({ model: env.EXAM_MODEL || "claude-sonnet-5-5", max_tokens: 12000,
+          body: JSON.stringify({ model: env.EXAM_MODEL || "claude-sonnet-5-5", max_tokens: 20000,
             messages: [{ role: "user", content: [...imgs.map(m => ({ type: "image", source: { type: "base64", media_type: "image/" + m[1], data: m[2] } })), { type: "text", text: prompt + "\n\nOutput only the JSON object, no other text." }] }] }) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error("claude " + r.status);
         const t = (j.content || []).map(c => c.text || "").join("").replace(/```(?:json)?/gi, "");
-        out = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
-      } catch (e) { return json({ error: "busy", detail: "분석하지 못했어요. 잠시 뒤 다시 해 주세요 (" + String(e.message || e).slice(0, 60) + ")" }, 503, cors); }
+        out = looseJSON(t);
+        if (!out) { // 고쳐 달라고 한 번 더(작은 모델, 글자만 고침)
+          const fx = await claudeJSON(env, "아래는 잘리거나 문법이 깨진 JSON이야. 내용은 바꾸지 말고, 깨진 곳만 고쳐서 같은 구조의 올바른 JSON 객체로 돌려줘. 잘린 마지막 항목은 버려도 돼.\n\n" + t.slice(0, 60000), 16000).catch(() => null);
+          out = fx && typeof fx === "object" && Array.isArray(fx.items) ? fx : null;
+        }
+        if (!out || !Array.isArray(out.items) || !out.items.length) throw new Error("결과를 읽지 못함");
+      } catch (e) { await env.DATA.delete(lk).catch(() => {}); return json({ error: "busy", detail: "분석하지 못했어요. 사진이 어둡거나 그림자가 지면 다시 찍어 주세요. 잠시 뒤 다시 해 주세요 (오늘 횟수에서 빼지 않았어요)" }, 503, cors); }
       const S = (v, n) => clean(TIA(String(v == null ? "" : v)), n);
       const items = (Array.isArray(out.items) ? out.items : []).slice(0, 60).map(x => ({ no: S(x.no, 8), type: S(x.type, 20), point: S(x.point, 60), level: ["상", "중", "하"].includes(x.level) ? x.level : "?", answer: S(x.answer, 80), why: S(x.why_ko, 300), trap: S(x.trap_ko, 200) }));
       const cnt = k => items.reduce((o, x) => (o[x[k]] = (o[x[k]] || 0) + 1, o), {});

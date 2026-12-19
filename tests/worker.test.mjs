@@ -24,6 +24,7 @@ globalThis.fetch = async (url, opt) => {
     return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(o) }], stop_reason: "end_turn" }), { status: 200 });
   }
   if (Array.isArray(p) && p.some(x => x.type === "text" && x.text.includes("영어 시험지"))) {
+    if (globalThis.__examBroken) return new Response(JSON.stringify({ content: [{ type: "text", text: '{"total":3,"summary_ko":"x","items":[{"no":"1","type":"문법","point":"p","level":"중","answer":"③","why_ko":"a"},{"no":"2","type":"어휘","point":"q","level":"하","answer":"②","why_ko":"b",},{"no":"3","type":"문법","point":"cut' }], stop_reason: "max_tokens" }), { status: 200 });
     const o = { total: 3, summary_ko: "Ellie 분석: 무난한 시험", units: ["3과"], items: [{ no: "1", type: "문법", point: "현재완료", level: "중", answer: "③", why_ko: "have p.p.", trap_ko: "" }, { no: "2", type: "어휘", point: "단어", level: "하", answer: "②", why_ko: "뜻" }, { no: "3", type: "서술형-영작", point: "관계대명사", level: "상", answer: "what I want", why_ko: "what" }], top_points: [{ point: "현재완료", n: 1 }], tips_ko: ["복습"], practice: [{ kind: "객관식", q_ko: "알맞은 것", q_en: "I ___ lived here.", options: ["have", "has", "am", "was"], answer: "have", why_ko: "I" }] };
     return new Response(JSON.stringify({ content: [{ type: "text", text: "```json\n" + JSON.stringify(o) + "\n```" }] }), { status: 200 });
   }
@@ -353,6 +354,15 @@ await t("시험 해설 강의: 선생님이 반/전체에 보내면 그 학생�
   assert.equal((await call("/exam-lec", null, tok))[1].list.length, 0);
   await call("/exam", { share: { id, to: "all" } }, "TCHFAKE1"); await call("/exam", { del: id }, "TCHFAKE1");
   assert.equal((await call("/exam-lec", null, tok))[1].list.length, 0);
+});
+
+await t("시험지 분석: 잘린·깨진 JSON도 살려 읽고, 실패하면 오늘 횟수에서 빼지 않음", async () => {
+  const img = "data:image/jpeg;base64," + "D".repeat(500);
+  globalThis.__examBroken = 1;
+  const [s1, d1] = await call("/exam", { imgs: [img], title: "깨짐" }, "TCHFAKE1");
+  globalThis.__examBroken = 0;
+  assert.equal(s1, 200); assert.equal(d1.exam.items.length, 2);
+  await call("/exam", { del: d1.exam.id }, "TCHFAKE1");
 });
 
 // ---------- 강의 ----------
