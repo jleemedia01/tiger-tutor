@@ -197,7 +197,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#7b3044;box-sh
       <p class="note">반 이름만 넣고 다음으로 가도 돼요. 아래 명단을 등록하면 학생들이 이 반에 자동으로 들어가요.</p></div>
     <div class="stepbox"><h3>④ 학생 명단 붙여 넣기</h3>
       <textarea id="stList" rows="6" placeholder="엑셀에서 이름·학년 두 칸을 복사해서 여기에 붙여 넣으세요&#10;김민지  중2&#10;박서준  중2&#10;이하늘  3"></textarea>
-      <div class="row" style="margin-top:6px"><select id="stDefLvl" style="width:auto" aria-label="학년이 안 적힌 학생의 학년"><option value="">학년 안 적힌 학생은…</option><option value="1">중1</option><option value="2">중2</option><option value="3">중3</option></select><button type="button" class="blue" id="stListGo">명단 등록</button><span class="note" id="stListMsg" style="flex:1;margin:0">한 줄에 한 명. 학년은 중1·2학년·3처럼 써도 돼요. 이름 말고 다른 개인정보는 받지 않아요.</span></div></div>
+      <div class="row" style="margin-top:6px"><select id="stDefLvl" style="width:auto" aria-label="학년이 안 적힌 학생의 학년"><option value="">학년 안 적힌 학생은…</option><option value="1">중1</option><option value="2">중2</option><option value="3">중3</option></select><button type="button" class="blue" id="stListGo">명단 등록</button><span class="note" id="stListMsg" style="flex:1;margin:0">한 줄에 한 명. 학년은 중1·2학년·3처럼 써도 돼요. 이름 말고 연락처·생년월일은 받지 않아요. 실명 대신 '3반 7번' 같은 별명으로 넣어도 돼요.</span></div></div>
     <div class="stepbox"><h3>⑤ 학생·학부모 안내문 (카톡에 붙여 넣기)</h3>
       <p class="note" id="stGuideNote">학생이 한 명 이상 있으면 만들어져요.</p>
       <div id="stGuide" class="hidden">
@@ -207,7 +207,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#7b3044;box-sh
         <p class="note" id="stCpMsg"></p></div></div>
   </div>
   <div id="students" class="hidden">
-    <p class="note">학생 이름을 넣고 코드를 만들어 나눠 주세요. 학생은 타이거튜터 첫 화면에서 <b>학원 이름 + 자기 이름</b>을 넣고, 처음 한 번 비밀번호를 정해요. 같은 반에 이름이 같은 학생이 있으면 이름을 다르게(예: 김민준A) 저장해 두세요. 이름 말고 다른 개인정보는 받지 않아요.</p>
+    <p class="note">학생 이름을 넣고 코드를 만들어 나눠 주세요. 학생은 타이거튜터 첫 화면에서 <b>학원 이름 + 자기 이름</b>을 넣고, 처음 한 번 비밀번호를 정해요. 같은 반에 이름이 같은 학생이 있으면 이름을 다르게(예: 김민준A) 저장해 두세요. 이름 말고 연락처·생년월일은 받지 않고, 실명 대신 '3반 7번' 같은 별명으로 넣어도 돼요.</p>
     <div class="row" style="margin-top:10px"><input id="sName" placeholder="학생 이름 (예: 김민지)" style="flex:2"><input id="sCode" placeholder="코드 (비우면 자동)" style="flex:1;text-transform:uppercase" maxlength="12"><select id="sLvl" style="flex:1"><option value="">학년 선택</option><option value="1">중1</option><option value="2">중2</option><option value="3">중3</option></select><button class="main" id="sAdd">코드 만들기</button></div>
     <p class="note" id="sMsg"></p>
     <div id="sList"></div>
@@ -234,7 +234,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#7b3044;box-sh
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261220143316";
+const APPV="20261220231534";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -507,7 +507,7 @@ function parseRoster(t){const out=[];const G=/^(?:중학교|중)?\s*([1-3])\s*(?
   String(t||"").split(/\r?\n/).forEach(line=>{line=line.trim();if(!line)return;let c=line.split(/\t|,/).map(x=>x.trim()).filter(Boolean);if(c.length===1)c=line.split(/\s+/);
     let lvl=0;const nm=[];c.forEach(x=>{const m=x.match(G);if(m&&!lvl)lvl=+m[1];else nm.push(x)});
     const name=nm.join(" ").slice(0,30);if(!name||/^(이름|성명|학생)(\s*(학년|반))?$/.test(name))return;out.push({name,lvl})});return out}
-$("stList").oninput=()=>{const L=parseRoster($("stList").value);$("stListMsg").textContent=L.length?`${L.length}명 인식: ${L.slice(0,4).map(x=>x.name+(x.lvl?`(중${x.lvl})`:"")).join(", ")}${L.length>4?" …":""}`:"한 줄에 한 명. 학년은 중1·2학년·3처럼 써도 돼요. 이름 말고 다른 개인정보는 받지 않아요."};
+$("stList").oninput=()=>{const L=parseRoster($("stList").value);$("stListMsg").textContent=L.length?`${L.length}명 인식: ${L.slice(0,4).map(x=>x.name+(x.lvl?`(중${x.lvl})`:"")).join(", ")}${L.length>4?" …":""}`:"한 줄에 한 명. 학년은 중1·2학년·3처럼 써도 돼요. 이름 말고 연락처·생년월일은 받지 않아요. 실명 대신 '3반 7번' 같은 별명으로 넣어도 돼요."};
 $("stListGo").onclick=async()=>{const L=parseRoster($("stList").value);if(!L.length){$("stListMsg").textContent="붙여 넣은 명단이 없어요.";return}
   const noL=L.filter(x=>!x.lvl),defL=+$("stDefLvl").value||0;
   if(noL.length&&!defL){$("stListMsg").textContent=`학년이 안 적힌 학생이 ${noL.length}명 있어요(${noL.slice(0,3).map(x=>x.name).join(", ")}${noL.length>3?" …":""}). 이름 옆에 학년을 쓰거나, 왼쪽에서 학년을 골라 주세요.`;$("stDefLvl").focus();return}
@@ -528,7 +528,7 @@ function stLink(){return location.origin+"/"+(ACAD&&ACAD.access?"?ac="+encodeURI
 function stGuide(){const has=STU.length>0;$("stGuide").classList.toggle("hidden",!has);$("stGuideNote").classList.toggle("hidden",has);if(!has)return;
   const name=(ACAD&&ACAD.name)||"우리 학원",link=stLink();
   $("stTxtS").value=`[${name}] 🐯 타이거튜터 — 티아 선생님과 영어 말하기 연습!\n\n1) 아래 링크를 눌러요\n${link}\n2) 내 이름을 넣고, 처음 한 번만 비밀번호를 정해요\n3) 오늘 배운 단원을 티아와 말하면서 연습해요\n\n※ 같은 이름의 친구가 있으면 선생님께 학생 코드를 받아요.`;
-  $("stTxtP").value=`[${name}] 학부모님께\n\n저희 학원에서 AI 영어 말하기 도우미 「타이거튜터」를 쓰고 있어요. 학교 교과서 단원에 맞춰 호랑이 선생님 티아와 영어로 말하며 연습합니다.\n\n• 아이는 링크에서 이름만 넣고 들어와요: ${link}\n• 녹음은 저장하지 않고, 학습 기록(말한 문장·교정)만 선생님이 봐요.\n• 이름 말고 다른 개인정보는 받지 않아요.\n\n궁금한 점은 학원으로 편하게 문의해 주세요.`;
+  $("stTxtP").value=`[${name}] 학부모님께\n\n저희 학원에서 AI 영어 말하기 도우미 「타이거튜터」를 쓰고 있어요. 학교 교과서 단원에 맞춰 호랑이 선생님 티아와 영어로 말하며 연습합니다.\n\n• 아이는 링크에서 이름만 넣고 들어와요: ${link}\n• 녹음 파일은 저장하지 않아요. 말한 내용은 글로 바꾸기 위해 해외 AI·음성 업체를 거쳐요.\n• 학습 기록(말하거나 쓴 영어 문장·교정·출석)은 학원 선생님이 봐요. 걱정되는 말을 하면 그 문장만 선생님께 알려요.\n• 이름 외에 연락처·생년월일은 받지 않아요. 대화에 전화번호·주소 같은 개인정보는 쓰지 않도록 집에서도 한 번 말씀해 주세요.\n\n궁금한 점은 학원으로 편하게 문의해 주세요.`;
   try{const q=qrcode(0,"M");q.addData(link);q.make();$("stQr").src=q.createDataURL(6,2)}catch(e){$("stQr").removeAttribute("src")}}
 const stCopy=async(id,msg)=>{const t=$(id).value;try{await navigator.clipboard.writeText(t);$("stCpMsg").textContent=msg+" 복사했어요. 카톡·문자에 붙여 넣어 주세요."}catch(e){prompt("복사해서 쓰세요",t)}};
 $("stCpS").onclick=()=>stCopy("stTxtS","학생용");$("stCpP").onclick=()=>stCopy("stTxtP","학부모용");

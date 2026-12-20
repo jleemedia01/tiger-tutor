@@ -132,6 +132,26 @@ const REPLY_TOOL = { name: "reply", description: "Tia's next turn in the convers
     risk: { type: "string", enum: ["", "low", "medium", "high"], description: "only when flag is bad/counsel/safety: how worrying it is for the student's or others' safety (high = self-harm, suicide, violence intent, abuse, danger)" },
     alert_ko: { type: "string", description: "only when flag is bad/counsel/safety: one Korean sentence for the teacher describing the warning sign, e.g. '친구에게 화가 나 폭력을 쓰고 싶다는 말을 함'" } } } };
 
+// 학원 한 곳의 데이터: 내보내기·삭제에 같이 씀 (학원 id가 들어간 키 + 그 학원 학생 코드로 된 키)
+const ACAD_PREFIXES = id => [`att:${id}:`, `gs:${id}:`, `pf:${id}:`, `examd:${id}:`, `eq:${id}:`, `use:${id}:`];
+const ACAD_KEYS = id => [sKey(id), "groups:" + id, "alerts:" + id, cKey(id), "exam:" + id, "examshare:" + id];
+async function listAll(env, prefix) { const out = []; let cursor; do { const l = await env.DATA.list({ prefix, cursor }); out.push(...l.keys.map(k => k.name)); cursor = l.list_complete ? null : l.cursor; } while (cursor); return out; }
+async function academyData(env, id) {
+  const st = await getStudents(env, id), out = {};
+  const keys = [...ACAD_KEYS(id), ...Object.keys(st).map(c => "stats:" + c)];
+  for (const p of ACAD_PREFIXES(id)) if (!p.startsWith("pf:") && !p.startsWith("eq:")) keys.push(...await listAll(env, p));
+  for (const k of keys) { const v = await env.DATA.get(k, "json").catch(() => null); if (v != null) out[k] = k === sKey(id) ? Object.fromEntries(Object.entries(v).map(([c, x]) => { const { pin, fails, lockUntil, ...rest } = x; return [c, rest]; })) : v; }
+  return out;
+}
+async function purgeAcademy(env, id) {
+  const st = await getStudents(env, id); let n = 0;
+  for (const [c, x] of Object.entries(st)) { if (x.share && x.share.tok) await env.DATA.delete("share:" + x.share.tok).catch(() => {}); await env.DATA.delete("stats:" + c).catch(() => {}); n++; }
+  for (const p of ACAD_PREFIXES(id)) for (const k of await listAll(env, p)) await env.DATA.delete(k).catch(() => {});
+  for (const k of ACAD_KEYS(id)) await env.DATA.delete(k).catch(() => {});
+  const gone = (await env.DATA.get("gonecodes", "json")) || {}; Object.keys(st).forEach(c => gone[c] = 1); await env.DATA.put("gonecodes", JSON.stringify(gone)).catch(() => {});
+  const idx = (await env.DATA.get("scodes", "json")) || {}; let ch = false; for (const c of Object.keys(st)) if (c in idx) { delete idx[c]; ch = true; } if (ch) await env.DATA.put("scodes", JSON.stringify(idx)).catch(() => {});
+  return n;
+}
 // 학생 삭제: 명단·기록(stats)·리포트 링크 말고도 출석·게임 점수·잠금 기록·알림·반 명단에서 지우고, 학생 코드는 다시 쓰지 않게 남겨 둠(gonecodes)
 // 접속 토큰(sess:)은 학생이 명단에 없으면 쓸 수 없고, 같은 코드는 다시 만들지 않으므로 그대로 두면 180일 뒤 저절로 사라짐(코드·학원만 들어 있음)
 async function purgeStudent(env, aid, code) {
@@ -634,14 +654,32 @@ const kday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const getAcademies = async env => (env.DATA && await env.DATA.get("academies", "json")) || {};
 // 이용량: 학원별 한 달 한 개 문서 {d:{날짜:{chat,check,lesson,tts}}}
 // 지표: 학원별 한 달 한 문서 {d:{날짜:{chat,check,tts,lesson,stt,translate,tries,ok,done,act:{학생코드:횟수}}}}
+/* 같은 키 몰아 쓰기: 한 반이 동시에 쓰면 학원 사용량(use:)·학생 기록(stats:)을 같은 키에 1초에 여러 번 써서 KV 한도(같은 키 1초 1번)에 걸리고
+   동시에 읽고-고치고-쓰다가 서로 덮어씀. → 이 서버 안에서는 키마다 줄을 세워, 잠깐 모은 변경을 한 번에 적용해 한 번만 씀(같은 키는 1.1초 간격) */
+const KVQ = new Map(), KV_SKIP = Symbol("skip");
+function kvUpdate(env, key, init, fn, ttl) {
+  let q = KVQ.get(key); if (!q) KVQ.set(key, q = { jobs: [], timer: null, last: 0 });
+  return new Promise((resolve, reject) => { q.jobs.push({ fn, resolve, reject }); if (!q.timer) q.timer = kvFlushLater(env, key, init, ttl, q); });
+}
+function kvFlushLater(env, key, init, ttl, q) {
+  const wait = Math.max(globalThis.__KVQ_MS ?? 150, q.last + (globalThis.__KVQ_GAP ?? 1100) - Date.now());
+  return new Promise(r => setTimeout(r, wait)).then(async () => {
+    const jobs = q.jobs.splice(0); let doc, changed = false; const vals = [];
+    try { doc = (await env.DATA.get(key, "json")) || init(); } catch (e) { doc = init(); }
+    for (const j of jobs) { try { const v = await j.fn(doc); if (v !== KV_SKIP) changed = true; vals.push(v === KV_SKIP ? undefined : v); } catch (e) { vals.push(e); } }
+    if (changed) { try { await env.DATA.put(key, JSON.stringify(doc), ttl ? { expirationTtl: ttl } : undefined); } catch (e) {} q.last = Date.now(); }
+    jobs.forEach((j, i) => vals[i] instanceof Error ? j.reject(vals[i]) : j.resolve(vals[i]));
+    q.timer = q.jobs.length ? kvFlushLater(env, key, init, ttl, q) : null; if (!q.timer && Date.now() - q.last > 5000) KVQ.delete(key);
+  });
+}
+const statsInit = () => ({ n: 0, w: 0, fixes: [], used: {}, days: [] });
 async function addUsage(env, aid, patch) {
   if (!env.DATA) return; const day = kday(), key = "use:" + aid + ":" + day.slice(0, 7);
-  const u = (await env.DATA.get(key, "json")) || { d: {} }; const d = u.d[day] || (u.d[day] = {});
-  for (const [k, v] of Object.entries(patch)) {
-    if (k === "act") { if (v) { d.act = d.act || {}; d.act[v] = (d.act[v] || 0) + 1; } }
-    else if (typeof v === "number" && v) d[k] = (d[k] || 0) + v;
-  }
-  await env.DATA.put(key, JSON.stringify(u), { expirationTtl: 60 * 60 * 24 * 400 });
+  return kvUpdate(env, key, () => ({ d: {} }), u => { u.d = u.d || {}; const d = u.d[day] || (u.d[day] = {});
+    for (const [k, v] of Object.entries(patch)) {
+      if (k === "act") { if (v) { d.act = d.act || {}; d.act[v] = (d.act[v] || 0) + 1; } }
+      else if (typeof v === "number" && v) d[k] = (d[k] || 0) + v;
+    } }, 60 * 60 * 24 * 400);
 }
 // 최근 몇 주 지표 (월요일 시작 주 단위)
 async function weekly(env, aid, weeks = 8) {
@@ -667,8 +705,7 @@ const freeSec = (b, out) => { const said = [...(Array.isArray(b.hist) ? b.hist :
   return Math.round(String(stripTags(out.voice || out.reply || "")).length / 14 + String(said).length / 12 + 3); };
 const freeMax = env => Math.max(60, +env.FREE_SEC || 600);
 async function recordStats(env, code, b, out) {
-  const key = "stats:" + code;
-  const st = (await env.DATA.get(key, "json")) || { n: 0, w: 0, fixes: [], used: {}, days: [] };
+  return kvUpdate(env, "stats:" + code, statsInit, st => {
   const said = [...(Array.isArray(b.hist) ? b.hist : [])].reverse().find(h => h.r === "Student")?.t || "";
   const td = kday(); st.today = st.today && st.today.d === td ? { ...st.today, d: td, n: st.today.n + 1 } : { d: td, n: 1 };
   if (isFree(b)) st.today.fs = (st.today.fs || 0) + freeSec(b, out);
@@ -695,7 +732,7 @@ async function recordStats(env, code, b, out) {
   const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   if (st.days[0] !== day) st.days = [day, ...st.days].slice(0, 60);
   st.last = Date.now();
-  await env.DATA.put(key, JSON.stringify(st));
+  });
 }
 
 // ---------- 원장님 체험 (로그인 없이, 샘플 단원 1개, 횟수 상한) ----------
@@ -881,8 +918,7 @@ async function seedSample(env, aid, acad) {
   return { ok: true, students: P.length, group: "샘플 중2 A반" };
 }
 async function progress(env, code, b) {
-  const key = "stats:" + code;
-  const st = (await env.DATA.get(key, "json")) || { n: 0, w: 0, fixes: [], used: {}, days: [] };
+  return kvUpdate(env, "stats:" + code, statsInit, st => {
   if ("resume" in b) { // 마지막으로 보던 강의 위치 (기기끼리 이어 보기)
     const r = b.resume;
     if (r && typeof r === "object") st.resume = { lvl: clean(r.lvl, 2), book: clean(r.book, 60), unit: clean(r.unit, 40), name: clean(r.name, 120), i: Math.max(0, Math.min(99, Math.floor(+r.i || 0))), t: Date.now(), done: clean(r.done, 120), prevUnit: clean(r.prevUnit, 40), last: !!r.last };
@@ -905,7 +941,7 @@ async function progress(env, code, b) {
     if (!st.days || st.days[0] !== d0) st.days = [d0, ...(st.days || [])].slice(0, 60);
     st.last = Date.now();
   }
-  const title = clean(b.title, 120); if (!title) { if ("resume" in b || b.talk || b.writing) await env.DATA.put(key, JSON.stringify(st)); return; }
+  const title = clean(b.title, 120); if (!title) return ("resume" in b || b.talk || b.writing) ? undefined : KV_SKIP;
   const num = (v, max) => Math.max(0, Math.min(max, Math.floor(+v || 0)));
   const L = Array.isArray(st.lessons) ? st.lessons : [];
   let e = L.find(x => x.t === title);
@@ -922,8 +958,8 @@ async function progress(env, code, b) {
   const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   if ((st.days || [])[0] !== day) st.days = [day, ...(st.days || [])].slice(0, 60);
   st.last = Date.now();
-  await env.DATA.put(key, JSON.stringify(st));
   return delta;
+  });
 }
 
 /* KV 쓰기 한도(무료 플랜 하루 1,000번)를 넘어도 앱이 멈추지 않게: 캐시·통계 쓰기 실패는 조용히 넘김 */
@@ -1141,6 +1177,11 @@ JSON {"answer":"...","handoff":false}`, 600);
         const l = await env.DATA.list({ prefix: "audit:", limit: 1000 }); const keys = (l.keys || []).map(k => k.name).filter(k => k.startsWith("audit:")).sort().reverse().slice(0, 100);
         const recs = (await Promise.all(keys.map(k => env.DATA.get(k, "json").catch(() => null)))).filter(Boolean).map(r => ({ ...r, name: r.aid === "main" ? "테스트 학원 (기본)" : (all[r.aid] || {}).name || r.aid }));
         return json({ audit: recs }, 200, cors); }
+      const exId = req.method === "GET" ? new URL(req.url).searchParams.get("export") : null;
+      if (exId) { // 학원 데이터 내보내기(계약 종료·해지 때 학원에 넘겨줄 JSON). 운영자만, 기록 남김
+        if (exId !== "main" && !all[exId]) return json({ error: "academy" }, 404, cors);
+        ctx.waitUntil(audit(env, { who: "admin", aid: exId, path: "/admin export", m: "GET" }));
+        return json({ exportedAt: new Date().toISOString(), academy: exId === "main" ? { id: "main" } : { id: exId, ...all[exId] }, data: await academyData(env, exId) }, 200, cors); }
       if (req.method === "POST") {
         const b = await req.json().catch(() => ({}));
         const taken = new Set([ACCESS, mainTeacher, ADMIN, ...Object.values(all).flatMap(a => [a.teacher, a.access])]);
@@ -1162,6 +1203,14 @@ JSON {"answer":"...","handoff":false}`, 600);
               return json({ error: "code", detail: `이미 쓰고 있는 코드예요: ${v}` }, 400, cors);
             a[k] = v; }
           if (u.newCodes) { const t = "T" + newCode(taken); taken.add(t); a.teacher = t; a.access = newCode(taken); } }
+        if (b.delAcademy) { // 학원 삭제: 이름을 한 번 더 써야 하고, 이용 중지(active false)된 학원만. 학생·기록·출석·반·알림·교재·시험까지 전부 지움
+          const id = String(b.delAcademy.id || ""), A = all[id];
+          if (!A) return json({ error: "academy" }, 404, cors);
+          if (A.active !== false) return json({ error: "active", detail: "먼저 학원을 '이용 중지'로 바꾼 뒤 삭제할 수 있어요" }, 400, cors);
+          if (String(b.delAcademy.confirm || "").trim() !== A.name) return json({ error: "confirm", detail: "학원 이름을 똑같이 써 주세요" }, 400, cors);
+          const n = await purgeAcademy(env, id); delete all[id];
+          ctx.waitUntil(audit(env, { who: "admin", aid: id, path: "/admin delete", m: "POST", name: A.name, n }));
+        }
         await env.DATA.put("academies", JSON.stringify(all));
       }
       const month = kday().slice(0, 7);

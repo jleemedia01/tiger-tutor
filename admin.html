@@ -65,7 +65,7 @@ h2{font:400 22px Jua,sans-serif;margin:0 0 8px}
 <script src="config.js?v=3"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261215034500";
+const APPV="20261220231534";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -134,7 +134,12 @@ function draw(d){LAST=d;const box=$("list");box.textContent="";let tot={};
       const save=el("button",{className:"b",textContent:"저장"});save.onclick=()=>{const u={id:a.id};g.querySelectorAll("input").forEach(i=>u[i.dataset.k]=i.type==="number"?+i.value:i.value);call({update:u})};
       const tog=el("button",{className:a.active===false?"b":"c",textContent:a.active===false?"다시 켜기":"이용 중지"});tog.onclick=()=>call({update:{id:a.id,active:a.active===false}});
       let armed=false;const nc=el("button",{textContent:"코드 새로 만들기"});nc.onclick=()=>{if(!armed){armed=true;nc.textContent="한 번 더 누르면 기존 코드는 못 써요";setTimeout(()=>{armed=false;nc.textContent="코드 새로 만들기"},4000);return}call({update:{id:a.id,newCodes:true}})};
-      g.append(el("div",{className:"row",style:"margin-top:10px"},save,tog,nc));det.append(g);c.append(det)}
+      const ex=el("button",{textContent:"📦 데이터 내보내기"});ex.onclick=async()=>{ex.disabled=true;try{const r=await apiFetch("/admin-data?export="+encodeURIComponent(a.id),{headers:H()});const j=await r.json();if(!r.ok)throw 0;const url=URL.createObjectURL(new Blob([JSON.stringify(j,null,1)],{type:"application/json"}));const dl=el("a",{href:url,download:`tigertutor-${a.name}-${new Date().toISOString().slice(0,10)}.json`});document.body.append(dl);dl.click();dl.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}catch(e){ex.textContent="내보내기 실패"}ex.disabled=false};
+      g.append(el("div",{className:"row",style:"margin-top:10px"},save,tog,nc,ex));
+      if(a.active===false){const nm=el("input",{placeholder:"삭제하려면 학원 이름을 똑같이 쓰세요"});const del=el("button",{className:"c",textContent:"🗑 학원 삭제"});const dm=el("p",{className:"note"});
+        del.onclick=async()=>{if(nm.value.trim()!==a.name){dm.textContent="학원 이름이 달라요";return}del.disabled=true;dm.textContent="지우는 중…";await call({delAcademy:{id:a.id,confirm:nm.value.trim()}})};
+        g.append(el("div",{style:"margin-top:14px;border-top:1px solid #e9e2de;padding-top:10px"},el("p",{className:"note",textContent:"학원 삭제: 학생·학습 기록·출석·반·알림·교재·시험 분석이 모두 지워지고 되돌릴 수 없어요(백업에는 최대 14일 남아요). 먼저 「📦 데이터 내보내기」로 학원에 넘겨줄 파일을 받아 두세요."}),el("div",{className:"row"},nm,del),dm))}
+      det.append(g);c.append(det)}
     box.append(c)});
   $("sum").textContent=`${d.month} 전체: `+(Object.entries(tot).map(([k,v])=>`${K[k]||k} ${v}`).join(" · ")||"사용 없음")}
 $("csv").onclick=()=>LAST&&csv(LAST);

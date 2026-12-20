@@ -62,6 +62,7 @@ globalThis.fetch = async (url, opt) => {
   return new Response(JSON.stringify({ content: [{ type: "tool_use", input: { title: "테스트 강의", steps } }] }), { status: 200 });
 };
 
+globalThis.__KVQ_MS = 0; globalThis.__KVQ_GAP = 0; // 같은 키 몰아 쓰기 대기 없이 (실제 서버는 0.15초 모으고 같은 키 1.1초 간격)
 const w = (await import(path.join(here, "..", "worker", "worker.js"))).default;
 // 테스트 환경은 연습 서버(STAGING)처럼 켜 둔다(테스트 계정 자동 생성·0000 고정에 기대는 테스트가 많음). 실제 서버 동작은 STAGING 없는 prodEnv로 따로 확인
 const env = { DATA, STAGING: "1", BETA: "0", ACCESS_CODE: "MAINAC", TEACHER_CODE: "TCHFAKE1", ADMIN_CODE: "ADM1", ANTHROPIC_API_KEY: "x" };
@@ -382,6 +383,30 @@ await t("학생 삭제: 출석·게임 점수·잠금·알림·반 명단까지 
   assert.ok(JSON.parse(kv.get("gonecodes"))[c]);
   assert.equal((await call("/students", { add: { name: "새학생", code: c } }, "JLEET"))[0], 400); // 지운 코드는 다시 못 씀
   const [, al] = await call("/alerts", null, "JLEET"); assert.ok(!al.alerts.some(x => x.id === "x3")); // 180일 지난 알림은 안 보임
+});
+
+await t("학원 삭제: 운영자만, 이용 중지 + 이름 확인 필요, 내보내기는 비밀번호 빼고, 삭제하면 그 학원 데이터 전부 사라지고 다른 학원은 그대로", async () => {
+  const [, a1] = await call("/admin", { add: { name: "지울학원", maxStudents: 10 } }, "ADM1"); const X = a1.academies.find(x => x.name === "지울학원");
+  const [, a2] = await call("/admin", { update: { id: X.id, teacher: "DELT1", access: "DELA1" } }, "ADM1");
+  await call("/students", { add: { name: "가", lvl: 1 } }, "DELT1"); const [, L] = await call("/students", null, "DELT1"); const c = L.students[0].code;
+  await call("/login", { academy: "DELA1", student: c, newPin: "1234" });
+  kv.set(`att:${X.id}:${c}:2026-12`, "{}"); kv.set("stats:" + c, JSON.stringify({ talks: ["hi"] })); kv.set("alerts:" + X.id, "[]"); kv.set(`examd:${X.id}:e1`, "{}");
+  const other = kv.get("students:" + acad.id);
+  // 내보내기: 운영자만, 비밀번호 값은 빠짐
+  const ex = await w.fetch(new Request("https://x/admin?export=" + X.id, { headers: { origin: "https://tiger.jleemedia.co.kr", "X-Access-Code": "ADM1" } }), env, { waitUntil() {} });
+  const ej = await ex.json(); assert.equal(ex.status, 200); assert.ok(ej.data["students:" + X.id][c]); assert.equal(ej.data["students:" + X.id][c].pin, undefined); assert.ok(ej.data["stats:" + c]); assert.ok(ej.data[`att:${X.id}:${c}:2026-12`]);
+  assert.equal((await w.fetch(new Request("https://x/admin?export=" + X.id, { headers: { origin: "https://tiger.jleemedia.co.kr", "X-Access-Code": "DELT1" } }), env, { waitUntil() {} })).status, 403);
+  // 삭제: 이용 중인 학원은 안 됨, 이름 틀리면 안 됨
+  assert.equal((await call("/admin", { delAcademy: { id: X.id, confirm: "지울학원" } }, "ADM1"))[0], 400);
+  await call("/admin", { update: { id: X.id, active: false } }, "ADM1");
+  assert.equal((await call("/admin", { delAcademy: { id: X.id, confirm: "다른이름" } }, "ADM1"))[0], 400);
+  assert.equal((await call("/admin", { delAcademy: { id: X.id, confirm: "지울학원" } }, "DELT1"))[0], 403);
+  const [s, d] = await call("/admin", { delAcademy: { id: X.id, confirm: "지울학원" } }, "ADM1"); assert.equal(s, 200);
+  assert.ok(!d.academies.some(x => x.id === X.id));
+  assert.equal([...kv.keys()].filter(k => k.includes(X.id)).length, 0, [...kv.keys()].filter(k => k.includes(X.id)).join(","));
+  assert.equal(kv.get("stats:" + c), undefined); assert.ok(JSON.parse(kv.get("gonecodes"))[c]);
+  assert.equal(kv.get("students:" + acad.id), other);
+  assert.equal((await call("/students", null, "DELT1"))[0], 401); // 그 학원 코드는 더 이상 안 통함
 });
 
 await t("시험지 분석: 선생님만, 사진 저장 안 함, 문항·유형·난이도 집계, 목록·보기·삭제, 학원별", async () => {
