@@ -135,13 +135,13 @@ input,textarea,select{border:1px solid #d5d9e0;border-radius:8px;background:#fff
 :root{--bg:#f4f6fa;--ink:#1a2238;--mute:#667089;--blue:#3d4a86;--coral:#3d4a86;--line:#e2e6ee;--accent:#e0855f}
 body{background:var(--bg);-webkit-font-smoothing:antialiased}
 .top{position:relative;background:#fff;border-bottom:1px solid var(--line);box-shadow:none}
-.top::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:#e0855f}
-.top h1{color:#141b3a}.top h1 .brand{color:#3d4a86}
+.top::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:#5a2433}
+.top h1{color:#141b3a}.top h1 .brand{color:#5a2433}
 button{transition:background .15s,box-shadow .15s,border-color .15s}
 button.main,button.blue{background:#3d4a86;box-shadow:none}
 button.main:hover,button.blue:hover{background:#34407a}
 input:focus,textarea:focus,select:focus{outline:none;border-color:#4f5d9e;box-shadow:0 0 0 3px rgba(79,93,158,.15)}
-.tabs>button{font-weight:600}.tabs>button[aria-pressed=true]{color:#3d4a86;border-bottom-color:#e0855f;font-weight:700}
+.tabs>button{font-weight:600}.tabs>button[aria-pressed=true]{color:#3d4a86;border-bottom-color:#5a2433;font-weight:700}
 .tabs>button:hover{color:#3d4a86}
 #login{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:none;margin-top:6px}
 #todayBox>.ssec,#todayBox section{background:#fff;border:1px solid var(--line);border-top:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:12px;box-shadow:none}
@@ -234,7 +234,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#4f5d9e;box-sh
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261220142223";
+const APPV="20261220142604";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();

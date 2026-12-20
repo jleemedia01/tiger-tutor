@@ -480,8 +480,8 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 :root{--bg:light-dark(#f6f6f8,#12141b);--card:light-dark(#ffffff,#1b1e27);--line:light-dark(#e6e7ec,#2b2f3a);--ink:light-dark(#1d2130,#eceef3);--mute:light-dark(#6b7080,#9a9fad);--blue:#4f5d9e;--deep:#3a4680;--coral:#e0855f;--gold:#eec27a;--hi:light-dark(#fbf1dc,#3a3324)}
 body{background:var(--bg);-webkit-font-smoothing:antialiased}
 /* 맨 위 무대: 단색 */
-.stage{background:#3d4a86}
-.ebar{background:#3d4a86;box-shadow:0 1px 0 rgba(0,0,0,.15)}
+.stage{background:#5a2433}
+.ebar{background:#5a2433;box-shadow:0 1px 0 rgba(0,0,0,.15)}
 .acname{color:#f3d9a4}
 .autov,.top select,.ckin{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);color:#fff;box-shadow:none}
 .top select{color:#fff}.top select option{color:#1d2130}
@@ -531,15 +531,15 @@ body{background:var(--bg);-webkit-font-smoothing:antialiased}
 #send{background:var(--coral);box-shadow:none}
 #mic{background:var(--blue)}
 /* 로그인 */
-.login{background:#3d4a86}
+.login{background:#5a2433}
 .lbox{border-radius:24px;box-shadow:none}
-.lbox h1{color:#3d4a86}
+.lbox h1{color:#5a2433}
 .lbox input{border:1px solid #e3e4ea;background:#f6f6f8}.lbox input:focus{border-color:#4f5d9e}
 .lgo{background:var(--coral);box-shadow:none}
 /* 시험 해설·게임 */
 .excard,.exitem{background:#1f2330;border-color:#2f3442}
 .exnav .go,.sgbtn .again,.gmic{background:var(--coral)}
-.sginv{background:#2b3361;box-shadow:none}
+.sginv{background:#4a1f2b;box-shadow:none}
 .sginv button{background:var(--gold)}
 .introlink{border:1px dashed var(--line)}
 #logout{box-shadow:none}
@@ -567,7 +567,7 @@ body{background:var(--bg);-webkit-font-smoothing:antialiased}
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261220142223";
+const APPV="20261220142604";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 티아가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
