@@ -130,6 +130,29 @@ input,textarea,select{border:1px solid #d5d9e0;border-radius:8px;background:#fff
 @media(max-width:640px){.exbars{grid-template-columns:1fr}}
 @media print{body.exprint *{visibility:hidden}body.exprint #exView,body.exprint #exView *{visibility:visible}body.exprint #exView{position:absolute;left:0;top:0;width:100%}body.exprint .noprint{display:none!important}body.exprint .expq .ans{display:block}}
 </style>
+<style id="refine">
+/* ===== 2026-12-20 디자인 다듬기(선생님): 색·그림자·모서리만 정리. 되돌리려면 이 블록 삭제 ===== */
+:root{--bg:#f4f6fa;--ink:#1a2238;--mute:#667089;--blue:#24348f;--coral:#24348f;--line:#e2e6ee;--accent:#ff7a45}
+body{background:var(--bg);-webkit-font-smoothing:antialiased}
+.top{position:relative;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 1px 3px rgba(16,24,40,.04)}
+.top::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,#24348f,#4361ee 55%,#ff7a45)}
+.top h1{color:#141b3a}.top h1 .brand{color:#24348f}
+button{transition:background .15s,box-shadow .15s,border-color .15s}
+button.main,button.blue{background:linear-gradient(180deg,#2e40a8,#24348f);box-shadow:0 2px 6px rgba(36,52,143,.25)}
+button.main:hover,button.blue:hover{box-shadow:0 4px 12px rgba(36,52,143,.32)}
+input:focus,textarea:focus,select:focus{outline:none;border-color:#4361ee;box-shadow:0 0 0 3px rgba(67,97,238,.15)}
+.tabs>button{font-weight:600}.tabs>button[aria-pressed=true]{color:#24348f;border-bottom-color:#ff7a45;font-weight:700}
+.tabs>button:hover{color:#24348f}
+#login{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 4px 16px rgba(16,24,40,.06);margin-top:6px}
+#todayBox>.ssec,#todayBox section{background:#fff;border:1px solid var(--line);border-top:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:12px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.unit,.sdet,.stu,.acard,.urow,.card,.stepbox,.attbar,.atbl,.expq,.expsg{border-radius:12px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 4px 14px rgba(16,24,40,.04)}
+.atbl th{background:#f7f8fb;font-size:13px}
+.atbl tr:hover td{background:#fafbfd}
+.docbtn{background:linear-gradient(180deg,#ff8d57,#ff6a3d)!important;box-shadow:0 3px 10px rgba(255,106,61,.28)}
+.dcode{color:#24348f}
+.ugrp{color:#24348f}
+.exbar i{background:#24348f}
+</style>
 </head>
 <body>
 <div class="top"><img src="img/tiger-thumb.webp?v=3" alt=""><div><h1><span class="brand">타이거튜터</span> 선생님</h1><p>우리 학원 교과 과정과 교재를 넣으면 학생 화면의 티아가 그 진도로 대화해요.</p></div></div>
@@ -211,7 +234,7 @@ input,textarea,select{border:1px solid #d5d9e0;border-radius:8px;background:#fff
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261219203000";
+const APPV="20261220141252";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
