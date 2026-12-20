@@ -657,20 +657,23 @@ const getAcademies = async env => (env.DATA && await env.DATA.get("academies", "
 /* 같은 키 몰아 쓰기: 한 반이 동시에 쓰면 학원 사용량(use:)·학생 기록(stats:)을 같은 키에 1초에 여러 번 써서 KV 한도(같은 키 1초 1번)에 걸리고
    동시에 읽고-고치고-쓰다가 서로 덮어씀. → 이 서버 안에서는 키마다 줄을 세워, 잠깐 모은 변경을 한 번에 적용해 한 번만 씀(같은 키는 1.1초 간격) */
 const KVQ = new Map(), KV_SKIP = Symbol("skip");
-function kvUpdate(env, key, init, fn, ttl) {
-  let q = KVQ.get(key); if (!q) KVQ.set(key, q = { jobs: [], timer: null, last: 0 });
-  return new Promise((resolve, reject) => { q.jobs.push({ fn, resolve, reject }); if (!q.timer) q.timer = kvFlushLater(env, key, init, ttl, q); });
-}
-function kvFlushLater(env, key, init, ttl, q) {
-  const wait = Math.max(globalThis.__KVQ_MS ?? 150, q.last + (globalThis.__KVQ_GAP ?? 1100) - Date.now());
-  return new Promise(r => setTimeout(r, wait)).then(async () => {
-    const jobs = q.jobs.splice(0); let doc, changed = false; const vals = [];
-    try { doc = (await env.DATA.get(key, "json")) || init(); } catch (e) { doc = init(); }
-    for (const j of jobs) { try { const v = await j.fn(doc); if (v !== KV_SKIP) changed = true; vals.push(v === KV_SKIP ? undefined : v); } catch (e) { vals.push(e); } }
-    if (changed) { try { await env.DATA.put(key, JSON.stringify(doc), ttl ? { expirationTtl: ttl } : undefined); } catch (e) {} q.last = Date.now(); }
-    jobs.forEach((j, i) => vals[i] instanceof Error ? j.reject(vals[i]) : j.resolve(vals[i]));
-    q.timer = q.jobs.length ? kvFlushLater(env, key, init, ttl, q) : null; if (!q.timer && Date.now() - q.last > 5000) KVQ.delete(key);
-  });
+// 주의: Workers는 다른 요청이 만든 Promise·타이머를 기다리면 안 됨 → 요청끼리는 평범한 데이터(할 일 목록)만 같이 쓰고, 각 요청은 자기 타이머로 확인하며 기다림
+async function kvUpdate(env, key, init, fn, ttl) {
+  let q = KVQ.get(key); if (!q) KVQ.set(key, q = { jobs: [], busy: 0, last: 0 });
+  const job = { fn, at: Date.now(), done: false, val: undefined, err: null }; q.jobs.push(job);
+  const MS = globalThis.__KVQ_MS ?? 150, GAP = globalThis.__KVQ_GAP ?? 1100, sleep = ms => new Promise(r => setTimeout(r, ms));
+  for (let tries = 0; !job.done && tries < 400; tries++) {
+    const now = Date.now(), first = q.jobs.length ? q.jobs[0].at : now;
+    if ((!q.busy || now - q.busy > 4000) && now >= q.last + GAP && now - first >= MS && q.jobs.length) {
+      q.busy = now; const jobs = q.jobs.splice(0); let doc, changed = false;
+      try { doc = (await env.DATA.get(key, "json")) || init(); } catch (e) { doc = init(); }
+      for (const j of jobs) { try { const v = await j.fn(doc); if (v !== KV_SKIP) { changed = true; j.val = v; } } catch (e) { j.err = e; } }
+      try { if (changed) await env.DATA.put(key, JSON.stringify(doc), ttl ? { expirationTtl: ttl } : undefined); } catch (e) {}
+      if (changed) q.last = Date.now(); q.busy = 0; jobs.forEach(j => j.done = true);
+    } else await sleep(Math.max(10, Math.min(60, MS || 10)));
+  }
+  if (!job.done) { const i = q.jobs.indexOf(job); if (i >= 0) q.jobs.splice(i, 1); return undefined; } // 너무 오래 걸리면 포기(기록 한 번 빠짐)
+  if (job.err) throw job.err; return job.val;
 }
 const statsInit = () => ({ n: 0, w: 0, fixes: [], used: {}, days: [] });
 async function addUsage(env, aid, patch) {
