@@ -132,8 +132,19 @@ const REPLY_TOOL = { name: "reply", description: "Tia's next turn in the convers
     risk: { type: "string", enum: ["", "low", "medium", "high"], description: "only when flag is bad/counsel/safety: how worrying it is for the student's or others' safety (high = self-harm, suicide, violence intent, abuse, danger)" },
     alert_ko: { type: "string", description: "only when flag is bad/counsel/safety: one Korean sentence for the teacher describing the warning sign, e.g. '친구에게 화가 나 폭력을 쓰고 싶다는 말을 함'" } } } };
 
+// 학생 삭제: 명단·기록(stats)·리포트 링크 말고도 출석·게임 점수·잠금 기록·알림·반 명단에서 지우고, 학생 코드는 다시 쓰지 않게 남겨 둠(gonecodes)
+// 접속 토큰(sess:)은 학생이 명단에 없으면 쓸 수 없고, 같은 코드는 다시 만들지 않으므로 그대로 두면 180일 뒤 저절로 사라짐(코드·학원만 들어 있음)
+async function purgeStudent(env, aid, code) {
+  const del = async prefix => { let cursor; do { const l = await env.DATA.list({ prefix, cursor }); for (const k of l.keys) if (prefix !== `gs:${aid}:` || k.name.endsWith(":" + code)) await env.DATA.delete(k.name).catch(() => {}); cursor = l.list_complete ? null : l.cursor; } while (cursor); };
+  await del(`att:${aid}:${code}:`).catch(() => {}); await del(`gs:${aid}:`).catch(() => {});
+  await env.DATA.delete(`pf:${aid}:${code}`).catch(() => {});
+  const L = (await env.DATA.get("alerts:" + aid, "json")) || []; const L2 = L.filter(x => x.code !== code); if (L2.length !== L.length) await env.DATA.put("alerts:" + aid, JSON.stringify(L2)).catch(() => {});
+  const G = await env.DATA.get("groups:" + aid, "json"); if (G && Array.isArray(G.groups) && G.groups.some(g => (g.members || []).includes(code))) { G.groups.forEach(g => g.members = (g.members || []).filter(x => x !== code)); await env.DATA.put("groups:" + aid, JSON.stringify(G)).catch(() => {}); }
+  const gone = (await env.DATA.get("gonecodes", "json")) || {}; gone[code] = 1; await env.DATA.put("gonecodes", JSON.stringify(gone)).catch(() => {});
+}
+const ALERT_KEEP = 180 * 864e5; // 알림(위험 발언 문장 포함)은 180일 지나면 지움
 async function addAlert(env, aid, a) {
-  const key = "alerts:" + aid; const L = (await env.DATA.get(key, "json")) || [];
+  const key = "alerts:" + aid; const L = ((await env.DATA.get(key, "json")) || []).filter(x => !x.at || Date.now() - x.at < ALERT_KEEP);
   L.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), read: false, ...a });
   await env.DATA.put(key, JSON.stringify(L.slice(0, 200)));
 }
@@ -296,6 +307,12 @@ async function stt(req, env, cors) {
 }
 
 // ---------- 강의 ----------
+// 학생 비밀번호 저장: PBKDF2(SHA-256, 6만 번)로 바꾼 값만 저장 ("p2:" 앞붙임). 예전 값(sha "pin:" 12바이트)도 맞는지 볼 수 있음 → 로그인 성공 때 새 방식으로 바뀜
+const PIN_ITER = 60000;
+async function pinHash(sc, pw) { const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(pw)), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode("tt-pin:" + sc), iterations: PIN_ITER }, k, 256);
+  return "p2:" + [...new Uint8Array(bits)].map(x => x.toString(16).padStart(2, "0")).join(""); }
+async function pinOk(sc, pw, stored) { if (!stored) return false; if (String(stored).startsWith("p2:")) return (await pinHash(sc, pw)) === stored; return (await sha("pin:" + sc + ":" + pw)) === stored; }
 async function sha(t) { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(d)].slice(0, 12).map(x => x.toString(16).padStart(2, "0")).join(""); }
 /* 모든 단계에 티아 선생님 설명(teach_ko)이 있게: 빠진 단계만 모아 한 번 더 써 달라고 함 */
 async function fillTeach(env, steps, ban, lvl, title) {
@@ -938,7 +955,10 @@ async function handle(req, env, ctx) {
     if (path === "/report-data") path = "/report"; else if (path === "/report-ask-data") path = "/report-ask"; else if (path === "/admin-data") path = "/admin";
     if (req.method === "GET" && path === "/") return json({ ok: true, name: "tiger-tutor-api" }, 200, cors);
     if (req.method === "GET" && path === "/health") { let kv = "none"; try { if (env.DATA) { await env.DATA.get("students"); kv = "ok"; } } catch (e) { kv = "err " + String(e.message || e).slice(0, 80); } let errors = null, busy = null, lastBackup = null; try { if (env.DATA) { const e = await errStats(env); errors = { hour: e.hour, day: e.day }; busy = await busyStats(env).catch(() => null); } if (env.BACKUP) lastBackup = await env.BACKUP.get("latest", "json"); } catch (e) {}
-      return json({ kv, errors, busy, lastBackup, bindings: Object.keys(env).filter(k => !/KEY|CODE|TOKEN/.test(k)) }, 200, cors); }
+      // 공개 응답은 저장소 상태만. 오류 수·바쁨·백업 시각 등 자세한 내용은 운영자 코드(X-Access-Code)가 있을 때만 (감시 작업용)
+      const admC = String(env.ADMIN_CODE || "").trim().toUpperCase(), hc = (req.headers.get("X-Access-Code") || "").trim().toUpperCase();
+      if (!admC || hc !== admC) return json({ ok: kv === "ok", kv }, 200, cors);
+      return json({ ok: kv === "ok", kv, errors, busy, lastBackup, bindings: Object.keys(env).filter(k => !/KEY|CODE|TOKEN/.test(k)) }, 200, cors); }
     if (!ok) return json({ error: "origin" }, 403, cors);
 
     // ---- 원장님 체험 시작: 로그인 없이 4시간짜리 체험 토큰 ----
@@ -980,10 +1000,10 @@ async function handle(req, env, ctx) {
       }
       const r = await buildReport(env, sh.aid, sh.code, sh.week);
       if (!r) return json({ error: "expired", detail: "링크가 만료되었어요" }, 404, cors);
-      const facts = JSON.stringify({ name: r.name, week: r.week + "~" + r.end, days: r.days, spoken: r.spoken, units: r.units, used: r.used, writing: r.writing, fixes: (r.fixes || []).slice(0, 6), teacherComment: r.comment || "" }).slice(0, 3500);
+      const facts = JSON.stringify({ week: r.week + "~" + r.end, days: r.days, spoken: r.spoken, units: r.units, used: r.used, writing: r.writing, fixes: (r.fixes || []).slice(0, 6), teacherComment: r.comment || "" }).slice(0, 3500);
       try {
         const out = await claudeJSON(env, `너는 중학생 AI 영어 선생님 "티아"야. 학부모님이 아이의 이번 주 영어 학습에 대해 물어봐.
-아래 기록(이 학생 한 명, 이번 주)만 근거로 한국어 존댓말로 3~5문장, 따뜻하고 구체적으로 답해. 부를 때는 "학부모님"(어머님·아버님이라고 넘겨짚지 말 것), 아이는 이름으로. 기록에 없는 건 지어내지 말고 "기록에는 아직 없어요"라고 해.
+아래 기록(이 학생 한 명, 이번 주)만 근거로 한국어 존댓말로 3~5문장, 따뜻하고 구체적으로 답해. 부를 때는 "학부모님"(어머님·아버님이라고 넘겨짚지 말 것), 아이는 "아이"라고 불러(이름은 받지 않았어). 기록에 없는 건 지어내지 말고 "기록에는 아직 없어요"라고 해.
 다른 학생 이야기, 성적 등수, 학원비·환불·시간표·반 변경·그만두기·불만·아이 마음 고민처럼 선생님이 정해야 하거나 민감한 질문은 짧게 공감하고 "선생님께 전달해 드릴게요"라고 한 뒤 handoff를 true로.
 집에서 도와줄 방법을 물으면 아이가 자주 틀린 표현(fixes)과 쓴 표현(used)을 예로 들어 하루 5분 안에 할 수 있는 것 1~2개만 알려 줘.
 기록: ${facts}
@@ -1029,9 +1049,13 @@ JSON {"answer":"...","handoff":false}`, 600);
       const me = st[sc];
       if (!me) { ctx.waitUntil(loginFail(env, req)); return json({ error: "student", detail: "이 학원에 없는 이름이나 학생 코드예요" }, 401, cors); }
       if (me.left) return json({ error: "left", detail: "퇴원 처리된 학생이에요. 다시 다니게 되면 선생님께 말씀해 주세요" }, 403, cors);
-      if (me.lockUntil && Date.now() < me.lockUntil) return json({ error: "locked", detail: "비밀번호를 여러 번 틀렸어요. 10분 뒤에 다시 해 주세요" }, 429, cors);
-      const hp = async pw => sha("pin:" + sc + ":" + pw);
-      if (env.STAGING && lid === "main" && me.name === "테스트") { me.pin = await hp("0000"); me.fails = 0; me.lockUntil = 0; } // 테스트 계정: 비밀번호는 늘 0000
+      // 계정별 잠금: 비밀번호 5번 틀리면 15분 잠금. 실패 횟수는 학생 명단 문서가 아니라 학생마다 따로 키(pf:)에 적음
+      // (명단 문서를 로그인마다 다시 쓰면 한 반이 한꺼번에 로그인할 때 같은 키를 1초에 여러 번 써서 KV 한도에 걸리고, 동시에 고친 내용이 덮어써질 수 있음)
+      const pfk = `pf:${lid}:${sc}`, pf = (await env.DATA.get(pfk, "json").catch(() => null)) || { n: 0, until: 0 };
+      if ((pf.until && Date.now() < pf.until) || (me.lockUntil && Date.now() < me.lockUntil)) return json({ error: "locked", detail: "비밀번호를 여러 번 틀렸어요. 15분 뒤에 다시 해 주세요" }, 429, cors);
+      let dirty = false; // 명단 문서를 다시 써야 하는지 (비밀번호를 새로 정했거나 예전 방식에서 바꿀 때만)
+      if ("fails" in me || "lockUntil" in me) { delete me.fails; delete me.lockUntil; dirty = true; } // 예전 방식 잔여값 정리
+      if (env.STAGING && lid === "main" && me.name === "테스트" && !(await pinOk(sc, "0000", me.pin))) { me.pin = await pinHash(sc, "0000"); dirty = true; } // 테스트 계정: 비밀번호는 늘 0000
       if (!me.pin) {
         const np = String(b.newPin || "");
         // 처음 비밀번호를 정할 때는 학원 코드를 한 번 확인해요 (이름만 아는 다른 사람이 먼저 정하지 못하게)
@@ -1040,16 +1064,19 @@ JSON {"answer":"...","handoff":false}`, 600);
         if (!np) return json({ need: "set", name: me.name, code: !byCode }, 200, cors);
         if (!okCode) return json({ error: "code", detail: "학원 코드가 맞지 않아요. 선생님께 받은 학원 코드를 넣어 주세요", need: "set", code: true }, 401, cors);
         if (np.length < 4 || np.length > 20) return json({ error: "pin", detail: "비밀번호는 4~20자로 정해 주세요" }, 400, cors);
-        me.pin = await hp(np);
+        me.pin = await pinHash(sc, np); dirty = true;
       } else {
-        if (await hp(String(b.pin || "")) !== me.pin) {
-          me.fails = (me.fails || 0) + 1; if (me.fails >= 5) { me.lockUntil = Date.now() + 10 * 60e3; me.fails = 0; }
-          await env.DATA.put(sKey(lid), JSON.stringify(st));
-          { ctx.waitUntil(loginFail(env, req)); return json({ error: "pin", detail: "비밀번호가 맞지 않아요" }, 401, cors); }
+        const pw = String(b.pin || "");
+        if (!(await pinOk(sc, pw, me.pin))) {
+          const n = (pf.n || 0) + 1, rec = n >= 5 ? { n: 0, until: Date.now() + 15 * 60e3 } : { n, until: 0 };
+          try { await env.DATA.put(pfk, JSON.stringify(rec), { expirationTtl: 60 * 60 }); } catch (e) {}
+          if (dirty) await safeKV(() => env.DATA.put(sKey(lid), JSON.stringify(st)));
+          ctx.waitUntil(loginFail(env, req)); return json({ error: "pin", detail: "비밀번호가 맞지 않아요" }, 401, cors);
         }
-        me.fails = 0; me.lockUntil = 0;
+        if (!String(me.pin).startsWith("p2:")) { me.pin = await pinHash(sc, pw); dirty = true; } // 예전(약한) 저장 방식이면 맞힌 김에 강한 방식으로 바꿔 둠
+        if (pf.n || pf.until) ctx.waitUntil(env.DATA.delete(pfk).catch(() => {}));
       }
-      await env.DATA.put(sKey(lid), JSON.stringify(st));
+      if (dirty) await env.DATA.put(sKey(lid), JSON.stringify(st));
       let tk = "S"; const rnd = crypto.getRandomValues(new Uint8Array(24)); for (const x of rnd) tk += ALPH[x % ALPH.length];
       try { await env.DATA.put("sess:" + tk, JSON.stringify({ code: sc, aid: lid }), { expirationTtl: 60 * 60 * 24 * 180 }); }
       catch { return json({ error: "busy", detail: "오늘 로그인 처리량이 많아요. 잠시 후 다시 해 주세요 (선생님께 알려 주세요)" }, 503, cors); }
@@ -1082,7 +1109,9 @@ JSON {"answer":"...","handoff":false}`, 600);
     }
     let demoDoc = null;
     if (!role && /^D[A-Z0-9]{24}$/.test(code) && env.DATA) { demoDoc = await env.DATA.get("demo:" + code, "json"); if (demoDoc) role = "demo"; }
-    if (!role) return json({ error: "code" }, 401, cors);
+    if (!role) { // 틀린 코드: 선생님·학원 코드를 마구 넣어 보는 것을 막으려고 로그인 실패와 같이 IP별로 셈 (만료된 학생 접속 토큰 S…·체험 D…는 세지 않음)
+      if (code && !/^[SD][A-Z0-9]{24}$/.test(code) && env.DATA) { if (await loginBlocked(env, req)) return json({ error: "blocked", detail: "코드를 너무 많이 틀렸어요. 1시간 뒤에 다시 해 주세요" }, 429, cors); ctx.waitUntil(loginFail(env, req)); }
+      return json({ error: "code" }, 401, cors); }
     // 운영자: 학원 선생님 화면을 대신 열어 보기 (X-Act-As 헤더, 운영자 코드일 때만) → 모든 열람·변경을 기록
     const actAs = isAdmin ? String(req.headers.get("X-Act-As") || "") : "";
     if (actAs && actAs !== "main") { academies = academies || await getAcademies(env); if (!academies[actAs]) return json({ error: "academy" }, 404, cors); aid = actAs; acad = academies[actAs]; }
@@ -1165,7 +1194,7 @@ JSON {"answer":"...","handoff":false}`, 600);
     }
     if (path === "/alerts" && req.method === "GET") {
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
-      return json({ alerts: (env.DATA && await env.DATA.get("alerts:" + aid, "json")) || [] }, 200, cors);
+      return json({ alerts: ((env.DATA && await env.DATA.get("alerts:" + aid, "json")) || []).filter(x => !x.at || Date.now() - x.at < ALERT_KEEP) }, 200, cors);
     }
     // ---- 📝 시험지 분석(선생님): 목록·한 개 보기 ----
     // ---- 📝 시험 해설 강의(학생): 선생님이 보낸 시험만, 내 반(또는 학원 전체)에 보낸 것만 ----
@@ -1413,7 +1442,7 @@ JSON만 출력:
         const ac = academies || await getAcademies(env);
         const mainSt = aid === "main" ? all : await getStudents(env, "main");
         const gIdx = idx || ((await env.DATA.get("scodes", "json")) || {});
-        const taken = new Set([...Object.keys(all), ...Object.keys(mainSt), ...Object.keys(gIdx), ACCESS, mainTeacher, ADMIN, ...Object.values(ac).flatMap(a => [a.teacher, a.access])]);
+        const taken = new Set([...Object.keys(all), ...Object.keys(mainSt), ...Object.keys(gIdx), ...Object.keys((await env.DATA.get("gonecodes", "json")) || {}), ACCESS, mainTeacher, ADMIN, ...Object.values(ac).flatMap(a => [a.teacher, a.access])]);
         const want = String(b.add.code || "").trim().toUpperCase();
         if (want && (!/^[A-Z0-9]{4,12}$/.test(want) || taken.has(want))) return json({ error: "code_taken" }, 400, cors);
         const c = want || newCode(taken); all[c] = { name: clean(b.add.name, 30) || "학생", lvl: [1, 2, 3].includes(+b.add.lvl) ? +b.add.lvl : 0, created: Date.now(), reg: kday() };
@@ -1423,7 +1452,7 @@ JSON만 출력:
         const ac = academies || await getAcademies(env);
         const mainSt = aid === "main" ? all : await getStudents(env, "main");
         const gIdx = idx || ((await env.DATA.get("scodes", "json")) || {});
-        const taken = new Set([...Object.keys(all), ...Object.keys(mainSt), ...Object.keys(gIdx), ACCESS, mainTeacher, ADMIN, ...Object.values(ac).flatMap(a => [a.teacher, a.access])]);
+        const taken = new Set([...Object.keys(all), ...Object.keys(mainSt), ...Object.keys(gIdx), ...Object.keys((await env.DATA.get("gonecodes", "json")) || {}), ACCESS, mainTeacher, ADMIN, ...Object.values(ac).flatMap(a => [a.teacher, a.access])]);
         const nm = x => String(x || "").replace(/\s+/g, "").toLowerCase();
         const have = new Set(Object.values(all).map(v => nm(v.name)));
         const max = acad && acad.maxStudents ? acad.maxStudents : 500;
@@ -1449,12 +1478,12 @@ JSON만 출력:
         await env.DATA.put("share:" + tok, JSON.stringify({ aid, code: b.share.code, week: wk, exp }), { expirationTtl: days * 86400 + 3600 });
         s1.share = { tok, week: wk, exp }; shareOut = { tok, week: wk, exp }; }
       if (b.unshare && all[b.unshare]) { const s1 = all[b.unshare]; if (s1.share && s1.share.tok) await env.DATA.delete("share:" + s1.share.tok); delete s1.share; }
-      if (b.remove && all[b.remove]) { if (all[b.remove].share && all[b.remove].share.tok) await env.DATA.delete("share:" + all[b.remove].share.tok); delete all[b.remove]; if (idx) delete idx[b.remove]; await env.DATA.delete("stats:" + b.remove); }
+      if (b.remove && all[b.remove]) { if (all[b.remove].share && all[b.remove].share.tok) await env.DATA.delete("share:" + all[b.remove].share.tok); delete all[b.remove]; if (idx) delete idx[b.remove]; await env.DATA.delete("stats:" + b.remove); await purgeStudent(env, aid, b.remove); }
       if (b.score && all[b.score.code]) { const s0 = all[b.score.code]; s0.scores = Array.isArray(s0.scores) ? s0.scores : [];
         if (b.score.del != null) s0.scores.splice(+b.score.del, 1);
         else { const v = Math.max(0, Math.min(100, +b.score.v)); if (Number.isFinite(v)) s0.scores.push({ d: /^\d{4}-\d{2}-\d{2}$/.test(b.score.d || "") ? b.score.d : kday(), v, label: clean(b.score.label, 40) || "시험" }); }
         s0.scores = s0.scores.slice(-30); }
-      if (b.resetPin && all[b.resetPin]) { delete all[b.resetPin].pin; all[b.resetPin].fails = 0; all[b.resetPin].lockUntil = 0; }
+      if (b.resetPin && all[b.resetPin]) { delete all[b.resetPin].pin; delete all[b.resetPin].fails; delete all[b.resetPin].lockUntil; ctx.waitUntil(env.DATA.delete(`pf:${aid}:${b.resetPin}`).catch(() => {})); }
       if (b.rename && all[b.rename.code]) all[b.rename.code].name = clean(b.rename.name, 30) || all[b.rename.code].name;
       if (Object.keys(all).length > 500) return json({ error: "too_many" }, 400, cors);
       await env.DATA.put(sKey(aid), JSON.stringify(all));
@@ -1554,7 +1583,7 @@ async function errStats(env) {
 // 학생·학원·진도·알림 같은 '다시 만들 수 없는' 기록만 BACKUP 저장소에 날짜별로 14일 보관 (음성·강의 캐시는 제외)
 async function backup(env) {
   if (!env.DATA || !env.BACKUP) return { ok: false, why: "no binding" };
-  const skip = /^(tts:|lesson:|sess:|err:|demo:|dc:|dd:|lf:|busy:|pq:|eq:|gs:)/; const out = {}; let cursor, n = 0;
+  const skip = /^(tts:|lesson:|sess:|err:|demo:|dc:|dd:|lf:|busy:|pq:|eq:|gs:|pf:)/; const out = {}; let cursor, n = 0;
   do { const l = await env.DATA.list({ cursor, limit: 1000 }); cursor = l.list_complete ? null : l.cursor;
     for (const k of l.keys) { if (skip.test(k.name)) continue; const v = await env.DATA.get(k.name); if (v != null) { out[k.name] = v; n++; } }
   } while (cursor);

@@ -13,8 +13,11 @@ jobs:
           code=$(curl -s -o /dev/null -w "%{http_code}" https://tiger.jleemedia.co.kr/)
           echo "화면 응답: $code"; [ "$code" = "200" ] || { echo "::error::학생 화면이 열리지 않아요 ($code)"; exit 1; }
       - name: 서버·저장소·오류
+        env:
+          M: ${{ secrets.ADMIN_CODE }}
         run: |
-          for i in 1 2 3; do r=$(curl -s -H "Origin: https://tiger.jleemedia.co.kr" "https://tiger-api.jleemedia.co.kr/health?t=$(date +%s)"); [ -n "$r" ] && break; sleep 10; done
+          # 자세한 상태(오류 수·백업 시각)는 운영자 코드가 있어야 보임. 운영자 코드가 없으면 저장소 상태만 확인
+          for i in 1 2 3; do r=$(curl -s -H "Origin: https://tiger.jleemedia.co.kr" -H "X-Access-Code: $M" "https://tiger-api.jleemedia.co.kr/health?t=$(date +%s)"); [ -n "$r" ] && break; sleep 10; done
           echo "$r"
           echo "$r" | jq -e '.kv == "ok"' >/dev/null || { echo "::error::서버 저장소(KV)에 문제가 있어요"; exit 1; }
           h=$(echo "$r" | jq -r '.errors.hour // 0'); d=$(echo "$r" | jq -r '.errors.day // 0')

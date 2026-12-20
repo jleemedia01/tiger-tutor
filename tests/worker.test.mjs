@@ -120,6 +120,34 @@ await t("학생: 틀린 비밀번호·없는 학원·없는 이름은 거절", a
   assert.equal((await call("/login", { academy: "없는학원", student: "김철수", pin: "abcd" }))[0], 401);
   assert.equal((await call("/login", { academy: "JLEE", student: "없는애" }))[0], 401);
 });
+await t("보안: 비밀번호는 강한 방식(p2)으로 저장, 예전 방식은 로그인 때 바뀜, 5번 틀리면 15분 잠금(명단 문서는 다시 안 씀), 초기화하면 풀림", async () => {
+  const sk = "students:" + acad.id; let st = JSON.parse(kv.get(sk)); const code = Object.keys(st).find(c => st[c].name === "홍 길동");
+  assert.match(st[code].pin, /^p2:[0-9a-f]{64}$/);
+  // 예전 방식(sha 12바이트)으로 저장된 학생도 들어오고, 들어오면 새 방식으로 바뀜
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("pin:" + code + ":1234"));
+  st[code].pin = [...new Uint8Array(d)].slice(0, 12).map(x => x.toString(16).padStart(2, "0")).join(""); st[code].fails = 2; kv.set(sk, JSON.stringify(st));
+  assert.equal((await call("/login", { academy: "JLEE", student: code, pin: "1234" }))[0], 200);
+  st = JSON.parse(kv.get(sk)); assert.match(st[code].pin, /^p2:/); assert.equal("fails" in st[code], false);
+  // 틀린 비밀번호: 명단 문서는 그대로, 5번째에 잠김, 잠긴 동안은 맞아도 429
+  const before = kv.get(sk);
+  for (let i = 0; i < 4; i++) assert.equal((await call("/login", { academy: "JLEE", student: code, pin: "0000" }))[0], 401);
+  assert.equal(kv.get(sk), before);
+  assert.equal((await call("/login", { academy: "JLEE", student: code, pin: "0000" }))[0], 401);
+  assert.equal((await call("/login", { academy: "JLEE", student: code, pin: "1234" }))[0], 429);
+  // 선생님이 비밀번호를 초기화하면 잠금도 풀리고 새로 정할 수 있음
+  assert.equal((await call("/students", { resetPin: code }, "JLEET"))[0], 200);
+  assert.equal(kv.get(`pf:${acad.id}:${code}`), undefined);
+  assert.equal((await call("/login", { academy: "JLEE", student: code, newPin: "1234" }))[0], 200);
+  // 성공 로그인은 명단 문서를 다시 쓰지 않음
+  const b2 = kv.get(sk); assert.equal((await call("/login", { academy: "JLEE", student: code, pin: "1234" }))[0], 200); assert.equal(kv.get(sk), b2);
+});
+await t("보안: 틀린 선생님 코드를 계속 넣으면 IP별로 막힘(만료된 학생 토큰은 안 셈)", async () => {
+  const rq = (c, ip) => w.fetch(new Request("https://x/students", { headers: { origin: "https://tiger.jleemedia.co.kr", "X-Access-Code": c, "CF-Connecting-IP": ip } }), env, { waitUntil(p) { return p; } });
+  for (let i = 0; i < 70; i++) await rq("S" + "A".repeat(24), "9.9.9.8");
+  assert.equal((await rq("JLEET", "9.9.9.8")).status, 200);
+  let last; for (let i = 0; i < 62; i++) last = await rq("WRONG" + i, "9.9.9.9");
+  assert.equal(last.status, 429);
+});
 await t("학생: 같은 이름이 둘이면 이름 로그인 막기", async () => {
   await call("/students", { add: { name: "홍길동", lvl: 2 } }, "JLEET");
   const [s, d] = await call("/login", { academy: "JLEE", student: "홍길동", pin: "1234" });
@@ -330,7 +358,7 @@ await t("학부모 상담: 링크 토큰으로만 그 학생 기록에 답함, �
   assert.equal((await ask({ t: "b".repeat(48), q: "hi" }))[0], 404);
   const [s1, a1] = await ask({ t: o.share.tok, q: "이번 주 어땠나요?" });
   assert.equal(s1, 200); assert.match(a1.answer, /티아|Tia/); assert.ok(!a1.answer.includes("Ellie")); assert.equal(a1.handoff, false);
-  assert.ok(lastAI.messages[0].content.includes("테스트")); assert.ok(!lastAI.messages[0].content.includes(me.code));
+  assert.ok(!lastAI.messages[0].content.includes('"name"')); assert.ok(!lastAI.messages[0].content.includes(me.code)); // 학생 이름·코드는 AI에 안 보냄
   const [, a2] = await ask({ t: o.share.tok, q: "학원비 환불 되나요?" }); assert.equal(a2.handoff, true);
   const [, a3] = await ask({ t: o.share.tok, q: "통화 가능할까요? 저녁 7시", teacher: true }); assert.equal(a3.sent, true);
   await Promise.all(pend.splice(0));
@@ -338,6 +366,22 @@ await t("학부모 상담: 링크 토큰으로만 그 학생 기록에 답함, �
   assert.ok(pa.length >= 2); assert.ok(pa.some(x => x.said.includes("저녁 7시")));
   for (let i = 0; i < 7; i++) await ask({ t: o.share.tok, q: "또 " + i });
   assert.equal((await ask({ t: o.share.tok, q: "11번째" }))[0], 429);
+});
+
+await t("학생 삭제: 출석·게임 점수·잠금·알림·반 명단까지 지우고, 그 학생 코드는 다시 쓰지 않음", async () => {
+  const [, d0] = await call("/students", { add: { name: "지울학생", lvl: 2 } }, "JLEET"); const [, L] = await call("/students", null, "JLEET");
+  const c = L.students.find(x => x.name === "지울학생").code, a = acad.id;
+  kv.set(`att:${a}:${c}:2026-12`, "{}"); kv.set(`gs:${a}:2026-12-14:${c}`, "{}"); kv.set(`gs:${a}:2026-12-14:OTHER1`, "{}"); kv.set(`pf:${a}:${c}`, "{}");
+  kv.set("alerts:" + a, JSON.stringify([{ id: "x1", code: c, said: "위험 문장", at: Date.now() }, { id: "x2", code: "OTHER1", at: Date.now() }, { id: "x3", code: "OLD", at: Date.now() - 200 * 864e5 }]));
+  kv.set("groups:" + a, JSON.stringify({ groups: [{ id: "g1", name: "A", members: [c, "OTHER1"], assign: [], perf: [] }] }));
+  assert.equal((await call("/students", { remove: c }, "JLEET"))[0], 200);
+  for (const k of [`att:${a}:${c}:2026-12`, `gs:${a}:2026-12-14:${c}`, `pf:${a}:${c}`, "stats:" + c]) assert.equal(kv.get(k), undefined, k);
+  assert.ok(kv.get(`gs:${a}:2026-12-14:OTHER1`));
+  assert.deepEqual(JSON.parse(kv.get("alerts:" + a)).map(x => x.id), ["x2", "x3"]);
+  assert.deepEqual(JSON.parse(kv.get("groups:" + a)).groups[0].members, ["OTHER1"]);
+  assert.ok(JSON.parse(kv.get("gonecodes"))[c]);
+  assert.equal((await call("/students", { add: { name: "새학생", code: c } }, "JLEET"))[0], 400); // 지운 코드는 다시 못 씀
+  const [, al] = await call("/alerts", null, "JLEET"); assert.ok(!al.alerts.some(x => x.id === "x3")); // 180일 지난 알림은 안 보임
 });
 
 await t("시험지 분석: 선생님만, 사진 저장 안 함, 문항·유형·난이도 집계, 목록·보기·삭제, 학원별", async () => {
@@ -573,7 +617,9 @@ await t("서버 오류는 기록되고 /health 에 개수로 나옴", async () =
   const r = await w.fetch(new Request("https://x/students", { headers: { origin: "https://tiger.jleemedia.co.kr", "X-Access-Code": "JLEET" } }), { ...env, DATA: { ...DATA, get: async () => { throw new Error("db down"); } } }, ctx);
   await Promise.all(waits); DATA.get = realGet;
   assert.ok(r.status >= 400);
-  const h = await (await w.fetch(new Request("https://x/health"), env, { waitUntil() {} })).json();
+  const pub = await (await w.fetch(new Request("https://x/health"), env, { waitUntil() {} })).json();
+  assert.equal(pub.kv, "ok"); assert.equal(pub.errors, undefined); assert.equal(pub.lastBackup, undefined); assert.equal(pub.bindings, undefined); // 공개 응답엔 자세한 내용 없음
+  const h = await (await w.fetch(new Request("https://x/health", { headers: { "X-Access-Code": "ADM1" } }), env, { waitUntil() {} })).json();
   assert.ok(h.errors && typeof h.errors.hour === "number");
 });
 
@@ -655,7 +701,7 @@ await t("AI·음성 업체가 바쁘면(429·529) 잠깐 쉬고 다시 시도, �
   n = -100; const [s2] = await call("/chat", { lvl: 2, topic: "food", hist: [{ r: "Student", t: "Hi" }] }, tok); // 계속 바쁘면 3번 시도 후 포기
   assert.equal(s2, 502);
   globalThis.fetch = real;
-  const h = await (await w.fetch(new Request("https://x/health"), env, { waitUntil() {} })).json();
+  const h = await (await w.fetch(new Request("https://x/health", { headers: { "X-Access-Code": "ADM1" } }), env, { waitUntil() {} })).json();
   assert.ok(h.busy && h.busy.day >= 2, JSON.stringify(h.busy));
 });
 
