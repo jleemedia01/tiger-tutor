@@ -63,7 +63,9 @@ globalThis.fetch = async (url, opt) => {
 };
 
 const w = (await import(path.join(here, "..", "worker", "worker.js"))).default;
-const env = { DATA, BETA: "0", ACCESS_CODE: "MAINAC", TEACHER_CODE: "TCHFAKE1", ADMIN_CODE: "ADM1", ANTHROPIC_API_KEY: "x" };
+// 테스트 환경은 연습 서버(STAGING)처럼 켜 둔다(테스트 계정 자동 생성·0000 고정에 기대는 테스트가 많음). 실제 서버 동작은 STAGING 없는 prodEnv로 따로 확인
+const env = { DATA, STAGING: "1", BETA: "0", ACCESS_CODE: "MAINAC", TEACHER_CODE: "TCHFAKE1", ADMIN_CODE: "ADM1", ANTHROPIC_API_KEY: "x" };
+const { STAGING: _stg, ...prodEnv } = env;
 const pend = [];
 const call = async (p, body, code) => {
   const r = await w.fetch(new Request("https://x" + p, {
@@ -145,6 +147,25 @@ await t("빈 저장소(연습 서버)에서도 테스트/테스트/0000으로 �
   assert.equal((await login({ academy: "테스트", student: "테스트", pin: "1111" }))[0], 401); // 비밀번호는 0000만이 아니라 맞는 값이어야 하지만 테스트 계정은 0000으로 고정
   const [s2] = await login({ academy: "테스트", student: "테스트", pin: "0000" }); assert.equal(s2, 200);
   assert.equal(Object.keys(JSON.parse(kv2.get("students"))).length, 1); // 다시 로그인해도 계정이 늘지 않음
+});
+
+await t("실제 서버(STAGING 없음): 테스트 계정 자동 생성 안 됨, 같은 이름 학생의 비밀번호를 0000으로 되돌리지 않음", async () => {
+  const kv3 = new Map(), D3 = { get: async (k, ty) => { const v = kv3.get(k); return v == null ? null : (ty === "json" ? JSON.parse(v) : v); }, put: async (k, v) => { kv3.set(k, v); }, delete: async k => kv3.delete(k), list: async () => ({ keys: [] }) };
+  const e3 = { ...prodEnv, DATA: D3 };
+  assert.equal(e3.STAGING, undefined);
+  const req = async (p, b, code) => { const r = await w.fetch(new Request("https://x" + p, { method: "POST", headers: { "content-type": "application/json", origin: "https://tiger.jleemedia.co.kr", ...(code ? { "X-Access-Code": code } : {}) }, body: JSON.stringify(b) }), e3, { waitUntil() {} }); return [r.status, await r.json().catch(() => null)]; };
+  const n = () => Object.keys(JSON.parse(kv3.get("students") || "{}")).length;
+  // 빈 저장소: 자동 생성 없이 거절, 아무것도 저장되지 않음
+  assert.equal((await req("/login", { academy: "테스트", student: "테스트", pin: "0000" }))[0], 401);
+  assert.equal((await req("/login", { academy: "테스트", student: "테스트", newPin: "0000", firstCode: "MAINAC" }))[0], 401);
+  assert.equal(n(), 0);
+  // 같은 이름의 진짜 학생: 자기 비밀번호만 통하고 0000으로 재설정되지 않음
+  assert.equal((await req("/students", { add: { name: "테스트", lvl: 2 } }, "TCHFAKE1"))[0], 200);
+  assert.equal((await req("/login", { academy: "테스트", student: "테스트", newPin: "7777", firstCode: "MAINAC" }))[0], 200);
+  assert.equal((await req("/login", { academy: "테스트", student: "테스트", pin: "0000" }))[0], 401);
+  assert.equal((await req("/login", { academy: "테스트", student: "테스트", pin: "7777" }))[0], 200);
+  assert.equal((await req("/login", { academy: "테스트", student: "테스트", pin: "0000" }))[0], 401); // 한 번 맞게 들어온 뒤에도 0000은 안 됨
+  assert.equal(n(), 1);
 });
 
 // ---------- 이어 보기 ----------
@@ -470,7 +491,7 @@ await t("연습 서버(STAGING)만 Origin 없는 same-origin 요청 허용, 실�
   assert.equal((await g({ ...env, STAGING: "1" }, { "Sec-Fetch-Site": "same-origin" })).status, 200);
   assert.equal((await g({ ...env, STAGING: "1" }, { "Sec-Fetch-Site": "cross-site" })).status, 403);
   assert.equal((await g({ ...env, STAGING: "1" }, {})).status, 403);
-  assert.equal((await g(env, { "Sec-Fetch-Site": "same-origin" })).status, 403);
+  assert.equal((await g(prodEnv, { "Sec-Fetch-Site": "same-origin" })).status, 403);
   assert.equal((await g({ ...env, STAGING: "1" }, { "Sec-Fetch-Site": "same-origin", Origin: "https://evil.example" })).status, 403);
 });
 
@@ -491,7 +512,7 @@ await t("샘플 데이터: 연습 서버에서만, 선생님만. 학생 6명·�
   const stg = { ...env, STAGING: "1" };
   const cs = async (p, body, code, e) => { const r = await w.fetch(new Request("https://x" + p, { method: body ? "POST" : "GET", headers: { "content-type": "application/json", origin: "https://tiger.jleemedia.co.kr", "X-Access-Code": code }, body: body ? JSON.stringify(body) : undefined }), e, { waitUntil() {} }); return [r.status, await r.json().catch(() => null)]; };
   const before = Object.keys(JSON.parse(await DATA.get("students") || "{}")).length;
-  assert.equal((await cs("/sample", {}, "TCHFAKE1", env))[0], 403); // 실제 서버: 막힘
+  assert.equal((await cs("/sample", {}, "TCHFAKE1", prodEnv))[0], 403); // 실제 서버: 막힘
   assert.equal(Object.keys(JSON.parse(await DATA.get("students") || "{}")).length, before); // 아무것도 안 만들어짐
   assert.equal((await cs("/sample", {}, "MAINAC", stg))[0], 403); // 학생·공용 코드는 못 함
   const [s1, d1] = await cs("/sample", {}, "TCHFAKE1", stg); assert.equal(s1, 200); assert.equal(d1.students, 6);
