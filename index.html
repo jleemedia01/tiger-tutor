@@ -477,7 +477,7 @@ body[data-mode=book] .talk-only,body[data-mode=talk] .book-only{display:none!imp
 </style>
 <style id="refine">
 /* ===== 2026-12-20 디자인 다듬기(플랫·차분한 색): 색·그림자·모서리만 정리 (배치는 그대로). 되돌리려면 이 <style id="refine"> 블록을 지우면 됨 ===== */
-:root{--bg:light-dark(#f6f6f8,#12141b);--card:light-dark(#ffffff,#1b1e27);--line:light-dark(#e6e7ec,#2b2f3a);--ink:light-dark(#1d2130,#eceef3);--mute:light-dark(#6b7080,#9a9fad);--blue:#4f5d9e;--deep:#3a4680;--coral:#e0855f;--gold:#eec27a;--hi:light-dark(#fbf1dc,#3a3324)}
+:root{--bg:light-dark(#f7f3f0,#161214);--card:light-dark(#ffffff,#211b1e);--line:light-dark(#ebe3de,#352a2e);--ink:light-dark(#2b2025,#f1ebe8);--mute:light-dark(#7a6c70,#a8999d);--blue:#7b3044;--deep:#5a2433;--coral:#7b3044;--gold:#e8b85f;--hi:light-dark(#fbf1dc,#3a3020)}
 body{background:var(--bg);-webkit-font-smoothing:antialiased}
 /* 맨 위 무대: 단색 */
 .stage{background:#5a2433}
@@ -485,8 +485,8 @@ body{background:var(--bg);-webkit-font-smoothing:antialiased}
 .acname{color:#f3d9a4}
 .autov,.top select,.ckin{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);color:#fff;box-shadow:none}
 .top select{color:#fff}.top select option{color:#1d2130}
-.ckin.big{background:var(--gold);border:0;color:#3a2a08;box-shadow:none}
-.ckin.exl{background:var(--coral);border:0;color:#fff}
+.ckin.big{background:var(--gold);border:0;color:#3a2608;box-shadow:none}
+.ckin.exl{background:#f3e3c3;border:0;color:#5a2433}
 .say{box-shadow:none;border-radius:20px 20px 20px 6px}
 .ebar .et{box-shadow:none}
 .pname{background:var(--coral)}
@@ -498,7 +498,7 @@ body{background:var(--bg);-webkit-font-smoothing:antialiased}
 .mode{border-radius:16px;padding:4px;background:var(--card)}
 .mode button{border-radius:12px}
 .mode button[aria-selected=true]{background:var(--blue);box-shadow:none}
-.mode .gtab{background:var(--coral);box-shadow:none}
+.mode .gtab{background:var(--gold);color:#3a2608;box-shadow:none}
 .tasks{background:light-dark(#fbf3e2,#262219);border:1px solid light-dark(#f0dfb8,#3d3524);border-radius:16px;box-shadow:none;color:var(--ink)}
 .tasks :is(small,.note,p){color:var(--mute)}.tasks b{color:var(--ink)}.tasks h3,.tasks .td{color:light-dark(#9a6a12,#eec27a)}.tasks .tk{border-top-color:light-dark(#f0dfb8,#3d3524)}
 .prac,.recap{background:light-dark(#f8ece6,#261e1c);border:1px solid light-dark(#efd2c4,#4a3029);color:var(--ink)}
@@ -513,8 +513,8 @@ body{background:var(--bg);-webkit-font-smoothing:antialiased}
 .lesson button.rec{background:var(--blue);border-color:var(--blue)}
 .cur select,.cur textarea,.cur input{border:1px solid var(--line);background:var(--bg)}
 .cur select:focus,.cur input:focus,.cur textarea:focus,.bar input:focus{outline:none;border-color:var(--blue)}
-.tonesw button{border:1px solid var(--line)}.tonesw button[aria-checked=true]{border-color:var(--coral);background:light-dark(#fbefe9,#2a201c);color:var(--ink);opacity:1}
-.pick button{border:1px solid var(--line);background:var(--card)}.pick button[aria-pressed=true]{border:2px solid var(--coral);background:light-dark(#fbefe9,#2a201c)}
+.tonesw button{border:1px solid var(--line)}.tonesw button[aria-checked=true]{border-color:var(--coral);background:light-dark(#f6ebee,#2c1f24);color:var(--ink);opacity:1}
+.pick button{border:1px solid var(--line);background:var(--card)}.pick button[aria-pressed=true]{border:2px solid var(--coral);background:light-dark(#f6ebee,#2c1f24)}
 .topics button,.tgb button{border:1px solid var(--line)}
 .topics button[aria-pressed=true],.tgb button[aria-pressed=true]{background:var(--coral);border-color:var(--coral)}
 .chip{border:1px dashed var(--line)}.chip.done{border:1px solid var(--coral)}
@@ -533,14 +533,14 @@ body{background:var(--bg);-webkit-font-smoothing:antialiased}
 /* 로그인 */
 .login{background:#5a2433}
 .lbox{border-radius:24px;box-shadow:none}
-.lbox h1{color:#5a2433}
-.lbox input{border:1px solid #e3e4ea;background:#f6f6f8}.lbox input:focus{border-color:#4f5d9e}
+.lbox h1{color:#5a2433}.autov input{accent-color:#e8b85f}
+.lbox input{border:1px solid #ebe3de;background:#f7f3f0}.lbox input:focus{border-color:#7b3044}
 .lgo{background:var(--coral);box-shadow:none}
 /* 시험 해설·게임 */
-.excard,.exitem{background:#1f2330;border-color:#2f3442}
+.excard,.exitem{background:#241c20;border-color:#3a2d32}
 .exnav .go,.sgbtn .again,.gmic{background:var(--coral)}
 .sginv{background:#4a1f2b;box-shadow:none}
-.sginv button{background:var(--gold)}
+.sginv button{background:var(--gold);color:#3a2608}
 .introlink{border:1px dashed var(--line)}
 #logout{box-shadow:none}
 </style>
@@ -567,7 +567,7 @@ body{background:var(--bg);-webkit-font-smoothing:antialiased}
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261220142604";
+const APPV="20261220143316";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 티아가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
