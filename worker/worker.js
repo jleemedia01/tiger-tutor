@@ -1023,7 +1023,7 @@ JSON {"answer":"...","handoff":false}`, 600);
         const hit = Object.keys(st).filter(k => nm(st[k].name) === want);
         if (hit.length > 1) return json({ error: "student", detail: "같은 이름이 여러 명이에요. 선생님께 받은 학생 코드로 넣어 주세요" }, 401, cors);
         if (hit.length === 1) sc = hit[0]; }
-      if (!st[sc] && lid === "main" && String(b.student || "").replace(/\s+/g, "") === "테스트") { // 저장소가 비어 있는 서버(연습 서버 등)에서도 테스트 계정(테스트/테스트/0000)으로 들어올 수 있게 자동 생성
+      if (!st[sc] && env.STAGING && lid === "main" && String(b.student || "").replace(/\s+/g, "") === "테스트") { // 저장소가 비어 있는 서버(연습 서버 등)에서도 테스트 계정(테스트/테스트/0000)으로 들어올 수 있게 자동 생성
         const ac2 = await getAcademies(env), taken = new Set([...Object.keys(st), ACC, TCH, ADM, ...Object.keys((await env.DATA.get("scodes", "json")) || {}), ...Object.values(ac2).flatMap(a => [a.teacher, a.access])]);
         sc = newCode(taken); st[sc] = { name: "테스트", lvl: 0, created: Date.now() }; }
       const me = st[sc];
@@ -1031,7 +1031,7 @@ JSON {"answer":"...","handoff":false}`, 600);
       if (me.left) return json({ error: "left", detail: "퇴원 처리된 학생이에요. 다시 다니게 되면 선생님께 말씀해 주세요" }, 403, cors);
       if (me.lockUntil && Date.now() < me.lockUntil) return json({ error: "locked", detail: "비밀번호를 여러 번 틀렸어요. 10분 뒤에 다시 해 주세요" }, 429, cors);
       const hp = async pw => sha("pin:" + sc + ":" + pw);
-      if (lid === "main" && me.name === "테스트") { me.pin = await hp("0000"); me.fails = 0; me.lockUntil = 0; } // 테스트 계정: 비밀번호는 늘 0000
+      if (env.STAGING && lid === "main" && me.name === "테스트") { me.pin = await hp("0000"); me.fails = 0; me.lockUntil = 0; } // 테스트 계정: 비밀번호는 늘 0000
       if (!me.pin) {
         const np = String(b.newPin || "");
         // 처음 비밀번호를 정할 때는 학원 코드를 한 번 확인해요 (이름만 아는 다른 사람이 먼저 정하지 못하게)
