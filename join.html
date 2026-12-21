@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
+<title>타이거튜터 학원 가입</title>
+<link rel="icon" href="img/favicon-64.png">
+<style>
+:root{--w:#5a2433;--wine:#7b3044;--gold:#e8b85f;--bg:#f7f3f0;--ink:#2b2025;--mute:#7a6c70;--line:#ebe3de}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Pretendard","Noto Sans KR",system-ui,sans-serif;word-break:keep-all;-webkit-font-smoothing:antialiased}
+.top{background:var(--w);color:#fff;padding:28px 20px 34px;text-align:center}
+.top h1{margin:0;font-size:26px}.top p{margin:8px 0 0;opacity:.85;font-size:15px}
+.box{max-width:440px;margin:-18px auto 30px;background:#fff;border:1px solid var(--line);border-radius:20px;padding:22px}
+label{display:block;font-weight:700;margin:14px 0 6px;font-size:15px}
+label small{font-weight:400;color:var(--mute)}
+input[type=text],input[type=tel]{width:100%;font-size:17px;padding:13px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
+input:focus{outline:none;border-color:var(--wine)}
+.agree{display:flex;gap:10px;align-items:flex-start;margin:18px 0 6px;font-size:14px;color:var(--mute);line-height:1.5}
+.agree input{width:20px;height:20px;margin-top:2px;accent-color:var(--wine);flex:0 0 auto}
+button{width:100%;margin-top:14px;font-size:18px;font-weight:800;padding:15px;border:0;border-radius:14px;background:var(--wine);color:#fff;cursor:pointer}
+button:disabled{opacity:.6}
+.msg{color:#b3261e;font-size:14px;margin-top:10px;min-height:18px}
+.note{font-size:13px;color:var(--mute);line-height:1.6}
+.codes{display:grid;gap:10px;margin:14px 0}
+.code{border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.code b{display:block;font-size:26px;letter-spacing:2px;color:var(--w);margin-top:2px}
+.code span{font-size:13px;color:var(--mute)}
+.ok h2{margin:0 0 6px;font-size:21px}
+.copy{background:#f3e3c3;color:var(--w);font-size:15px;padding:11px;margin-top:8px}
+.hidden{display:none}
+</style></head>
+<body>
+<div class="top"><h1>🐯 타이거튜터 학원 가입</h1><p>학원 이름만 쓰면 바로 시작할 수 있어요</p></div>
+<div class="box">
+  <div id="form">
+    <label for="name">학원 이름</label>
+    <input id="name" type="text" maxlength="40" placeholder="예: 타이거영어 목동점" autocomplete="organization">
+    <label for="who">원장님 성함 <small>(선택)</small></label>
+    <input id="who" type="text" maxlength="20" autocomplete="name">
+    <label for="contact">연락처 <small>(선택 · 승인 안내용 전화나 이메일)</small></label>
+    <input id="contact" type="tel" maxlength="60">
+    <div class="agree"><input id="agree" type="checkbox"><label for="agree" style="margin:0;font-weight:400">
+      가입하면 30일 동안 <b>학생 10명</b>까지 무료로 써 볼 수 있어요. 운영팀이 확인(승인)하면 정식 한도로 바뀌어요.
+      학생 이름은 실명 대신 별명(예: 3반 7번)으로 넣어도 되고, 학생 등록 전에 보호자 동의를 받아 주세요. 티아는 AI 선생님이라 틀릴 때도 있어요.</label></div>
+    <button id="go" type="button">가입하고 바로 시작하기</button>
+    <p class="msg" id="msg" role="alert"></p>
+    <p class="note">이미 코드가 있나요? <a href="teacher.html">선생님 화면으로 가기</a></p>
+  </div>
+  <div id="done" class="ok hidden">
+    <h2>가입됐어요! 🎉</h2>
+    <p class="note">아래 두 코드를 꼭 적어 두세요. 이 화면을 닫으면 다시 볼 수 없어요(선생님 화면에서 학생 코드는 다시 볼 수 있어요).</p>
+    <div class="codes">
+      <div class="code"><span>선생님 코드 (원장님·선생님만)</span><b id="tc"></b></div>
+      <div class="code"><span>학원 코드 (학생 공용)</span><b id="ac"></b></div>
+    </div>
+    <p class="note" id="lim"></p>
+    <button id="copy" class="copy" type="button">📋 코드 복사하기</button>
+    <button id="open" type="button">선생님 화면 열기 → 처음 설정 도우미</button>
+  </div>
+</div>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const APIS=window.ELLIE_APIS||[window.ELLIE_API||""];
+async function post(p,b){let last;for(const base of APIS){try{return await fetch(base+p,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b)})}catch(e){last=e}}throw last}
+let R=null;
+$("go").onclick=async()=>{const name=$("name").value.trim();$("msg").textContent="";
+  if(name.length<2){$("msg").textContent="학원 이름을 2글자 이상 써 주세요.";return}
+  if(!$("agree").checked){$("msg").textContent="안내를 읽고 체크해 주세요.";return}
+  $("go").disabled=true;$("go").textContent="만드는 중…";
+  try{const r=await post("/join",{name,who:$("who").value.trim(),contact:$("contact").value.trim(),agree:true});const d=await r.json().catch(()=>({}));
+    if(!r.ok){$("msg").textContent=d.detail||"가입하지 못했어요. 잠시 뒤 다시 해 주세요.";return}
+    R=d;$("tc").textContent=d.teacher;$("ac").textContent=d.access;$("lim").textContent=`${d.until}까지 학생 10명으로 써 볼 수 있어요. 승인되면 정식 한도로 바뀌어요.`;
+    try{localStorage.setItem("ttTeacher",d.teacher)}catch(e){}
+    $("form").classList.add("hidden");$("done").classList.remove("hidden");window.scrollTo(0,0)}
+  catch(e){$("msg").textContent="서버에 연결하지 못했어요. 인터넷을 확인해 주세요."}
+  finally{$("go").disabled=false;$("go").textContent="가입하고 바로 시작하기"}};
+$("copy").onclick=async()=>{if(!R)return;const t=`[타이거튜터] ${R.academy}\n선생님 코드: ${R.teacher}\n학원 코드(학생용): ${R.access}\n선생님 화면: https://tiger.jleemedia.co.kr/teacher.html`;
+  try{await navigator.clipboard.writeText(t);$("copy").textContent="✓ 복사했어요"}catch(e){$("copy").textContent="길게 눌러 직접 복사해 주세요"}};
+$("open").onclick=()=>{location.href="teacher.html"};
+</script>
+</body></html>

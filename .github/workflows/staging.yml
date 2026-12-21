@@ -30,7 +30,7 @@ jobs:
         run: |
           mkdir -p stg/public
           # 필수 파일: 하나라도 없으면 복사 실패로 멈춤 (숨기지 않음)
-          cp -r index.html teacher.html admin.html report.html trial.html compare.html intro.html textbooks.js curriculum.js qr.js manifest.webmanifest apple-touch-icon.png img intro stg/public/
+          cp -r index.html teacher.html admin.html report.html trial.html join.html compare.html intro.html textbooks.js curriculum.js qr.js manifest.webmanifest apple-touch-icon.png img intro stg/public/
           # 선택 파일: 없을 수 있음
           [ ! -e voice.html ] || cp voice.html stg/public/
           # 연습 화면은 같은 주소의 연습 서버를 쓰게

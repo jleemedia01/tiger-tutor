@@ -1031,6 +1031,30 @@ async function handle(req, env, ctx) {
     if (!ok) return json({ error: "origin" }, 403, cors);
 
     // ---- 원장님 체험 시작: 로그인 없이 4시간짜리 체험 토큰 ----
+    // 원장님 직접 가입(2026-12-21): 학원 이름만 쓰면 바로 선생님 코드·학원 코드가 나옴. 운영자 승인 전에는 '승인 대기'(학생 10명·하루 사용량 적게·30일)
+    if (path === "/join" && req.method === "POST") {
+      if (!env.DATA) return json({ error: "storage" }, 500, cors);
+      if (await loginBlocked(env, req)) return json({ error: "blocked", detail: "잠시 뒤 다시 해 주세요" }, 429, cors);
+      const b = await req.json().catch(() => ({}));
+      const name = String(b.name || "").replace(/\s+/g, " ").trim().slice(0, 40), contact = String(b.contact || "").trim().slice(0, 60), who = String(b.who || "").trim().slice(0, 20);
+      if (name.length < 2) return json({ error: "name", detail: "학원 이름을 2글자 이상 써 주세요" }, 400, cors);
+      if (!b.agree) return json({ error: "agree", detail: "이용 안내에 동의해 주세요" }, 400, cors);
+      const ip = req.headers.get("CF-Connecting-IP") || "x", day = kday();
+      const jl = await env.DATA.list({ prefix: `jn:${day}:${ip}:` }).catch(() => ({ keys: [] }));
+      if ((jl.keys || []).length >= 3) return json({ error: "limit", detail: "오늘은 더 만들 수 없어요. 내일 다시 하거나 문의해 주세요" }, 429, cors);
+      const all = await getAcademies(env), norm = x => String(x || "").replace(/\s+/g, "").toLowerCase();
+      if (Object.values(all).some(a => norm(a.name) === norm(name)) || norm(name) === norm(await env.DATA.get("acname:main").catch(() => ""))) return json({ error: "dup", detail: "같은 이름의 학원이 이미 있어요. 지점 이름을 붙여 주세요(예: 타이거영어 목동점)" }, 409, cors);
+      const gIdx = (await env.DATA.get("scodes", "json")) || {};
+      const taken = new Set([String(env.ACCESS_CODE || "").toUpperCase(), String(env.TEACHER_CODE || "").toUpperCase(), String(env.ADMIN_CODE || "").toUpperCase(), ...Object.keys(gIdx), ...Object.keys((await env.DATA.get("gonecodes", "json")) || {}), ...Object.values(all).flatMap(a => [a.teacher, a.access])]);
+      let id; do { id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); } while (all[id]);
+      const t = "T" + newCode(taken); taken.add(t); const a = newCode(taken);
+      const until = new Date(Date.now() + 9 * 3600e3 + 30 * 864e5).toISOString().slice(0, 10);
+      all[id] = { name, teacher: t, access: a, active: true, pending: true, until, maxStudents: 10, daily: 300, perStudent: 40, memo: [who && "원장 " + who, contact].filter(Boolean).join(" · ").slice(0, 200), created: Date.now(), via: "join" };
+      await env.DATA.put("academies", JSON.stringify(all));
+      try { await env.DATA.put(`jn:${day}:${ip}:${Math.random().toString(36).slice(2, 8)}`, "1", { expirationTtl: 2 * 86400 }); } catch (e) {}
+      ctx.waitUntil(addAlert(env, "main", { type: "join", name: "새 학원 가입", said: `${name} 가입(승인 대기)${contact ? " · " + contact : ""}` }).catch(() => {}));
+      return json({ ok: true, academy: name, teacher: t, access: a, until, pending: true }, 200, cors);
+    }
     if (path === "/trial/start" && req.method === "POST") {
       if (!env.DATA) return json({ error: "storage" }, 500, cors);
       const m0 = await demoTake(env, "", "start", "take"); if (m0) return json({ error: "limit", detail: m0 }, 429, cors);
@@ -1238,6 +1262,7 @@ JSON {"answer":"...","handoff":false}`, 600);
           if ("until" in u) a.until = /^\d{4}-\d{2}-\d{2}$/.test(u.until || "") ? u.until : "";
           if ("maxStudents" in u) a.maxStudents = lim(u.maxStudents, a.maxStudents, 500); if ("daily" in u) a.daily = lim(u.daily, a.daily, 100000);
           if ("perStudent" in u) a.perStudent = lim(u.perStudent, a.perStudent, 5000); if ("memo" in u) a.memo = clean(u.memo, 200);
+          if (u.approve && a.pending) { delete a.pending; a.maxStudents = Math.max(a.maxStudents || 0, 30); a.daily = Math.max(a.daily || 0, 600); a.perStudent = Math.max(a.perStudent || 0, 80); a.until = ""; } // 승인: 일반 학원 기본 한도로
           if (u.sat) { a.sats = Array.isArray(a.sats) ? a.sats : []; a.sats.push({ d: kday(), v: Math.max(1, Math.min(5, +u.sat.v || 3)), note: clean(u.sat.note, 300) }); a.sats = a.sats.slice(-24); }
           const own = new Set([...taken]); own.delete(a.access); own.delete(a.teacher);
           for (const k of ["access", "teacher"]) if (u[k] != null) { const v = String(u[k]).replace(/\s+/g, "").toUpperCase();
@@ -1260,7 +1285,7 @@ JSON {"answer":"...","handoff":false}`, 600);
       const ids = ["main", ...Object.keys(all)];
       const list = await Promise.all(ids.map(async id => {
         const u = (await env.DATA.get("use:" + id + ":" + month, "json")) || { d: {} };
-        const sum = {}; Object.values(u.d).forEach(d => Object.entries(d).forEach(([k, v]) => sum[k] = (sum[k] || 0) + v));
+        const sum = {}; Object.values(u.d).forEach(d => Object.entries(d).forEach(([k, v]) => { if (typeof v === "number") sum[k] = (sum[k] || 0) + v; }));
         const st = await getStudents(env, id);
         const base = id === "main" ? { name: "테스트 학원 (기본)", active: true, until: "", maxStudents: 0, daily: +env.MAIN_DAILY || 0, perStudent: +env.PER_STUDENT || 0 } : all[id];
         const scores = Object.entries(st).flatMap(([c, s]) => (s.scores || []).map(x => ({ code: c, name: s.name, ...x })));
@@ -1274,7 +1299,7 @@ JSON {"answer":"...","handoff":false}`, 600);
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
       const all = await getStudents(env, aid);
       const list = await Promise.all(Object.entries(all).map(async ([c, v]) => { const { pin, fails, lockUntil, ...rest } = v; return { code: c, ...rest, hasPin: !!pin, stats: (await env.DATA.get("stats:" + c, "json")) || null }; }));
-      return json({ students: list.sort((a, b) => (a.created || 0) - (b.created || 0)), academy: acad ? { name: acad.name, access: acad.access, maxStudents: acad.maxStudents } : { name: await academyName(env, "main", null), access: "", maxStudents: 0, main: true } }, 200, cors);
+      return json({ students: list.sort((a, b) => (a.created || 0) - (b.created || 0)), academy: acad ? { name: acad.name, access: acad.access, maxStudents: acad.maxStudents, ...(acad.pending ? { pending: true, until: acad.until } : {}) } : { name: await academyName(env, "main", null), access: "", maxStudents: 0, main: true } }, 200, cors);
     }
     if (path === "/mgmt" && req.method === "GET") { // 학생 관리: 한 달 출석·숙제·수강료·등록일·퇴원
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
@@ -1675,7 +1700,7 @@ async function errStats(env) {
 // 학생·학원·진도·알림 같은 '다시 만들 수 없는' 기록만 BACKUP 저장소에 날짜별로 14일 보관 (음성·강의 캐시는 제외)
 async function backup(env) {
   if (!env.DATA || !env.BACKUP) return { ok: false, why: "no binding" };
-  const skip = /^(tts:|lesson:|sess:|err:|demo:|dc:|dd:|lf:|busy:|pq:|eq:|gs:|pf:)/; const out = {}; let cursor, n = 0;
+  const skip = /^(tts:|lesson:|sess:|err:|demo:|dc:|dd:|lf:|busy:|pq:|eq:|gs:|pf:|jn:)/; const out = {}; let cursor, n = 0;
   do { const l = await env.DATA.list({ cursor, limit: 1000 }); cursor = l.list_complete ? null : l.cursor;
     for (const k of l.keys) { if (skip.test(k.name)) continue; const v = await env.DATA.get(k.name); if (v != null) { out[k.name] = v; n++; } }
   } while (cursor);

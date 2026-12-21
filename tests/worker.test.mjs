@@ -490,6 +490,21 @@ await t("반별 강의 난이도: 선생님이 반에 기초를 고르면 그 �
   assert.equal((await call("/groups", { groups: keep }, "JLEET"))[0], 200);
 });
 
+await t("원장님 직접 가입: 학원 이름만으로 코드가 나오고 바로 선생님 화면, 승인 대기(학생 10명), 같은 이름 거절, IP당 하루 3번, 운영자 승인하면 정식 한도", async () => {
+  const J = (b, ip = "7.7.7.7") => w.fetch(new Request("https://x/join", { method: "POST", headers: { "content-type": "application/json", origin: "https://tiger.jleemedia.co.kr", "CF-Connecting-IP": ip }, body: JSON.stringify(b) }), env, { waitUntil() {} }).then(async r => [r.status, await r.json()]);
+  assert.equal((await J({ name: "가입학원" }))[0], 400); // 동의 없음
+  const [s, d] = await J({ name: "가입학원", who: "김원장", contact: "010", agree: true }); assert.equal(s, 200); assert.match(d.teacher, /^T/); assert.ok(d.access);
+  const [s2, c] = await call("/curriculum", null, d.teacher); assert.equal(s2, 200); assert.equal(c.teacher, true);
+  const [, st] = await call("/students", null, d.teacher); assert.equal(st.academy.pending, true); assert.equal(st.academy.maxStudents, 10);
+  assert.equal((await J({ name: "가입 학원", agree: true }))[0], 409); // 띄어쓰기만 다른 같은 이름
+  await J({ name: "가입학원2", agree: true }); await J({ name: "가입학원3", agree: true });
+  assert.equal((await J({ name: "가입학원4", agree: true }))[0], 429); // 같은 IP 하루 3번
+  assert.equal((await J({ name: "가입학원4", agree: true }, "7.7.7.8"))[0], 200);
+  const [, ad] = await call("/admin", null, "ADM1"); const A = ad.academies.find(x => x.name === "가입학원"); assert.equal(A.pending, true);
+  const [, ad2] = await call("/admin", { update: { id: A.id, approve: true } }, "ADM1"); const A2 = ad2.academies.find(x => x.id === A.id);
+  assert.equal(A2.pending, undefined); assert.equal(A2.maxStudents, 30); assert.equal(A2.until, "");
+});
+
 // ---------- KV 한도 초과 대비 ----------
 await t("저장 한도 초과여도 강의는 열림 (캐시 저장 실패 무시)", async () => {
   const realPut = DATA.put; DATA.put = async k => { if (!String(k).startsWith("sess:")) throw new Error("429 limit"); return realPut(k); };

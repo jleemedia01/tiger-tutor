@@ -161,7 +161,8 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#7b3044;box-sh
   <div id="login">
     <label for="code">선생님 코드</label>
     <div class="row"><input id="code" type="password" autocomplete="off" style="flex:1" placeholder="선생님 코드"><button class="blue" id="go">열기</button></div>
-    <p class="note" id="lmsg">GitHub에 등록한 TEACHER_CODE를 넣으세요. 따로 만들지 않았다면 학원 코드(ACCESS_CODE)와 같아요.</p>
+    <p class="note" id="lmsg">선생님 코드를 넣으세요.</p>
+    <p class="note" style="margin-top:10px">🐯 학원이 처음이세요? <a href="join.html" style="font-weight:800">학원 이름만 쓰고 바로 가입하기 →</a></p>
   </div>
 
   <div class="tabs hidden" id="tabs"><button type="button" data-t="today" aria-pressed="false">오늘</button><button type="button" data-t="att" aria-pressed="false">출석부</button><button type="button" data-t="students" aria-pressed="false">학생 관리</button><button type="button" data-t="groups" aria-pressed="false">반·과제</button><button type="button" data-t="exam" aria-pressed="false">📝 시험 분석</button><button type="button" data-t="alerts" aria-pressed="false">알림 <span id="alertN" class="anum" hidden></span></button><button type="button" data-t="more" id="moreBtn" aria-pressed="false" aria-expanded="false">더 보기 ▾</button>
@@ -234,7 +235,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#7b3044;box-sh
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261221202310";
+const APPV="20261221211821";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -567,6 +568,7 @@ const ago=t=>{if(!t)return"아직 안 들어옴";const m=Math.round((Date.now()-
 let STU=[],stuOpen=null,ACAD=null;
 async function loadStu(){$("sMsg").textContent="불러오는 중…";
   try{const r=await apiFetch("/students",{headers:H()});if(!r.ok)throw 0;const d=await r.json();STU=d.students||[];ACAD=d.academy||null;
+    if(ACAD&&ACAD.pending&&!document.getElementById("pendBar")){const pb=el("div",{id:"pendBar",textContent:`⏳ 승인 대기 중이에요. ${ACAD.until||""}까지 학생 ${ACAD.maxStudents||10}명으로 써 볼 수 있고, 운영팀이 확인하면 정식 한도로 바뀌어요.`});pb.style.cssText="background:#f3e3c3;color:#5a2433;border-radius:10px;padding:10px 12px;margin:10px 0;font-size:14px;font-weight:600";const tb=document.querySelector(".tabs");if(tb)tb.before(pb)}
     $("sMsg").textContent=(d.academy&&d.academy.access?`${d.academy.name} · 학생 공용 코드 ${d.academy.access}${d.academy.maxStudents?` · 학생 ${d.academy.maxStudents}명까지`:""} · `:"")+(STU.length?`학생 ${STU.length}명`:"아직 학생이 없어요. 위에서 첫 학생 코드를 만들어 보세요.");
     if(d.academy&&d.academy.access){const link="https://tiger.jleemedia.co.kr/?ac="+encodeURIComponent(d.academy.access);let g=$("loginGuide");if(!g){g=el("div",{id:"loginGuide",className:"note",style:"margin:8px 0;padding:10px 12px;background:light-dark(#f1f4ff,#161e45);border-radius:12px;line-height:1.6"});$("sMsg").after(g)}
       g.innerHTML="";const cp=el("button",{type:"button",textContent:"링크 복사"});cp.onclick=async()=>{try{await navigator.clipboard.writeText(link);cp.textContent="복사됨 ✓"}catch(e){prompt("이 링크를 복사하세요",link)}};

@@ -66,7 +66,7 @@ h2{font:400 22px Jua,sans-serif;margin:0 0 8px}
 <script src="config.js?v=3"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261221210738";
+const APPV="20261221211821";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -120,7 +120,7 @@ function draw(d){LAST=d;const box=$("list");box.textContent="";let tot={};
     setTimeout(()=>box.prepend(fb),0)}
   d.academies.forEach(a=>{Object.entries(a.month||{}).forEach(([k,v])=>{if(typeof v==='number')tot[k]=(tot[k]||0)+v});
     const c=el("div",{className:"box"+(a.active===false?" off":"")});
-    c.append(el("div",{className:"row",style:"align-items:center"},el("h2",{textContent:a.name,style:"flex:1;margin:0"}),el("span",{className:"tag",textContent:a.active===false?"중지":(a.until?`~${a.until}`:"이용 중")})));
+    c.append(el("div",{className:"row",style:"align-items:center"},el("h2",{textContent:a.name,style:"flex:1;margin:0"}),el("span",{className:"tag",textContent:a.active===false?"중지":a.pending?`⏳ 승인 대기 ~${a.until}`:(a.until?`~${a.until}`:"이용 중")})));
     if(a.id!=="main"){c.append(el("div",{className:"row",style:"margin-top:8px"},el("div",{},el("label",{textContent:"선생님 코드"}),el("div",{className:"code",textContent:a.teacher})),el("div",{},el("label",{textContent:"학생 공용 코드"}),el("div",{className:"code",textContent:a.access}))))}
     else c.append(el("p",{className:"note",textContent:"GitHub Secrets의 ACCESS_CODE·TEACHER_CODE로 쓰는 처음 학원이에요."}));
     const t=a.today||{},m=a.month||{};
@@ -133,10 +133,11 @@ function draw(d){LAST=d;const box=$("list");box.textContent="";let tot={};
       const f=(lab,key,type)=>{const i=el("input",{type:type||"text",value:a[key]??""});i.dataset.k=key;return el("div",{},el("label",{textContent:lab}),i)};
       const g=el("div");g.append(el("div",{className:"row"},f("이름","name"),f("끝나는 날","until","date")),el("div",{className:"row"},f("학생 수","maxStudents","number"),f("학원 하루","daily","number"),f("학생 하루","perStudent","number")),f("메모","memo"),el("div",{className:"row"},f("학생 공용 코드 (학원 코드)","access"),f("선생님 코드","teacher")),el("p",{className:"note",textContent:"코드는 영문·숫자 3~20자로 바꿀 수 있어요. 예: JLEE, JLEETEACH. 바꾸면 예전 코드는 못 써요."}));
       const save=el("button",{className:"b",textContent:"저장"});save.onclick=()=>{const u={id:a.id};g.querySelectorAll("input").forEach(i=>u[i.dataset.k]=i.type==="number"?+i.value:i.value);call({update:u})};
+      const apv=a.pending?el("button",{className:"b",textContent:"✅ 승인 (정식 한도로)"}):null;if(apv)apv.onclick=()=>call({update:{id:a.id,approve:true}});
       const tog=el("button",{className:a.active===false?"b":"c",textContent:a.active===false?"다시 켜기":"이용 중지"});tog.onclick=()=>call({update:{id:a.id,active:a.active===false}});
       let armed=false;const nc=el("button",{textContent:"코드 새로 만들기"});nc.onclick=()=>{if(!armed){armed=true;nc.textContent="한 번 더 누르면 기존 코드는 못 써요";setTimeout(()=>{armed=false;nc.textContent="코드 새로 만들기"},4000);return}call({update:{id:a.id,newCodes:true}})};
       const ex=el("button",{textContent:"📦 데이터 내보내기"});ex.onclick=async()=>{ex.disabled=true;try{const r=await apiFetch("/admin-data?export="+encodeURIComponent(a.id),{headers:H()});const j=await r.json();if(!r.ok)throw 0;const url=URL.createObjectURL(new Blob([JSON.stringify(j,null,1)],{type:"application/json"}));const dl=el("a",{href:url,download:`tigertutor-${a.name}-${new Date().toISOString().slice(0,10)}.json`});document.body.append(dl);dl.click();dl.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}catch(e){ex.textContent="내보내기 실패"}ex.disabled=false};
-      g.append(el("div",{className:"row",style:"margin-top:10px"},save,tog,nc,ex));
+      g.append(el("div",{className:"row",style:"margin-top:10px"},...(apv?[apv]:[]),save,tog,nc,ex));
       if(a.active===false){const nm=el("input",{placeholder:"삭제하려면 학원 이름을 똑같이 쓰세요"});const del=el("button",{className:"c",textContent:"🗑 학원 삭제"});const dm=el("p",{className:"note"});
         del.onclick=async()=>{if(nm.value.trim()!==a.name){dm.textContent="학원 이름이 달라요";return}del.disabled=true;dm.textContent="지우는 중…";await call({delAcademy:{id:a.id,confirm:nm.value.trim()}})};
         g.append(el("div",{style:"margin-top:14px;border-top:1px solid #e9e2de;padding-top:10px"},el("p",{className:"note",textContent:"학원 삭제: 학생·학습 기록·출석·반·알림·교재·시험 분석이 모두 지워지고 되돌릴 수 없어요(백업에는 최대 14일 남아요). 먼저 「📦 데이터 내보내기」로 학원에 넘겨줄 파일을 받아 두세요."}),el("div",{className:"row"},nm,del),dm))}
