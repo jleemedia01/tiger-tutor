@@ -417,6 +417,14 @@ const READING_RULES = `READING RULES (for the reading passage):
 - The target expressions may contain sentences copied from a textbook or workbook passage. Treat them only as grammar/sentence patterns: write NEW sentences with the same grammar; never copy those sentences or any source sentence word for word.
 - One clear topic from start to end; sentences connect logically like a real article or story.`;
 const FACT_RULE = "ACCURACY: every fact in any step (examples, quiz, reading, dialogue) must be true. Never invent historical people, statistics or events; if unsure, use an everyday situation instead. Target expressions that look like full sentences from a source passage are patterns only — do not copy them as they are into new texts.";
+/* 기초 난이도(2026-12-21, 3개 AI 합의안): 어렵다는 원인은 문법보다 분량·순서 → 문장 길이·새 단어 수치 제한, "단원 문법 항상 허용" 예외는 그 문법을 보여 주는 문장에만 */
+const BASIC_RULES = lvl => `LENGTH AND LEVEL LIMITS (this is a BASIC-level lesson for 중하위권 students — keep every limit):
+- Dialogue: 6-8 lines. Each line 5-9 words on average, never more than 12 words.
+- Reading: 8-10 sentences, 80-110 words in total. Each sentence at most 14 words (a sentence that shows the target grammar may have up to 16).
+- At most ONE new grammar point per sentence. The unit's grammar is allowed ONLY in sentences that show it; every other sentence uses simple present/past, can, will and common words.
+- Any word a 중${lvl} student may not know that appears in the dialogue or reading MUST be in the "words" step (which comes BEFORE them).
+- Korean teach_ko: 3-4 short sentences, under 350 characters (grammar steps: up to 5 sentences, 400 characters). One idea per sentence.
+- Prefer short and clear over rich. Fewer examples, each one easy.`;
 /* 예전에 만든 강의의 대화만 새 규칙으로 다시 씀 (강의 전체를 다시 만들지 않음) */
 async function fixDialogue(env, steps, unit, lvl, ban) {
   const d = (steps || []).find(x => x.type === "dialogue"); if (!d) return false;
@@ -473,11 +481,18 @@ Return JSON {"say":"one short English line","title_en":"..","title_ko":"..","lin
 const TIA = s => String(s).replace(/\bEllie\b/g, "Tia").replace(/엘리/g, "티아");
 function tiaFix(o, k) { if (typeof o === "string") return k === "who" ? (/^(Tia|Ellie)$/i.test(o) ? "Ellie" : o) : TIA(o);
   if (Array.isArray(o)) return o.map(x => tiaFix(x)); if (o && typeof o === "object") { const r = {}; for (const [kk, v] of Object.entries(o)) r[kk] = tiaFix(v, kk); return r; } return o; }
+// 기초 강의 길이 점검(생성 뒤): 넘치면 경고만 남김(다시 만들지는 않음 — 비용). 선생님·운영 확인용
+function lengthWarn(steps) { const wc = t => (String(t || "").match(/[A-Za-z']+/g) || []).length, w = [];
+  const d = steps.find(x => x.type === "dialogue"); if (d) { const L = d.lines || []; if (L.length > 8) w.push("dlg_lines:" + L.length); const mx = Math.max(0, ...L.map(l => wc(l.en))); if (mx > 12) w.push("dlg_max:" + mx); }
+  const r = steps.find(x => x.type === "reading"); if (r) { const L = r.lines || [], tot = L.reduce((a, l) => a + wc(l.en), 0), mx = Math.max(0, ...L.map(l => wc(l.en))); if (L.length > 10) w.push("rd_sent:" + L.length); if (tot > 120) w.push("rd_words:" + tot); if (mx > 16) w.push("rd_max:" + mx); }
+  steps.forEach((x, i) => { const n = String(x.teach_ko || "").length; if (n > (x.type === "grammar" ? 450 : 400)) w.push("teach" + i + ":" + n); });
+  return w; }
 async function lesson(b, env, cors) {
   const u = b.unit || {}; const lvl = [1, 2, 3].includes(+b.lvl) ? +b.lvl : 2; const ban = b.tone === "ban";
   const unit = { name: clean(u.name, 80), ex: (u.ex || []).slice(0, 12).map(x => clean(x, 120)), words: (u.words || []).slice(0, 30).map(x => clean(x, 60)), text: clean(u.text, 3000), grammar: clean(u.grammar, 120), gex: clean(u.gex, 160), func: clean(u.func, 160), book: clean(u.book, 60), story: clean(u.story, 800) };
   if (!unit.ex.length && !unit.text && !unit.grammar) return json({ error: "empty" }, 400, cors);
-  const key = "lesson:" + await sha(JSON.stringify([lvl, unit, 7, ban ? "ban" : "jon"]));
+  const basic = b.diff === "basic"; // 기초 난이도: 따로 저장(기존 강의=표준은 그대로 씀)
+  const key = "lesson:" + await sha(JSON.stringify(basic ? [lvl, unit, 8, ban ? "ban" : "jon", "basic"] : [lvl, unit, 7, ban ? "ban" : "jon"]));
   if (env.DATA && !b.fresh) { const c = await env.DATA.get(key, "json");
     if (c) { const missing = Array.isArray(c.steps) && c.steps.some(x => x.type !== "intro" && !String(x.teach_ko || "").trim());
       let dirty = false;
@@ -490,7 +505,7 @@ async function lesson(b, env, cors) {
       }
       if (dirty) await env.DATA.put(key, JSON.stringify(c), { expirationTtl: 60 * 60 * 24 * 120 });
       return json(c, 200, cors); } }
-  const prompt = `You are a top Korean middle school English teacher with 20 years at a hakwon (학원). Write a COMPLETE, RICH 15-20 minute lesson for grade ${lvl} (중${lvl}) students, taught in an app by "Tia", a cheerful tiger teacher. Students should feel they really learned something: explanations as clear, detailed and exam-aware as a great 학원 강사, not childish, not thin.
+  const prompt = `You are a top Korean middle school English teacher with 20 years at a hakwon (학원). ${basic ? `Write a SHORT, CLEAR 10-12 minute BASIC-level lesson for grade ${lvl} (중${lvl}) students who find English hard, taught in an app by "Tia", a cheerful tiger teacher. Teach every target expression and grammar point of the unit (they are on the school exam), but keep each step short and easy: few examples, short sentences, new words first.` : `Write a COMPLETE, RICH 15-20 minute lesson for grade ${lvl} (중${lvl}) students, taught in an app by "Tia", a cheerful tiger teacher. Students should feel they really learned something: explanations as clear, detailed and exam-aware as a great 학원 강사, not childish, not thin.`}
 
 ${unit.book ? `Textbook: ${unit.book} 중${lvl} 영어 교과서 (2022 개정). Match this unit's topic, communicative functions and grammar exactly, but write all dialogues and examples yourself; never reproduce the textbook's own text.\n` : ""}Unit: ${unit.name}
 ${unit.func ? `Communicative functions (의사소통 기능): ${unit.func}\n` : ""}Target expressions: ${unit.ex.join(" | ") || (unit.func ? "(write 4 key expressions that perform the communicative functions above, the kind a Korean 중학교 exam asks about: e.g. 2 for each function)" : "(choose 3-4 key expressions from the material)")}
@@ -502,7 +517,7 @@ ${DIALOGUE_RULES}
 ${READING_RULES}
 
 ${FACT_RULE}
-
+${basic ? "\n" + BASIC_RULES(lvl) + "\n" : ""}
 MAKE IT FUN — middle schoolers said the lessons feel stiff. Be the teacher students actually like: playful, witty, a bit dramatic, never cringe or babyish.
 - Examples, drills and quiz sentences use things 중학생 really care about (in the dialogue, pick only ONE of these as its situation; never mix several): 급식 메뉴, 매점, 시험 기간, 수행평가, 체육대회, 수학여행, 게임, 웹툰, 아이돌 콘서트, 반려동물, 유튜브, 편의점 간식, 친구랑 떡볶이, 늦잠. Small funny twists are welcome (e.g. a cat who ignores homework, a friend who eats 3 bowls of 라면).
 - In teach_ko, add one light joke, funny comparison or 암기 꿀팁/말장난 per expression or grammar step (e.g. "so ~ that은 '너무 ~해서 결국 ~했다'의 드라마 공식이야"), and react like a person ("이거 진짜 꿀팁", "다들 여기서 한 번씩 틀려").
@@ -510,9 +525,22 @@ MAKE IT FUN — middle schoolers said the lessons feel stiff. Be the teacher stu
 ${gradeRule(lvl).replace("for how you speak", "for every English sentence in the lesson")}
 Write ALL Korean in ${ban ? "friendly 반말 (like a fun, close 학원 쌤 or older sibling: \"~해\", \"~거든\", \"~지?\")" : "friendly, soft 존댓말"}. Fill every "~" blank with real words. English must be natural and level-appropriate.
 "say" on every step = what Tia says aloud in English to open the step (1-2 short sentences, warm; may start with one ElevenLabs tag like [excited] or [warmly]).
-"teach_ko" is REQUIRED on every step, especially the first intro step (greet the class and say what today's lesson covers) = what Tia says ALOUD in Korean, exactly like a warm, skilled 학원 선생님 talking to the class (${ban ? '반말, spoken style: "자, 얘들아~", "여기서 진짜 중요한 거!", "이거 시험에 무조건 나와!"' : '존댓말, spoken style: "자, 여러분~", "여기서 중요한 건요,", "시험에 진짜 잘 나와요!"'}). It is read by a voice engine, so write natural speech, not a list: no bullets, no symbols like → / ~ / ( ), no tables. English words and example sentences may appear inside the Korean. Length: expression and grammar steps 5-8 sentences that really TEACH (what it means, how it is built, when to use it, a common mistake and why, an exam tip); intro, dialogue, reading, words, summary 3-4 sentences; check, drill, roleplay, quiz 1-2 sentences telling the students what to do. Max 600 characters.
+"teach_ko" is REQUIRED on every step, especially the first intro step (greet the class and say what today's lesson covers) = what Tia says ALOUD in Korean, exactly like a warm, skilled 학원 선생님 talking to the class (${ban ? '반말, spoken style: "자, 얘들아~", "여기서 진짜 중요한 거!", "이거 시험에 무조건 나와!"' : '존댓말, spoken style: "자, 여러분~", "여기서 중요한 건요,", "시험에 진짜 잘 나와요!"'}). It is read by a voice engine, so write natural speech, not a list: no bullets, no symbols like → / ~ / ( ), no tables. English words and example sentences may appear inside the Korean. ${basic ? "Length: expression steps 3-4 short sentences (meaning, when to use it, one common mistake); grammar steps up to 5 sentences (how it is built, one example, one exam tip), max 400 characters; intro, words, dialogue, reading, summary 2-3 sentences; check, drill, roleplay, quiz 1 sentence. Max 350 characters except grammar." : "Length: expression and grammar steps 5-8 sentences that really TEACH (what it means, how it is built, when to use it, a common mistake and why, an exam tip); intro, dialogue, reading, words, summary 3-4 sentences; check, drill, roleplay, quiz 1-2 sentences telling the students what to do. Max 600 characters."}
 
-Steps, in this exact order:
+${basic ? `Steps, in this exact order (new words and expressions come BEFORE the dialogue and reading, so students already know them):
+1. {"type":"intro","say":..,"title_ko":"오늘의 수업 제목","goals_ko":["오늘 배울 것 1","2","3"],"situation_ko":"이 표현들이 실제로 쓰이는 상황 1-2문장"}
+2. {"type":"words","say":..,"items":[{"en":..,"ko":"뜻","ex":"very short example sentence (max 8 words)"}]} — 6-8 words: the key words of the unit PLUS every less common word you will use in the dialogue and reading.
+3. One step per target expression: {"type":"expression","say":..,"en":"the expression","meaning_ko":"뜻","when_ko":"언제 쓰는지 1-2문장","alternatives":[{"en":..,"ko":..}] (at most 1),"responses":[{"en":..,"ko":..}] (at most 1, only if it is a question/offer),"mistake":{"wrong":"a typical Korean-student error","right":"corrected","why_ko":"왜 틀렸는지 한 문장"},"examples":[{"en":..,"ko":..}] (2, short)}
+4. {"type":"dialogue","say":..,"partner":"a friend's English first name","lines":[{"who":"Tia" or the partner name,"en":..,"ko":..}]} — 6-8 short lines of ONE natural conversation that follows the DIALOGUE RULES, using today's words and expressions.
+5. One grammar step per grammar point (if two points are separated by " / ", write TWO grammar steps): {"type":"grammar","say":..,"title_ko":"문법 이름","form_ko":"형태 (규칙을 쉬운 말로 단계별로)","meaning_ko":"의미와 쓰임 1-2문장","table":[["헤더1","헤더2"],["..",".."],..] (3-4 rows),"examples":[{"en":..,"ko":..}] (3, short),"mistakes":[{"wrong":..,"right":..,"why_ko":..}] (2),"exam_tip_ko":"내신 포인트 1-2문장"}
+6. {"type":"reading","say":..,"title_en":"English title of the passage","title_ko":"제목 뜻","lines":[{"en":..,"ko":..}],"qs":[{"q_ko":"내용 확인 질문 (한국어)","options":["보기1","보기2","보기3","보기4"],"answer":0,"a_ko":"정답 해설 한 줄 (한국어)"}]} — an ORIGINAL reading passage: 8-10 short sentences (80-110 words), using the grammar point(s) 2 times naturally. ${unit.story || unit.text ? "Cover the SAME topic as the reading described above so students recognize it, but write every sentence yourself in your own words and never reproduce the source text. Follow the READING RULES." : "Choose a topic that fits the unit."} 2 multiple-choice questions in "qs": 4 short Korean options each, "answer" = index 0-3, vary the correct position.
+7. Three steps {"type":"check","say":..,"q_ko":"문제 지시문","q_en":"English sentence with ___ (or empty)","options":["A","B","C","D"],"answer":0-3,"why_ko":"해설 한 문장"} — easy to medium, exam style, mix grammar and expressions.
+8. {"type":"drill","say":..,"base_en":"short model sentence","base_ko":"뜻","swaps":[{"cue_ko":"이 부분을 바꿔서 말해 보세요: ...","answer":"new full English sentence"}]} — 3 swaps.
+9. {"type":"roleplay","say":..,"situation_ko":"상황 설명","lines":[{"who":"Tia","en":..,"ko":..},{"who":"You","hint_ko":"학생이 할 말 힌트(한국어)","answer":"short model English answer"}]} — 4-6 lines alternating, student speaks 2-3 times using today's expressions.
+10. Three steps {"type":"quiz","say":..,"ko":"${ban ? "이 말을 영어로 해 봐" : "이 말을 영어로 해 보세요"}: ...","answer":..,"accept":[other correct answers]} — short sentences.
+11. {"type":"summary","say":..,"points_ko":["핵심 정리 3개"],"key_en":["오늘의 핵심 문장 3개"],"mission_ko":"오늘의 미션 (짧게)"}
+
+` : `Steps, in this exact order:
 1. {"type":"intro","say":..,"title_ko":"오늘의 수업 제목","goals_ko":["오늘 배울 것 1","2","3"],"situation_ko":"이 표현들이 실제로 쓰이는 상황 2-3문장"}
 2. {"type":"dialogue","say":..,"partner":"a friend's English first name","lines":[{"who":"Tia" or the partner name,"en":..,"ko":..}]} — 8-10 lines of ONE natural conversation that follows the DIALOGUE RULES below.
 2b. {"type":"reading","say":..,"title_en":"English title of the passage","title_ko":"제목 뜻","lines":[{"en":..,"ko":..}],"qs":[{"q_ko":"내용 확인 질문 (한국어)","options":["보기1","보기2","보기3","보기4"],"answer":0,"a_ko":"정답 해설 한 줄 (한국어)"}]} — an ORIGINAL reading passage like a textbook 본문: 10-14 sentences at 중${lvl} level, using the grammar point(s) at least 3 times naturally. ${unit.story || unit.text ? "Cover the SAME topic, situations and kind of characters as the reading described above so students recognize it, but write every sentence yourself in your own words and never reproduce the source text. Follow the READING RULES below." : "Choose a topic that fits the unit."} 3 multiple-choice questions in "qs": 4 short Korean options each (one clearly correct from the passage, three plausible but wrong), "answer" = index 0-3 of the correct option, vary the correct position.
@@ -525,7 +553,7 @@ Steps, in this exact order:
 9. Four steps {"type":"quiz","say":..,"ko":"${ban ? "이 말을 영어로 해 봐" : "이 말을 영어로 해 보세요"}: ...","answer":..,"accept":[other correct answers]}
 10. {"type":"summary","say":..,"points_ko":["핵심 정리 4-5개"],"key_en":["오늘의 핵심 문장 3-5개"],"mission_ko":"오늘의 미션 (예: 오늘 표현으로 일기 3문장 쓰기)"}
 
-Return the whole lesson as ONE JSON object: {"title":"Korean lesson title","steps":[...]}`;
+`}Return the whole lesson as ONE JSON object: {"title":"Korean lesson title","steps":[...]}`;
   const getSteps = o => { let st = o && (o.steps ?? (o.lesson && o.lesson.steps) ?? (Array.isArray(o) ? o : null));
     if (typeof st === "string") { try { st = JSON.parse(st); } catch { st = null; } }
     return (Array.isArray(st) ? st : []).filter(x => x && LESSON_TYPES.includes(x.type)).slice(0, 40).map(x => deepClean(x)); };
@@ -545,7 +573,7 @@ Return the whole lesson as ONE JSON object: {"title":"Korean lesson title","step
       intro.teach_ko = ban ? `자, 얘들아 안녕! 오늘은 「${t0}」 단원이야.${g ? ` 오늘 배울 건 ${g}.` : ""} 하나씩 따라오면 시험에서도 자신 있게 쓸 수 있어. 그럼 시작해 보자!`
         : `자, 여러분 안녕하세요! 오늘은 「${t0}」 단원이에요.${g ? ` 오늘 배울 건 ${g}예요.` : ""} 하나씩 따라오면 시험에서도 자신 있게 쓸 수 있어요. 그럼 시작해 볼까요?`; } }
   await fillTeachAll(env, steps, ban, lvl, clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name);
-  const out = { v: 5, tf: 1, dv: 2, rv: 2, title: clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name, steps, m: used, w: why.slice(0, 300) };
+  const out = { v: 5, tf: 1, dv: 2, rv: 2, ...(basic ? { diff: "basic", lw: lengthWarn(steps) } : {}), title: clean((o && (o.title || (o.lesson && o.lesson.title))) || "", 80) || unit.name, steps, m: used, w: why.slice(0, 300) };
   if (env.DATA) await env.DATA.put(key, JSON.stringify(out), { expirationTtl: 60 * 60 * 24 * 120 });
   const res = json(out, 200, cors); res.headers.set("x-lesson", "new"); return res;
 }

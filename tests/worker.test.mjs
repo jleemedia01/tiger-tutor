@@ -14,10 +14,10 @@ const DATA = {
 };
 
 // 가짜 Anthropic: 강의 만들기 요청엔 설명이 빠진 강의를, 설명 채우기 요청엔 설명을 돌려줌
-let aiCalls = 0, lastAI = null;
+let aiCalls = 0, lastAI = null; const aiLog = [];
 globalThis.fetch = async (url, opt) => {
   aiCalls++;
-  const body = JSON.parse(opt.body); lastAI = body;
+  const body = JSON.parse(opt.body); lastAI = body; aiLog.push(body);
   const p = body.messages[0].content;
   if (typeof p === "string" && p.includes("학교 영어 시험을 보고")) {
     const o = { intro_ko: "Ellie 정리", outro_ko: "화이팅", steps: [{ no: "1", teach_ko: "현재완료", tip_ko: "for", ex_en: "I have lived here.", ex_ko: "여기 살아 왔어", q: { q_en: "I ___ lived here.", q_ko: "알맞은 것", options: ["have", "has", "am", "was"], answer: 0, why_ko: "I" } }, { no: "2", teach_ko: "뜻", q: null }] };
@@ -467,6 +467,15 @@ await t("강의: 두 번째 열 때는 저장된 강의 (AI 다시 안 부름)",
   const before = aiCalls;
   const [s] = await call("/lesson", { lvl: 2, tone: "ban", unit: { name: "8과", grammar: "g", ex: ["May I ~?"] } }, tok);
   assert.equal(s, 200); assert.equal(aiCalls, before);
+});
+
+await t("강의 기초 난이도: 따로 저장(표준 강의 그대로), 짧게 쓰라는 규칙·단어 먼저 순서를 보내고 길이 경고(lw)를 남김", async () => {
+  const before = aiCalls; const u = { name: "8과", grammar: "g", ex: ["May I ~?"] };
+  const [s, d] = await call("/lesson", { lvl: 2, tone: "ban", unit: u, diff: "basic" }, tok);
+  assert.equal(s, 200); assert.equal(d.diff, "basic"); assert.ok(Array.isArray(d.lw)); assert.ok(aiCalls > before); // 표준 캐시를 쓰지 않고 새로 만듦
+  const p = aiLog.map(b => b.messages[0].content).reverse().find(c => c.includes("Steps, in this exact order")); assert.match(p, /BASIC-level/); assert.match(p, /at most 14 words/); assert.match(p, /BEFORE the dialogue and reading/);
+  assert.ok(p.indexOf('{"type":"words"') < p.indexOf('{"type":"dialogue"'));
+  const n = aiCalls; const [s2, d2] = await call("/lesson", { lvl: 2, tone: "ban", unit: u }, tok); assert.equal(s2, 200); assert.equal(d2.diff, undefined); assert.equal(aiCalls, n); // 표준은 예전 캐시 그대로
 });
 
 // ---------- KV 한도 초과 대비 ----------
