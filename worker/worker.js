@@ -1213,7 +1213,10 @@ JSON {"answer":"...","handoff":false}`, 600);
       if (req.method === "GET" && new URL(req.url).searchParams.get("limits")) { // 업체 한도 확인(운영자만): ElevenLabs 요금제·사용량 + Anthropic 분당 한도(아주 짧은 호출 1번의 응답 머리글)
         const out = {};
         try { const r = await fetch("https://api.elevenlabs.io/v1/user/subscription", { headers: { "xi-api-key": env.ELEVENLABS_API_KEY || "" } }); const j = await r.json().catch(() => ({}));
-          out.elevenlabs = { status: r.status, tier: j.tier, used: j.character_count, limit: j.character_limit, reset: j.next_character_count_reset_unix, maxConcurrent: r.headers.get("maximum-concurrent-requests") }; } catch (e) { out.elevenlabs = { error: String(e).slice(0, 100) }; }
+          out.elevenlabs = { status: r.status, tier: j.tier, used: j.character_count, limit: j.character_limit, reset: j.next_character_count_reset_unix }; } catch (e) { out.elevenlabs = { error: String(e).slice(0, 100) }; }
+        try { // 요금제를 못 읽어도(키 권한) 아주 짧은 음성 1번의 응답 머리글로 실제 동시 한도를 봄 (글자 2개 정도 비용)
+          const vid = env.VOICE_ID || "UmVsCJauYwXB4cGF0OlH"; const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${vid}?output_format=mp3_22050_32`, { method: "POST", headers: { "xi-api-key": env.ELEVENLABS_API_KEY || "", "content-type": "application/json", accept: "audio/mpeg" }, body: JSON.stringify({ text: "Hi", model_id: env.TTS_MODEL || "eleven_v4" }) });
+          await r.arrayBuffer().catch(() => null); out.elevenlabs.ttsStatus = r.status; out.elevenlabs.maxConcurrent = r.headers.get("maximum-concurrent-requests"); out.elevenlabs.curConcurrent = r.headers.get("current-concurrent-requests"); } catch (e) {}
         try { const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": env.ANTHROPIC_API_KEY || "", "anthropic-version": "2023-06-01", "content-type": "application/json" }, body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 1, messages: [{ role: "user", content: "hi" }] }) });
           const h = k => r.headers.get("anthropic-ratelimit-" + k); out.anthropic = { status: r.status, requestsPerMin: h("requests-limit"), inputTokensPerMin: h("input-tokens-limit"), outputTokensPerMin: h("output-tokens-limit") }; } catch (e) { out.anthropic = { error: String(e).slice(0, 100) }; }
         return json(out, 200, cors); }
