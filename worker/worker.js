@@ -1210,6 +1210,13 @@ JSON {"answer":"...","handoff":false}`, 600);
         const l = await env.DATA.list({ prefix: "audit:", limit: 1000 }); const keys = (l.keys || []).map(k => k.name).filter(k => k.startsWith("audit:")).sort().reverse().slice(0, 100);
         const recs = (await Promise.all(keys.map(k => env.DATA.get(k, "json").catch(() => null)))).filter(Boolean).map(r => ({ ...r, name: r.aid === "main" ? "테스트 학원 (기본)" : (all[r.aid] || {}).name || r.aid }));
         return json({ audit: recs }, 200, cors); }
+      if (req.method === "GET" && new URL(req.url).searchParams.get("limits")) { // 업체 한도 확인(운영자만): ElevenLabs 요금제·사용량 + Anthropic 분당 한도(아주 짧은 호출 1번의 응답 머리글)
+        const out = {};
+        try { const r = await fetch("https://api.elevenlabs.io/v1/user/subscription", { headers: { "xi-api-key": env.ELEVENLABS_API_KEY || "" } }); const j = await r.json().catch(() => ({}));
+          out.elevenlabs = { status: r.status, tier: j.tier, used: j.character_count, limit: j.character_limit, reset: j.next_character_count_reset_unix, maxConcurrent: r.headers.get("maximum-concurrent-requests") }; } catch (e) { out.elevenlabs = { error: String(e).slice(0, 100) }; }
+        try { const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": env.ANTHROPIC_API_KEY || "", "anthropic-version": "2023-06-01", "content-type": "application/json" }, body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 1, messages: [{ role: "user", content: "hi" }] }) });
+          const h = k => r.headers.get("anthropic-ratelimit-" + k); out.anthropic = { status: r.status, requestsPerMin: h("requests-limit"), inputTokensPerMin: h("input-tokens-limit"), outputTokensPerMin: h("output-tokens-limit") }; } catch (e) { out.anthropic = { error: String(e).slice(0, 100) }; }
+        return json(out, 200, cors); }
       const exId = req.method === "GET" ? new URL(req.url).searchParams.get("export") : null;
       if (exId) { // 학원 데이터 내보내기(계약 종료·해지 때 학원에 넘겨줄 JSON). 운영자만, 기록 남김
         if (exId !== "main" && !all[exId]) return json({ error: "academy" }, 404, cors);
