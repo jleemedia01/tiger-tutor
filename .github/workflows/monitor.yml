@@ -10,8 +10,9 @@ jobs:
     steps:
       - name: 학생 화면
         run: |
-          code=$(curl -s -o /dev/null -w "%{http_code}" https://tiger.jleemedia.co.kr/)
-          echo "화면 응답: $code"; [ "$code" = "200" ] || { echo "::error::학생 화면이 열리지 않아요 ($code)"; exit 1; }
+          # 잠깐 끊긴 것으로 헛알림이 가지 않게 10초 간격으로 3번까지 다시 확인
+          for i in 1 2 3; do code=$(curl -s -o /dev/null -w "%{http_code}" "https://tiger.jleemedia.co.kr/?t=$(date +%s)"); echo "화면 응답($i번째): $code"; [ "$code" = "200" ] && break; sleep 10; done
+          [ "$code" = "200" ] || { echo "::error::학생 화면이 열리지 않아요 ($code)"; exit 1; }
       - name: 서버·저장소·오류
         env:
           M: ${{ secrets.ADMIN_CODE }}
