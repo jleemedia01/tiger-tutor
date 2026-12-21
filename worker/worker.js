@@ -1032,7 +1032,7 @@ async function handle(req, env, ctx) {
 
     // ---- 원장님 체험 시작: 로그인 없이 4시간짜리 체험 토큰 ----
     // 원장님 직접 가입(2026-12-21): 학원 이름만 쓰면 바로 선생님 코드·학원 코드가 나옴. 운영자 승인 전에는 '승인 대기'(학생 10명·하루 사용량 적게·30일)
-    if (path === "/join" && req.method === "POST") {
+    if (path === "/signup" && req.method === "POST") {
       if (!env.DATA) return json({ error: "storage" }, 500, cors);
       if (await loginBlocked(env, req)) return json({ error: "blocked", detail: "잠시 뒤 다시 해 주세요" }, 429, cors);
       const b = await req.json().catch(() => ({}));

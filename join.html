@@ -67,7 +67,7 @@ $("go").onclick=async()=>{const name=$("name").value.trim();$("msg").textContent
   if(name.length<2){$("msg").textContent="학원 이름을 2글자 이상 써 주세요.";return}
   if(!$("agree").checked){$("msg").textContent="안내를 읽고 체크해 주세요.";return}
   $("go").disabled=true;$("go").textContent="만드는 중…";
-  try{const r=await post("/join",{name,who:$("who").value.trim(),contact:$("contact").value.trim(),agree:true});const d=await r.json().catch(()=>({}));
+  try{const r=await post("/signup",{name,who:$("who").value.trim(),contact:$("contact").value.trim(),agree:true});const d=await r.json().catch(()=>({}));
     if(!r.ok){$("msg").textContent=d.detail||"가입하지 못했어요. 잠시 뒤 다시 해 주세요.";return}
     R=d;$("tc").textContent=d.teacher;$("ac").textContent=d.access;$("lim").textContent=`${d.until}까지 학생 10명으로 써 볼 수 있어요. 승인되면 정식 한도로 바뀌어요.`;
     try{localStorage.setItem("ttTeacher",d.teacher)}catch(e){}

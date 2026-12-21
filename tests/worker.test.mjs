@@ -491,7 +491,7 @@ await t("반별 강의 난이도: 선생님이 반에 기초를 고르면 그 �
 });
 
 await t("원장님 직접 가입: 학원 이름만으로 코드가 나오고 바로 선생님 화면, 승인 대기(학생 10명), 같은 이름 거절, IP당 하루 3번, 운영자 승인하면 정식 한도", async () => {
-  const J = (b, ip = "7.7.7.7") => w.fetch(new Request("https://x/join", { method: "POST", headers: { "content-type": "application/json", origin: "https://tiger.jleemedia.co.kr", "CF-Connecting-IP": ip }, body: JSON.stringify(b) }), env, { waitUntil() {} }).then(async r => [r.status, await r.json()]);
+  const J = (b, ip = "7.7.7.7") => w.fetch(new Request("https://x/signup", { method: "POST", headers: { "content-type": "application/json", origin: "https://tiger.jleemedia.co.kr", "CF-Connecting-IP": ip }, body: JSON.stringify(b) }), env, { waitUntil() {} }).then(async r => [r.status, await r.json()]);
   assert.equal((await J({ name: "가입학원" }))[0], 400); // 동의 없음
   const [s, d] = await J({ name: "가입학원", who: "김원장", contact: "010", agree: true }); assert.equal(s, 200); assert.match(d.teacher, /^T/); assert.ok(d.access);
   const [s2, c] = await call("/curriculum", null, d.teacher); assert.equal(s2, 200); assert.equal(c.teacher, true);
