@@ -478,6 +478,18 @@ await t("강의 기초 난이도: 따로 저장(표준 강의 그대로), 짧게
   const n = aiCalls; const [s2, d2] = await call("/lesson", { lvl: 2, tone: "ban", unit: u }, tok); assert.equal(s2, 200); assert.equal(d2.diff, undefined); assert.equal(aiCalls, n); // 표준은 예전 캐시 그대로
 });
 
+await t("반별 강의 난이도: 선생님이 반에 기초를 고르면 그 반 학생 /me에 diff=basic, 반 밖 학생은 표준", async () => {
+  const [, L] = await call("/students", null, "JLEET"); const [a1, a2] = L.students.map(x => x.code);
+  const [, G0] = await call("/groups", null, "JLEET"); const keep = (G0.groups || []).map(g => ({ ...g, members: (g.members || []).filter(c => c !== a1) }));
+  assert.equal((await call("/groups", { groups: [...keep, { id: "gdiff", name: "기초반", members: [a1], assign: [], diff: "basic" }] }, "JLEET"))[0], 200);
+  const [, G] = await call("/groups", null, "JLEET"); assert.equal(G.groups.find(g => g.id === "gdiff").diff, "basic");
+  const login = async c => (await call("/login", { academy: "JLEE", student: c, pin: "1234" }))[1] || {};
+  await call("/students", { resetPin: a1 }, "JLEET"); const t1 = (await call("/login", { academy: "JLEE", student: a1, newPin: "1234" }))[1].token; assert.ok(t1);
+  const [, m] = await call("/me", null, t1); assert.equal(m.diff, "basic");
+  assert.equal((await call("/groups", { groups: [...keep, { id: "gdiff", name: "기초반", members: [a1], assign: [], diff: "weird" }] }, "JLEET"))[1].groups.find(g => g.id === "gdiff").diff, "std");
+  assert.equal((await call("/groups", { groups: keep }, "JLEET"))[0], 200);
+});
+
 // ---------- KV 한도 초과 대비 ----------
 await t("저장 한도 초과여도 강의는 열림 (캐시 저장 실패 무시)", async () => {
   const realPut = DATA.put; DATA.put = async k => { if (!String(k).startsWith("sess:")) throw new Error("429 limit"); return realPut(k); };

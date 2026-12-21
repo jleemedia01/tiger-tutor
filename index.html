@@ -568,7 +568,7 @@ body{background:var(--bg);-webkit-font-smoothing:antialiased}
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261221200207";
+const APPV="20261221202310";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 티아가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -826,8 +826,9 @@ function units(keep){const u=$("unit"),l=$("lvl").value;u.textContent="";
   const has=v=>v&&[...u.options].some(o=>o.value===v);const bid=$("book").value;
   const pick=has(keep)?keep:bk?(has(store.get("ellieUnit:"+bid))?store.get("ellieUnit:"+bid):"b:0"):(mine.some(x=>x.id===TCUR)?"t:"+TCUR:"");
   u.value=pick;$("custom").classList.remove("on");setUnit(pick)}
-/* 강의 난이도(2026-12-21 시험 중): 기본은 표준(지금 강의). ?diff=basic 링크로 열면 이 기기는 기초 강의(짧고 쉬운 판)를 받음, ?diff=std로 되돌림 */
-function lessonDiff(){try{const q=new URLSearchParams(location.search).get("diff");if(q==="basic"||q==="std")store.set("ttDiff",q);return store.get("ttDiff")||"std"}catch(e){return "std"}}
+/* 강의 난이도: 선생님이 반마다 고른 값(/me의 diff)을 따름. ?diff=basic·?diff=std 링크로 연 기기는 그 값이 우선(시험·비교용) */
+let srvDiff="std";
+function lessonDiff(){try{const q=new URLSearchParams(location.search).get("diff");if(q==="basic"||q==="std")store.set("ttDiff",q);return store.get("ttDiff")||srvDiff||"std"}catch(e){return srvDiff||"std"}}
 function setUnit(v){usedSet=new Set();$("custom").classList.toggle("on",v==="custom");
   if(v==="custom"){try{const s=JSON.parse(store.get("ellieCur")||"null");if(s){$("cName").value=s.name;$("cEx").value=s.ex.join("\n")}}catch(_){}cur=null}
   else if(v.startsWith("t:")){const x=TU.find(y=>"t:"+y.id===v);cur=x?{name:x.name,ex:x.ex||[],exs:x.exs||[],words:x.words||[],text:x.text||"",grammar:x.grammar||"",gex:x.gex||"",func:x.func||""}:null}
@@ -1153,7 +1154,7 @@ async function whoAmI(){const c=$("code").value.trim();if(!API||!c){meReadyRes()
       if(d.lvl&&$("lvl").value!==String(d.lvl)){$("lvl").value=String(d.lvl);books();units()}
       /* 선생님이 정한 학년으로 고정 (티아가 그 학년 수준으로 말함) */
       if(d.role==="student"&&d.lvl){$("lvl").disabled=true;$("lvl").title="선생님이 정한 학년이에요"}else $("lvl").disabled=false}
-    srvResume=d.resume||null;drawTasks(d.tasks);drawPerf(d.perf)}catch(e){}finally{meReadyRes()}}
+    srvResume=d.resume||null;srvDiff=d.diff==="basic"?"basic":"std";drawTasks(d.tasks);drawPerf(d.perf)}catch(e){}finally{meReadyRes()}}
 let codeT=0,lastCode="";function applyCode(){const v=$("code").value.trim().toUpperCase();if(!v||v===lastCode)return;lastCode=v;store.set("ellieCode",v);whoAmI();loadCur()}
 $("code").addEventListener("change",()=>{$("code").value=$("code").value.trim().toUpperCase();applyCode()});
 $("code").addEventListener("input",()=>{clearTimeout(codeT);codeT=setTimeout(applyCode,700)});

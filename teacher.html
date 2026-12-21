@@ -234,7 +234,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#7b3044;box-sh
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261220231534";
+const APPV="20261221202310";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -359,6 +359,9 @@ function drawGroups(){const nb=$("gNew");nb.textContent="";const ni=el("input",{
   GR.forEach(g=>{const card=el("section",{className:"ssec"});
     const head=el("div",{className:"row"}),gn=el("input",{value:g.name,maxLength:30,style:"flex:1;font-weight:800"});gn.onchange=()=>{g.name=gn.value.trim()||g.name;saveGroups()};
     const dl=el("button",{type:"button",textContent:"반 삭제",className:"danger"});let ar=false;dl.onclick=()=>{if(!ar){ar=true;dl.textContent="한 번 더 누르면 삭제";setTimeout(()=>{ar=false;dl.textContent="반 삭제"},4000);return}GR=GR.filter(x=>x!==g);saveGroups("반을 삭제했어요.")};head.append(gn,dl);card.append(head);
+    {const dr=el("div",{className:"row",style:"align-items:center;gap:8px;margin:6px 0"});const ds=el("select");[["std","표준 (자세한 강의, 약 20분)"],["basic","기초 (짧고 쉬운 강의, 약 15분)"]].forEach(([v,t])=>ds.append(el("option",{value:v,textContent:t})));ds.value=g.diff==="basic"?"basic":"std";
+      ds.onchange=()=>{g.diff=ds.value;saveGroups(ds.value==="basic"?"이 반은 기초 강의를 받아요. 단어·표현을 먼저 배우고 문장이 짧아요. 단원마다 처음 열 때 1~2분 걸려요.":"이 반은 표준 강의를 받아요.")};
+      dr.append(el("span",{className:"note",textContent:"📘 강의 난이도"}),ds);card.append(dr)}
     const mem=el("details");mem.append(el("summary",{textContent:`👥 학생 ${g.members.filter(nm).length}명 (눌러서 고르기)`}));
     const ml=el("div",{style:"display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0"});STU.forEach(x=>{const lb=el("label",{style:"display:flex;gap:4px;align-items:center"}),cb=el("input",{type:"checkbox",checked:g.members.includes(x.code)});cb.onchange=()=>{g.members=cb.checked?[...new Set([...g.members,x.code])]:g.members.filter(c=>c!==x.code)};lb.append(cb,x.name);ml.append(lb)});
     const sv=el("button",{type:"button",className:"blue",textContent:"학생 저장"});sv.onclick=()=>saveGroups("학생을 저장했어요.");mem.append(ml,sv);card.append(mem);

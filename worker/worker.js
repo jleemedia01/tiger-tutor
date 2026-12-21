@@ -835,6 +835,8 @@ function sanitizeGroups(inp, old, valid) {
     perf: (Array.isArray(g.perf) ? g.perf : []).slice(0, 6).map((p, k) => ({
       id: clean(p.id || "p" + Date.now().toString(36) + k, 24).replace(/[^A-Za-z0-9_-]/g, "") || "p" + k, title: clean(p.title, 40).trim(), conds: clean(p.conds, 400).trim(),
       qs: (Array.isArray(p.qs) ? p.qs : []).map(x => clean(x, 200).trim()).filter(Boolean).slice(0, 5), due: validDay(p.due) ? p.due : "" })).filter(p => p.title && p.qs.length),
+    // 강의 난이도(반마다 선생님이 고름): "basic"=기초(짧고 쉬운 판), 그 밖=표준
+    diff: g.diff === "basic" ? "basic" : "std",
     // 수업 시간표(출석·지각 판단용): 요일(0=일~6=토) + 시작 시각 + 지각 기준 분
     sched: g.sched && typeof g.sched === "object" ? { days: [...new Set((Array.isArray(g.sched.days) ? g.sched.days : []).map(Number).filter(d => d >= 0 && d <= 6))].sort(), start: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(g.sched.start || "")) ? g.sched.start : "", grace: Math.max(0, Math.min(60, Math.floor(+g.sched.grace) || 5)) } : (old || []).find(o => o.id === g.id)?.sched || null }));
 }
@@ -1189,8 +1191,8 @@ JSON {"answer":"...","handoff":false}`, 600);
 
     if (role === "demo" && path === "/me") return json({ role: "demo", academy: "", name: "체험", lvl: 2, resume: null, tasks: [] }, 200, cors);
     if (role === "demo" && path === "/curriculum" && req.method === "GET") { const { lvl, ...u } = DEMO_UNIT; return json({ title: "체험", book: "", units: [{ ...u, lvl }], current: "demo1", teacher: false, academy: "" }, 200, cors); }
-    if (path === "/me") { let resume = null, tasks = [], perf = []; if (student && env.DATA) { const s0 = await env.DATA.get("stats:" + student, "json"); resume = (s0 && s0.resume) || null; if (env.DATA) { const gs = await getGroups(env, aid).catch(() => []); tasks = await myTasks(env, aid, student, s0 || {}, gs).catch(() => []); perf = myPerf(gs, student, s0 || {}); } }
-      return json({ role: isAdmin ? "admin" : role, academy: await academyName(env, aid, acad), name: sInfo ? sInfo.name : "", lvl: sInfo ? sInfo.lvl || 0 : 0, resume, tasks, perf }, 200, cors); }
+    if (path === "/me") { let resume = null, tasks = [], perf = [], diff = "std"; if (student && env.DATA) { const s0 = await env.DATA.get("stats:" + student, "json"); resume = (s0 && s0.resume) || null; if (env.DATA) { const gs = await getGroups(env, aid).catch(() => []); tasks = await myTasks(env, aid, student, s0 || {}, gs).catch(() => []); perf = myPerf(gs, student, s0 || {}); const mg = gs.find(g => (g.members || []).includes(student)); diff = mg && mg.diff === "basic" ? "basic" : "std"; } }
+      return json({ role: isAdmin ? "admin" : role, academy: await academyName(env, aid, acad), name: sInfo ? sInfo.name : "", lvl: sInfo ? sInfo.lvl || 0 : 0, resume, tasks, perf, diff }, 200, cors); }
 
     // ---- 운영자: 학원 관리 ----
     if (path === "/admin") {
