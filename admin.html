@@ -59,13 +59,14 @@ h2{font:400 22px Jua,sans-serif;margin:0 0 8px}
       <p class="note">한도 0은 제한 없음. 대화 한도는 티아와 주고받은 대화와 채점 횟수를 합친 수예요.</p>
     </div>
     <div class="row" style="align-items:center"><p class="note" id="sum" style="flex:3"></p><button id="csv" style="flex:0 0 auto">📥 지표 CSV</button></div>
+    <div class="row" style="align-items:center;margin-top:6px"><button id="lim" style="flex:0 0 auto">🔎 업체 한도 확인</button><p class="note" id="limOut" style="flex:3;white-space:pre-line"></p></div>
     <div class="grid" id="list"></div>
   </div>
 </main>
 <script src="config.js?v=3"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261220231534";
+const APPV="20261221210346";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -143,6 +144,9 @@ function draw(d){LAST=d;const box=$("list");box.textContent="";let tot={};
     box.append(c)});
   $("sum").textContent=`${d.month} 전체: `+(Object.entries(tot).map(([k,v])=>`${K[k]||k} ${v}`).join(" · ")||"사용 없음")}
 $("csv").onclick=()=>LAST&&csv(LAST);
+$("lim").onclick=async()=>{const o=$("limOut");o.textContent="확인 중…";try{const r=await apiFetch("/admin-data?limits=1",{headers:H()});const d=await r.json();const e=d.elevenlabs||{},a=d.anthropic||{};
+  const CC={free:2,starter:3,creator:5,pro:10,scale:15,business:15};const t=String(e.tier||"").toLowerCase();
+  o.textContent=`ElevenLabs 요금제: ${e.tier||"알 수 없음"}${CC[t]?` → 티아 목소리 동시 ${CC[t]}개`:""}${e.limit?`\n이번 달 글자: ${(+e.used||0).toLocaleString()} / ${(+e.limit).toLocaleString()}`:""}\nAnthropic 분당 한도: 요청 ${a.requestsPerMin||"?"}번 · 입력 토큰 ${a.inputTokensPerMin||"?"} · 출력 토큰 ${a.outputTokensPerMin||"?"}`}catch(x){o.textContent="확인하지 못했어요."}};
 $("go").onclick=()=>call();$("code").addEventListener("keydown",e=>{if(e.key==="Enter")call()});
 $("add").onclick=()=>{const name=$("nName").value.trim();if(!name){alert("학원 이름을 넣어 주세요");return}
   call({add:{name,until:$("nUntil").value,maxStudents:+$("nMax").value,daily:+$("nDaily").value,perStudent:+$("nPer").value,memo:$("nMemo").value}});$("nName").value="";$("nMemo").value=""};
