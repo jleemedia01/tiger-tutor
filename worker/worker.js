@@ -168,18 +168,13 @@ async function addAlert(env, aid, a) {
   L.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), read: false, ...a });
   await env.DATA.put(key, JSON.stringify(L.slice(0, 200)));
 }
-async function chat(b, env, cors, ctx, student, who) {
-  const r = await upFetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: 700,
-      tools: [REPLY_TOOL], tool_choice: { type: "tool", name: "reply" },
-      messages: [{ role: "user", content: buildPrompt(b) + "\n\nAnswer by calling the reply tool." }] }),
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) return json({ error: "claude", detail: j?.error?.message || r.status }, 502, cors);
-  const tool = (j.content || []).find(c => c.type === "tool_use");
-  const out = tool && tool.input && tool.input.voice ? parseReply(JSON.stringify(tool.input)) : parseReply((j.content || []).map(c => c.text || "").join(""));
+const chatBody = (b, env, stream) => JSON.stringify({ model: env.CLAUDE_MODEL || "claude-haiku-5-5", max_tokens: 700, ...(stream ? { stream: true } : {}),
+  tools: [stream ? { ...REPLY_TOOL, eager_input_streaming: true } : REPLY_TOOL], tool_choice: { type: "tool", name: "reply" },
+  messages: [{ role: "user", content: buildPrompt(b) + "\n\nAnswer by calling the reply tool." }] });
+const chatCall = (b, env, stream) => upFetch("https://api.anthropic.com/v1/messages", { method: "POST",
+  headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" }, body: chatBody(b, env, stream) });
+// 답을 다 받은 뒤: 기록·선생님 알림을 남기고 학생에게 보낼 내용만 돌려줌
+function chatDone(out, b, env, ctx, student, who) {
   if (student && env.DATA && ctx) ctx.waitUntil(recordStats(env, student, b, out).catch(() => {}));
   if (env.DATA && ctx && who && ["bad", "counsel", "safety"].includes(out.flag)) {
     const said = [...(Array.isArray(b.hist) ? b.hist : [])].reverse().find(h => h.r === "Student")?.t || "";
@@ -187,7 +182,51 @@ async function chat(b, env, cors, ctx, student, who) {
   }
   const { risk, alert_ko, ...pub0 } = out; const pub = tiaFix(pub0);
   if (typeof b._freeUsed === "number") pub.freeLeft = Math.max(0, freeMax(env) - b._freeUsed - freeSec(b, out)); // 자유 대화 남은 초
-  return json(pub, 200, cors);
+  return pub;
+}
+async function chat(b, env, cors, ctx, student, who, say) {
+  if (b.stream) return chatStream(b, env, cors, ctx, student, who, say);
+  const r = await chatCall(b, env, false);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) return json({ error: "claude", detail: j?.error?.message || r.status }, 502, cors);
+  const tool = (j.content || []).find(c => c.type === "tool_use");
+  const out = tool && tool.input && tool.input.voice ? parseReply(JSON.stringify(tool.input)) : parseReply((j.content || []).map(c => c.text || "").join(""));
+  return json(chatDone(out, b, env, ctx, student, who), 200, cors);
+}
+// 만들어지는 중인 JSON에서 티아 대사(voice)만 꺼냄. done = 대사가 끝까지 나왔는지
+function partialVoice(raw) {
+  const m = raw.match(/"voice"\s*:\s*"((?:[^"\\]|\\.)*)("?)/); if (!m) return { v: "", done: false };
+  let t = m[1].replace(/\\u[0-9a-fA-F]{0,3}$/, ""); try { return { v: JSON.parse('"' + t + '"'), done: !!m[2] }; } catch { return { v: "", done: false }; }
+}
+const b64 = buf => { const u = new Uint8Array(buf); let o = ""; for (let i = 0; i < u.length; i += 8192) o += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(o); };
+/* 빠른 대화: 티아의 첫 문장이 나오면 나머지(고칠 문장 등)를 기다리지 않고 바로 목소리를 만들기 시작한다.
+   한 줄에 JSON 하나씩: {done:{…답 전체}} · {part:0,text,audio}(첫 문장) · {part:1,text,audio}(나머지). say = 목소리 만들기 함수(없으면 글만) */
+async function chatStream(b, env, cors, ctx, student, who, say) {
+  const r = await chatCall(b, env, true);
+  if (!r.ok) { const j = await r.json().catch(() => ({})); return json({ error: "claude", detail: j?.error?.message || r.status }, 502, cors); }
+  const { readable, writable } = new TransformStream(); const w = writable.getWriter(), enc = new TextEncoder();
+  const send = o => w.write(enc.encode(JSON.stringify(o) + "\n")).catch(() => {});
+  const work = (async () => {
+    send({ pad: " ".repeat(600) }); // 사파리가 처음 몇백 글자를 모아 두지 않게
+    const jobs = []; const voice = (part, text) => { if (say && b.speak) jobs.push(say(text).then(a => send(a ? { part, text, audio: b64(a) } : { part, text, audio: "" })).catch(() => send({ part, text, audio: "" }))); };
+    let raw = "", txt = "", first = "", rest = false;
+    const look = end => { if (rest) return; const { v: v0, done } = partialVoice(raw); if (!v0) return; const v = tiaFix(v0).trim();
+      if (!first) { const m = v.match(/^(.{12,}?[.!?])\s+\S[\s\S]{8,}/); if (m) { first = m[1]; voice(0, first); } else if (done || end) { first = v; rest = true; voice(0, v); return; } }
+      if (first && (done || end)) { rest = true; const t = v.startsWith(first) ? v.slice(first.length).trim() : ""; if (t) voice(1, t); } };
+    try {
+      const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "", bad = "";
+      for (;;) { const { value, done } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true }); let i;
+        while ((i = buf.indexOf("\n")) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!l.startsWith("data:")) continue; let e; try { e = JSON.parse(l.slice(5)); } catch { continue; }
+          if (e.type === "error") bad = e.error?.message || "stream"; const d = e.delta || {}; if (d.type === "input_json_delta") { raw += d.partial_json || ""; look(false); } else if (d.type === "text_delta") txt += d.text || ""; } }
+      if (!raw && !txt) throw new Error(bad || "empty");
+      const out = parseReply(raw || txt); if (raw) look(true);
+      send({ done: chatDone(out, b, env, ctx, student, who) });
+      await Promise.all(jobs);
+    } catch (e) { noteErr(env, ctx, "/chat", e && e.message); send({ error: "claude" }); await Promise.all(jobs); }
+    await w.close().catch(() => {});
+  })();
+  ctx.waitUntil(work);
+  return new Response(readable, { headers: { ...cors, "content-type": "application/x-ndjson; charset=utf-8", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "no-store, no-transform" } });
 }
 
 // Claude 답에서 JSON만 꺼내기. ```json 감싸기나 중간 잘림이 있어도 티아 대사는 살린다
@@ -242,7 +281,8 @@ async function typecast(text, env) {
   if (env.DATA && buf.byteLength < 20_000_000) await env.DATA.put(key, buf, { expirationTtl: 60 * 60 * 24 * 120 });
   return buf;
 }
-async function tts(b, env, cors) {
+async function tts(b, env, cors, ctx) {
+  const later = p => { p = p.catch(() => {}); return ctx ? ctx.waitUntil(p) : p; }; // 저장이 끝나길 기다리지 않고 소리부터 보냄
   const text = String(b.text || "").slice(0, 700);
   if (!text.trim()) return json({ error: "empty" }, 400, cors);
   const ko = !b.voice && (b.lang === "ko" || isKorean(text)); // 한국어 설명은 영어 표현이 많이 섞여도 티아 한국어 목소리로
@@ -260,7 +300,7 @@ async function tts(b, env, cors) {
       const r = await upFetch(`https://api.elevenlabs.io/v1/text-to-speech/${kv}?output_format=mp3_44100_128`, { method: "POST",
         headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "content-type": "application/json", accept: "audio/mpeg" },
         body: JSON.stringify({ text: t, model_id: env.KO_MODEL || "eleven_v4", language_code: "ko", voice_settings: { stability: 0.5, similarity_boost: 0.8 } }) });
-      if (r.ok) { buf = await r.arrayBuffer(); if (env.DATA) await env.DATA.put(ck, buf, { expirationTtl: 60 * 60 * 24 * 120 }); }
+      if (r.ok) { buf = await r.arrayBuffer(); if (env.DATA) await later(env.DATA.put(ck, buf, { expirationTtl: 60 * 60 * 24 * 120 })); }
       else { cors = { ...cors, "x-tts-err": ("ko " + r.status + " " + (await r.text())).slice(0, 150), "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") };
         // 일레븐랩스가 바쁘거나 실패하면 타입캐스트 한국어 목소리로 대신 (키가 있을 때)
         if (env.TYPECAST_API_KEY && env.KO_ENGINE !== "typecast") { try { const tb = await typecast(t, env); return new Response(tb, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": "typecast-fallback" } }); } catch (e) {} } }
@@ -268,7 +308,7 @@ async function tts(b, env, cors) {
     if (buf) return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": hitKo ? "cache" : "eleven-ko", "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") } });
   }
   const voice = /^[A-Za-z0-9]{10,40}$/.test(b.voice || "") ? b.voice : (env.VOICE_ID || "21m00Tcm4TlvDq8ikWAM");
-  const call = model => upFetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_128`, {
+  const call = model => upFetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=${b.fast ? "mp3_44100_64" : "mp3_44100_128"}`, {
     method: "POST",
     headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "content-type": "application/json", accept: "audio/mpeg" },
     body: JSON.stringify({ text, model_id: model, voice_settings: { stability: 0.4, similarity_boost: 0.8 } }),
@@ -285,7 +325,7 @@ async function tts(b, env, cors) {
   if (!r.ok && base !== "eleven_v3") { r = await call("eleven_v3"); used = "eleven_v3"; }
   if (!r.ok) return json({ error: "tts", detail: (await r.text()).slice(0, 300) }, 502, cors);
   const buf = await r.arrayBuffer();
-  if (env.DATA && used === want) await env.DATA.put(ek, buf, { expirationTtl: 60 * 60 * 24 * 120 });
+  if (env.DATA && used === want) await later(env.DATA.put(ek, buf, { expirationTtl: 60 * 60 * 24 * 120 }));
   return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts-model": used, "access-control-expose-headers": [...TTS_DEBUG_HEADERS, "x-tts-model"].join(",") } });
 }
 
@@ -1188,14 +1228,15 @@ JSON {"answer":"...","handoff":false}`, 600);
     else if (ACCESS && code === ACCESS) role = "guest";
     let academies = null;
     if (!role && code) {
+      const isS = /^S[A-Z0-9]{24}$/.test(code) && env.DATA, ssP = isS ? env.DATA.get("sess:" + code, "json") : null; if (ssP) ssP.catch(() => {}); // 학원 목록과 접속 토큰을 같이 읽음
       academies = await getAcademies(env);
       for (const [id, a] of Object.entries(academies)) {
         if (a.teacher === code) { aid = id; role = "teacher"; acad = a; break; }
         if (a.access === code) { aid = id; role = "guest"; acad = a; break; }
       }
       // 학생은 로그인으로 받은 접속 토큰(S…)으로만 들어옴 (학생 코드만으로는 안 됨)
-      if (!role && /^S[A-Z0-9]{24}$/.test(code) && env.DATA) {
-        const ss = await env.DATA.get("sess:" + code, "json");
+      if (!role && isS) {
+        const ss = await ssP;
         if (ss && (ss.aid === "main" || academies[ss.aid])) { const st = await getStudents(env, ss.aid);
           if (st[ss.code] && !st[ss.code].left) { aid = ss.aid; acad = ss.aid === "main" ? null : academies[ss.aid]; role = "student"; student = ss.code; sInfo = st[ss.code]; } }
       }
@@ -1629,8 +1670,11 @@ JSON만 출력:
       if (used >= freeMax(env)) return json({ error: "limit", free: true, detail: b.tone === "ban" ? `오늘 자유 대화 ${Math.round(freeMax(env) / 60)}분을 다 했어! 교과서 수업은 계속할 수 있어. 내일 또 얘기하자!` : `오늘 자유 대화 ${Math.round(freeMax(env) / 60)}분을 다 했어요! 교과서 수업은 계속할 수 있어요. 내일 또 얘기해요!` }, 429, cors);
       b._freeUsed = used; }
     if (path === "/chat" && role === "student" && sInfo && [1, 2, 3].includes(+sInfo.lvl)) b.lvl = +sInfo.lvl; // 학생이 고른 학년보다 선생님이 정한 학년이 우선
-    if (path === "/chat") { const g = await dgate("chat"); if (g) return g; count("chat"); return chat(b, env, cors, ctx, student, role === "demo" ? null : { aid, name: sInfo ? sInfo.name : "" }); }
-    if (path === "/tts") { const g = await dgate("tts", "check"); if (g) return g; const r = await tts(b, env, cors); if (r.headers.get("x-tts") !== "cache") { count("tts"); if (role === "demo") await demoTake(env, code, "tts", "mark"); } return r; }
+    if (path === "/chat") { const g = await dgate("chat"); if (g) return g; count("chat"); 
+      const say = async text => { if (await dgate("tts", "check")) return null; const r = await tts({ text, fast: true }, env, cors, ctx); if (!r.ok) return null;
+        if (r.headers.get("x-tts") !== "cache") { count("tts"); if (role === "demo") await demoTake(env, code, "tts", "mark"); } return r.arrayBuffer(); };
+      return chat(b, env, cors, ctx, student, role === "demo" ? null : { aid, name: sInfo ? sInfo.name : "" }, say); }
+    if (path === "/tts") { const g = await dgate("tts", "check"); if (g) return g; const r = await tts(b, env, cors, ctx); if (r.headers.get("x-tts") !== "cache") { count("tts"); if (role === "demo") await demoTake(env, code, "tts", "mark"); } return r; }
     if (path === "/translate") { const g = await dgate("translate"); if (g) return g; count("translate"); return translate(b, env, cors); }
     if (path === "/lesson") { let bb = b; if (role === "demo") { const g = await dgate("lesson", "check"); if (g) return g; bb = { lvl: 2, tone: "jon", unit: DEMO_UNIT }; } // 체험은 샘플 단원 하나만 (한 번 만들면 저장해 모두가 재사용)
       let r = await lesson(bb, env, cors); if (r.ok && /json/.test(r.headers.get("content-type") || "")) { const h = new Headers(r.headers); const j = tiaFix(await r.json()); r = new Response(JSON.stringify(j), { status: r.status, headers: h }); }

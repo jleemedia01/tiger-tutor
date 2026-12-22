@@ -773,4 +773,20 @@ await t("AI·음성 업체가 바쁘면(429·529) 잠깐 쉬고 다시 시도, �
   assert.ok(h.busy && h.busy.day >= 2, JSON.stringify(h.busy));
 });
 
+await t("빠른 대화: 첫 문장·나머지 목소리와 답 전체를 한 줄씩 보내고, 위험 발언 알림도 그대로", async () => {
+  const real = globalThis.fetch; const said = [];
+  const mk = o => { const j = JSON.stringify(o); const ev = []; for (let i = 0; i < j.length; i += 7) ev.push("data: " + JSON.stringify({ type: "content_block_delta", delta: { type: "input_json_delta", partial_json: j.slice(i, i + 7) } }) + "\n\n"); return new Response(ev.join("")); };
+  let o = { voice: "[excited] Wow, that is \"so\" cool! What did you do there?", fix: { better: "I went.", why: "과거" }, cheer: "좋아", flag: "" };
+  globalThis.fetch = async (u, q) => { const b = JSON.parse(q.body); if (/elevenlabs/.test(u)) { said.push(b.text); return new Response(new Uint8Array([1, 2, 3])); } assert.equal(b.stream, true); return o ? mk(o) : new Response("data: {\"type\":\"error\"}\n\n"); };
+  const go = async sp => { const r = await w.fetch(new Request("https://x/chat", { method: "POST", headers: { "content-type": "application/json", origin: "https://tiger.jleemedia.co.kr", "X-Access-Code": tok }, body: JSON.stringify({ stream: true, speak: sp, lvl: 2, topic: "food", hist: [{ r: "Student", t: "I go there" }] }) }), env, { waitUntil(p) { pend.push(Promise.resolve(p).catch(() => {})); } });
+    const L = (await r.text()).trim().split("\n").map(x => JSON.parse(x)); await Promise.all(pend.splice(0)); return [r, L]; };
+  let [r, L] = await go(true); assert.match(r.headers.get("content-type"), /ndjson/);
+  assert.equal(L.find(x => x.done).done.fix.better, "I went."); assert.deepEqual(said, ['[excited] Wow, that is "so" cool!', "What did you do there?"]);
+  assert.equal(L.find(x => x.part === 0).audio, "AQID"); assert.equal(L.find(x => x.part === 1).text, "What did you do there?");
+  said.length = 0; [r, L] = await go(false); assert.equal(said.length, 0); assert.ok(L.find(x => x.done));
+  o = { voice: "말해 줘서 고마워.", flag: "safety", risk: "high", alert_ko: "비밀" }; [r, L] = await go(false); const d = L.find(x => x.done).done; assert.equal(d.flag, "safety"); assert.ok(!("alert_ko" in d));
+  o = null; [r, L] = await go(true); assert.ok(L.find(x => x.error));
+  globalThis.fetch = real;
+});
+
 console.log(`\n${passed}개 통과${process.exitCode ? " (실패 있음)" : ""}`);
