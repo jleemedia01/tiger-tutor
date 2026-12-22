@@ -1300,7 +1300,7 @@ function recordSpeech(btn,hint,idleMs){return new Promise(async(resolve,reject)=
   try{srcN=c.createMediaStreamSource(stream);an2=c.createAnalyser();an2.fftSize=1024;srcN.connect(an2)}catch(e){}
   const buf2=new Uint8Array(1024);/* 티아 말풍선은 학생이 실제로 말을 시작할 때까지 그대로 둠 → 말소리가 들리면 그때 내 캐릭터로 바뀜 */if(!lessonSlot())stageView();const keepSay=[...say.childNodes].map(n=>n.cloneNode(true));let meOn=false;const back=()=>{if(meOn){meTalk(false);say.replaceChildren(...keepSay)}};
   /* 말이 끝났는지: 고정 크기(.035)만 보면 TV·교실 소음이 계속 넘어서 녹음이 안 끝남 → 이번 녹음에서 가장 컸던 소리·바닥 소음과 비교해 확실히 작아지면 끝난 것으로 봄 */
-  let peak=0,floor=1,sm=0,top=0,talkN=0;const quiet=()=>btn===mic&&talkN>=20?1200:1800;/* 대화에서는 1초 넘게 말했으면 1.2초만 조용해도 보냄(답이 빨라짐). 짧게 "음…" 하고 멈춘 때와 따라 읽기는 1.8초 */
+  let peak=0,floor=1,sm=0,top=0,talkN=0;const quiet=()=>btn===mic&&talkN>=20?1500:1800;/* 대화에서는 1초 넘게 말했으면 1.5초만 조용해도 보냄(답이 빨라짐). 짧게 "음…" 하고 멈춘 때와 따라 읽기는 1.8초 */
   const watch=()=>{if(!R||R.mr!==mr||mr.state!=="recording")return clearInterval(wt);const now=performance.now();
     if(an2){an2.getByteTimeDomainData(buf2);let q=0;for(const x of buf2){const d=(x-128)/128;q+=d*d}const rms=Math.sqrt(q/buf2.length);top=Math.max(top,rms);sm=sm*.6+rms*.4;peak=Math.max(peak*.998,sm);if(now-t0>300)floor=Math.min(floor*1.002,sm);
       if(rms>.035&&!meOn&&(meOn=meTalk(true))){say.textContent=K("듣고 있어요. 다 말했으면 🎤","듣고 있어. 다 말했으면 🎤");say.dataset.v=""}if(meOn)micLv=rms<.03?0:Math.min(1,rms*4);
