@@ -781,7 +781,7 @@ await t("빠른 대화: 첫 문장·나머지 목소리와 답 전체를 한 줄
   const go = async sp => { const r = await w.fetch(new Request("https://x/chat", { method: "POST", headers: { "content-type": "application/json", origin: "https://tiger.jleemedia.co.kr", "X-Access-Code": tok }, body: JSON.stringify({ stream: true, speak: sp, lvl: 2, topic: "food", hist: [{ r: "Student", t: "I go there" }] }) }), env, { waitUntil(p) { pend.push(Promise.resolve(p).catch(() => {})); } });
     const L = (await r.text()).trim().split("\n").map(x => JSON.parse(x)); await Promise.all(pend.splice(0)); return [r, L]; };
   let [r, L] = await go(true); assert.match(r.headers.get("content-type"), /ndjson/);
-  assert.equal(L.find(x => x.done).done.fix.better, "I went."); assert.deepEqual(said, ['[excited] Wow, that is "so" cool!', "What did you do there?"]);
+  assert.equal(L.find(x => x.done).done.fix.better, "I went."); assert.deepEqual(said, ['Wow, that is "so" cool!', "What did you do there?"]);
   assert.equal(L.find(x => x.part === 0).audio, "AQID"); assert.equal(L.find(x => x.part === 1).text, "What did you do there?");
   said.length = 0; [r, L] = await go(false); assert.equal(said.length, 0); assert.ok(L.find(x => x.done));
   o = { voice: "말해 줘서 고마워.", flag: "safety", risk: "high", alert_ko: "비밀" }; [r, L] = await go(false); const d = L.find(x => x.done).done; assert.equal(d.flag, "safety"); assert.ok(!("alert_ko" in d));

@@ -208,7 +208,7 @@ async function chatStream(b, env, cors, ctx, student, who, say) {
   const send = o => w.write(enc.encode(JSON.stringify(o) + "\n")).catch(() => {});
   const work = (async () => {
     send({ pad: " ".repeat(600) }); // 사파리가 처음 몇백 글자를 모아 두지 않게
-    const jobs = []; const voice = (part, text) => { if (say && b.speak) jobs.push(say(text).then(a => send(a ? { part, text, audio: b64(a) } : { part, text, audio: "" })).catch(() => send({ part, text, audio: "" }))); };
+    const jobs = []; const voice = (part, text) => { if (say && b.speak) jobs.push(say(text, part).then(a => send(a ? { part, text, audio: b64(a) } : { part, text, audio: "" })).catch(() => send({ part, text, audio: "" }))); };
     let raw = "", txt = "", first = "", rest = false;
     const look = end => { if (rest) return; const { v: v0, done } = partialVoice(raw); if (!v0) return; const v = tiaFix(v0).trim();
       if (!first) { const m = v.match(/^(.{12,}?[.!?])\s+\S[\s\S]{8,}/); if (m) { first = m[1]; voice(0, first); } else if (done || end) { first = v; rest = true; voice(0, v); return; } }
@@ -281,7 +281,8 @@ async function typecast(text, env) {
   if (env.DATA && buf.byteLength < 20_000_000) await env.DATA.put(key, buf, { expirationTtl: 60 * 60 * 24 * 120 });
   return buf;
 }
-async function tts(b, env, cors, ctx) {
+// opt.quick = 대화 첫 문장용 가장 빠른 모델(감정 표시는 못 읽어서 뺌), opt.fresh = 방금 만든 문장이라 저장된 음성을 찾아보지 않음
+async function tts(b, env, cors, ctx, opt = {}) {
   const later = p => { p = p.catch(() => {}); return ctx ? ctx.waitUntil(p) : p; }; // 저장이 끝나길 기다리지 않고 소리부터 보냄
   const text = String(b.text || "").slice(0, 700);
   if (!text.trim()) return json({ error: "empty" }, 400, cors);
@@ -308,24 +309,25 @@ async function tts(b, env, cors, ctx) {
     if (buf) return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": hitKo ? "cache" : "eleven-ko", "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") } });
   }
   const voice = /^[A-Za-z0-9]{10,40}$/.test(b.voice || "") ? b.voice : (env.VOICE_ID || "21m00Tcm4TlvDq8ikWAM");
+  const QUICK = env.TTS_QUICK_MODEL || "eleven_flash_v2_5", quick = opt.quick && stripTags(text);
   const call = model => upFetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=${b.fast ? "mp3_44100_64" : "mp3_44100_128"}`, {
     method: "POST",
     headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "content-type": "application/json", accept: "audio/mpeg" },
-    body: JSON.stringify({ text, model_id: model, voice_settings: { stability: 0.4, similarity_boost: 0.8 } }),
+    body: JSON.stringify({ text: model === QUICK && quick ? quick : text, model_id: model, voice_settings: { stability: 0.4, similarity_boost: 0.8 } }),
   });
   // 모델: 기본(고품질) / fast(자유 대화용 빠른 모델, 절반 값) / 연습 서버에서만 비교용으로 직접 지정
   const base = env.TTS_MODEL || "eleven_v4", FAST = env.TTS_FAST_MODEL || "eleven_v4_turbo";
-  const want = env.STAGING && ["eleven_v4", "eleven_v4_turbo", "eleven_flash_v2_5", "eleven_v3"].includes(b.model) ? b.model : (b.fast ? FAST : base);
+  const want = env.STAGING && ["eleven_v4", "eleven_v4_turbo", "eleven_flash_v2_5", "eleven_v3"].includes(b.model) ? b.model : (quick ? QUICK : b.fast ? FAST : base);
   // 한 번 만든 음성은 서버(KV)에 저장해 두고 다시 쓴다 → 같은 문장은 다시 돈이 들지 않음
   const ek = "tts:en:" + await sha(JSON.stringify([voice, want, text]));
-  const hit = env.DATA ? await env.DATA.get(ek, "arrayBuffer") : null;
+  const hit = env.DATA && !opt.fresh ? await env.DATA.get(ek, "arrayBuffer") : null;
   if (hit) return new Response(hit, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": "cache", "x-tts-model": want, "access-control-expose-headers": [...TTS_DEBUG_HEADERS, "x-tts-model"].join(",") } });
   let r = await call(want), used = want;
   if (!r.ok && want !== base) { r = await call(base); used = base; }
   if (!r.ok && base !== "eleven_v3") { r = await call("eleven_v3"); used = "eleven_v3"; }
   if (!r.ok) return json({ error: "tts", detail: (await r.text()).slice(0, 300) }, 502, cors);
   const buf = await r.arrayBuffer();
-  if (env.DATA && used === want) await later(env.DATA.put(ek, buf, { expirationTtl: 60 * 60 * 24 * 120 }));
+  if (env.DATA && used === want && !quick) await later(env.DATA.put(ek, buf, { expirationTtl: 60 * 60 * 24 * 120 }));
   return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts-model": used, "access-control-expose-headers": [...TTS_DEBUG_HEADERS, "x-tts-model"].join(",") } });
 }
 
@@ -1406,12 +1408,13 @@ JSON {"answer":"...","handoff":false}`, 600);
     if (req.method !== "POST") return json({ error: "method" }, 405, cors);
 
     // ---- 하루 사용 한도 (비용 보호) ----
-    const limited = path === "/chat" || path === "/check";
+    const limited = path === "/chat" || path === "/check"; let stNow = null;
     if (limited && !isTeacher && role !== "demo") {
       const daily = acad ? acad.daily : (+env.MAIN_DAILY || 0);
-      if (daily && await usedToday(env, aid) >= daily) return json({ error: "limit", detail: "오늘 학원 사용량을 다 썼어요. 내일 다시 만나요!" }, 429, cors);
       const per = acad ? acad.perStudent : (+env.PER_STUDENT || 0);
-      if (student && per) { const st = await env.DATA.get("stats:" + student, "json");
+      const [usedN, st] = await Promise.all([daily ? usedToday(env, aid) : 0, student && env.DATA && (per || path === "/chat") ? env.DATA.get("stats:" + student, "json") : null]); stNow = { st }; // 같이 읽어 기다림을 줄임
+      if (daily && usedN >= daily) return json({ error: "limit", detail: "오늘 학원 사용량을 다 썼어요. 내일 다시 만나요!" }, 429, cors);
+      if (student && per) {
         if (st && st.today && st.today.d === kday() && st.today.n >= per) return json({ error: "limit", detail: "오늘 대화를 많이 했어요. 내일 또 해요!" }, 429, cors); }
     }
     const count = kind => role === "demo" ? 0 : ctx.waitUntil(addUsage(env, aid, { [kind]: 1, act: kind === "chat" || kind === "check" || kind === "stt" ? (student || "") : "" }).catch(() => {}));
@@ -1666,12 +1669,12 @@ JSON만 출력:
     }
     if (path === "/progress") { if (role === "demo") return json({ ok: true }, 200, cors); if (student && env.DATA) { const dl = await progress(env, student, b); if (dl) ctx.waitUntil(addUsage(env, aid, { ...dl, act: student }).catch(() => {})); } return json({ ok: true }, 200, cors); }
     if (path === "/chat" && student && !isTeacher && role !== "demo" && env.DATA && isFree(b)) { // 자유 대화 하루 10분
-      const st = await env.DATA.get("stats:" + student, "json"); const used = st && st.today && st.today.d === kday() ? (st.today.fs || 0) : 0;
+      const st = stNow ? stNow.st : await env.DATA.get("stats:" + student, "json"); const used = st && st.today && st.today.d === kday() ? (st.today.fs || 0) : 0;
       if (used >= freeMax(env)) return json({ error: "limit", free: true, detail: b.tone === "ban" ? `오늘 자유 대화 ${Math.round(freeMax(env) / 60)}분을 다 했어! 교과서 수업은 계속할 수 있어. 내일 또 얘기하자!` : `오늘 자유 대화 ${Math.round(freeMax(env) / 60)}분을 다 했어요! 교과서 수업은 계속할 수 있어요. 내일 또 얘기해요!` }, 429, cors);
       b._freeUsed = used; }
     if (path === "/chat" && role === "student" && sInfo && [1, 2, 3].includes(+sInfo.lvl)) b.lvl = +sInfo.lvl; // 학생이 고른 학년보다 선생님이 정한 학년이 우선
     if (path === "/chat") { const g = await dgate("chat"); if (g) return g; count("chat"); 
-      const say = async text => { if (await dgate("tts", "check")) return null; const r = await tts({ text, fast: true }, env, cors, ctx); if (!r.ok) return null;
+      const say = async (text, part) => { if (await dgate("tts", "check")) return null; const r = await tts({ text, fast: true }, env, cors, ctx, { quick: part === 0, fresh: true }); if (!r.ok) return null;
         if (r.headers.get("x-tts") !== "cache") { count("tts"); if (role === "demo") await demoTake(env, code, "tts", "mark"); } return r.arrayBuffer(); };
       return chat(b, env, cors, ctx, student, role === "demo" ? null : { aid, name: sInfo ? sInfo.name : "" }, say); }
     if (path === "/tts") { const g = await dgate("tts", "check"); if (g) return g; const r = await tts(b, env, cors, ctx); if (r.headers.get("x-tts") !== "cache") { count("tts"); if (role === "demo") await demoTake(env, code, "tts", "mark"); } return r; }

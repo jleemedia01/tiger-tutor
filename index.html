@@ -568,7 +568,7 @@ body{background:var(--bg);-webkit-font-smoothing:antialiased}
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261222151406";
+const APPV="20261222154611";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 티아가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -716,15 +716,15 @@ async function speak(voiceText,voice,lang,fast,pre){
   const keep=[...say.childNodes].map(n=>n.cloneNode(true));say.textContent="";say.dataset.v="";
   stat("목소리 준비 중…");
   /* pre = 대화 답과 함께 서버가 미리 만들어 보내는 목소리 [{text,buf:Promise}] — 못 받으면 예전처럼 따로 부름 */
-  const parts=pre?pre.map(x=>x.text):splitVoice(String(voiceText||""));const jobs=pre?pre.map(x=>x.buf.then(b=>b||ttsBuf(x.text,voice,lang,fast))):parts.map(t=>ttsBuf(t,voice,lang,fast));jobs.forEach(j=>j.catch(()=>{}));
+  const parts=pre?pre.map(x=>x.text):splitVoice(String(voiceText||""));const jobs=pre?pre.map(x=>x.buf.then(b=>b||(x.text?ttsBuf(x.text,voice,lang,fast):null))):parts.map(t=>ttsBuf(t,voice,lang,fast));jobs.forEach(j=>j.catch(()=>{}));
   mood=moodOf(voiceText);let first=true;
   try{
     for(let k=0;k<jobs.length;k++){const j=jobs[k];
-      let ab;try{ab=await j}catch(err){if(/코드/.test(err.message||""))throw err;if(id!==speakSeq)return;
+      let ab;try{ab=await j}catch(err){if(pre)parts[k]=pre[k].text;if(/코드/.test(err.message||""))throw err;if(id!==speakSeq)return;
         /* 남은 문장은 휴대폰 목소리로: 자막은 문장 전체를 바로 보여 줌 */
         for(let q=k;q<parts.length;q++){if(id!==speakSeq)return;if(first){first=false;stat("")}say.textContent=parts[q].replace(/\[[^\]]*\]\s*/g,"");say.dataset.v="";if(!await sayBrowser(parts[q],lang)&&q===k)throw err}
         return}
-      if(id!==speakSeq)return;
+      if(id!==speakSeq)return;if(pre)parts[k]=pre[k].text;if(!ab)continue;
       const b=await new Promise((ok,no)=>c.decodeAudioData(ab,ok,no));if(id!==speakSeq)return;
       if(first){first=false;moodUntil=mood!=="idle"?performance.now()+650:0;stat("")}
       const part=parts[jobs.indexOf(j)]||"";
@@ -1222,11 +1222,11 @@ let helpShown=0;
 function helpCard(){if(Date.now()-helpShown<60000)return;helpShown=Date.now();const h=document.createElement("div");h.className="fix help";
   h.innerHTML='<b>💛 혼자 견디지 않아도 돼요</b>지금 많이 힘들다면 바로 이야기해 주세요. 청소년상담 <a href="tel:1388">1388</a> (문자 #1388, 24시간) · 자살예방상담 <a href="tel:109">109</a> · 긴급할 땐 <a href="tel:112">112</a><br>부모님이나 선생님께도 꼭 말해 주세요.';chat.appendChild(h);seeEnd(h)}
 /* /chat 답 읽기: 한 줄에 JSON 하나씩 옴. {done:답}이 오면 바로 돌려주고, 목소리({part,text,audio})는 뒤에서 계속 받음. 예전 형식(JSON 하나)도 그대로 읽음 */
-async function readChat(r){if(!/ndjson/.test(r.headers.get("content-type")||"")||!r.body)return {a:await r.json(),pre:null};
-  const rd=r.body.getReader(),dec=new TextDecoder(),au=[0,1].map(()=>{let ok;const p=new Promise(f=>ok=f);return{p,ok}});let buf="",ok,no;const ans=new Promise((a,b)=>{ok=a;no=b});
+async function readChat(r,early){if(!/ndjson/.test(r.headers.get("content-type")||"")||!r.body)return {a:await r.json(),pre:null};
+  const rd=r.body.getReader(),dec=new TextDecoder(),au=[0,1].map(()=>{let ok;const p=new Promise(f=>ok=f);return{p,ok}});let buf="",got=false,ok,no;const ans=new Promise((a,b)=>{ok=a;no=b});
   const late=()=>no(new Error("답이 너무 늦어요. 인터넷을 확인하고 다시 해 주세요"));const tm=setTimeout(()=>{late();au.forEach(x=>x.ok(null));rd.cancel().catch(()=>{})},40000);
-  const line=l=>{if(!l.trim())return;const o=JSON.parse(l);if(o.done)ok(o.done);else if(o.error)no(new Error("서버 오류"));
-    else if(o.part===0||o.part===1){let b=null;if(o.audio){const s=atob(o.audio);b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);b=b.buffer}au[o.part].ok(b)}};
+  const line=l=>{if(!l.trim())return;const o=JSON.parse(l);if(o.done){got=true;ok(o.done)}else if(o.error)no(new Error("서버 오류"));
+    else if(o.part===0||o.part===1){let b=null;if(o.audio){const s=atob(o.audio);b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);b=b.buffer}au[o.part].ok(b);if(o.part===0&&b&&!got&&early)early(o.text,au[0].p,au[1].p)}};
   (async()=>{try{for(;;){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf("\n"))>=0){const l=buf.slice(0,i);buf=buf.slice(i+1);line(l)}}}catch(e){}
     clearTimeout(tm);no(new Error("답을 받다가 끊겼어요. 다시 해 주세요"));au.forEach(x=>x.ok(null))})();
   return {a:await ans,pre:au.map(x=>x.p)}}
@@ -1239,7 +1239,7 @@ $("f").addEventListener("submit",async e=>{
   inp.value="";add("me",text);meSay(text);if(!lessonSlot())stageView();hist.push({r:"Student",t:text});if(prac&&prac.perf&&/[A-Za-z]{2}/.test(text))prac.perf.answers.push(text.slice(0,300));
   const danger=RISKY.test(text.replace(/\s+/g,""));if(danger)helpCard();
   st.s++;st.w+=(text.match(/[A-Za-z']+/g)||[]).length;report();
-  busy=true;const wait=add("ai","","dots");
+  busy=true;let started=null,spk=null;const wait=add("ai","","dots");
   try{
     if(!API)throw new Error("서버 주소가 아직 설정되지 않았어요");
     if(talkMode())foldTopics(true);
@@ -1247,7 +1247,8 @@ $("f").addEventListener("submit",async e=>{
     if(r.status===401){showLogin("다시 로그인해 주세요");throw new Error("다시 로그인해 주세요")}
     if(r.status===429||r.status===403){const e=await r.json().catch(()=>({}));if(e.free){handsOff();show(e.detail,"")}throw new Error(e.detail||"지금은 사용할 수 없어요")}
     if(!r.ok)throw new Error("서버 오류 ("+r.status+")");
-    const {a,pre}=await readChat(r);wait.remove();
+    /* 첫 문장 목소리가 답 전체보다 먼저 오면 바로 말하기 시작 (나머지는 이어서) */
+    const {a,pre}=await readChat(r,$("autoV").checked?(text,b0,b1)=>{started=[{text,buf:b0},{text:"",buf:b1}];spk=autoSpeak(text,true,started)}:null);wait.remove();
     const freeNote=typeof a.freeLeft==="number"&&a.freeLeft<=120?K(`⏳ 오늘 자유 대화 남은 시간: 약 ${Math.max(1,Math.round(a.freeLeft/60))}분`,`⏳ 오늘 자유 대화 남은 시간: 약 ${Math.max(1,Math.round(a.freeLeft/60))}분`):"";
     const askedKo=/[가-힣]/.test(text)&&!/[a-zA-Z]{3,}/.test(text);
     if(a.flag==="safety")helpCard();
@@ -1265,7 +1266,7 @@ $("f").addEventListener("submit",async e=>{
     if(lastAva){const p=usedSet.size>before?"cheer":(a.fix&&a.fix.better)?"idle":"thumb";lastAva.dataset.p=p;lastAva.src=img(me,p)}
     chips();
     const reply=String(a.reply||"Tell me more!"),v=String(a.voice||reply),ko=String(a.ko||"");
-    add("ai",reply,null,ko,v).dataset.fast="1";hist.push({r:"Ellie",t:reply});const hasFix=!!(a.fix&&a.fix.better&&a.flag!=="bad");show(reply,[hasFix?"":String(a.cheer||""),freeNote].filter(Boolean).join("  "),v);sfxShow(hasFix?(askedKo?"💡 영어로는: ":"✏️ 이렇게 말해요: ")+String(a.fix.better):"");if(!lessonSlot())stageView();autoSpeak(v,true,$("autoV").checked?preParts(v,pre):null).then(()=>{if(hands&&viaMic)setTimeout(listen,350)});
+    add("ai",reply,null,ko,v).dataset.fast="1";hist.push({r:"Ellie",t:reply});const hasFix=!!(a.fix&&a.fix.better&&a.flag!=="bad");if(started){const f=started[0].text;started[1].text=v.trim().startsWith(f)?v.trim().slice(f.length).trim():"";last={text:reply,v}}else show(reply,[hasFix?"":String(a.cheer||""),freeNote].filter(Boolean).join("  "),v);sfxShow(hasFix?(askedKo?"💡 영어로는: ":"✏️ 이렇게 말해요: ")+String(a.fix.better):"");if(!lessonSlot())stageView();(spk||autoSpeak(v,true,$("autoV").checked?preParts(v,pre):null)).then(()=>{if(hands&&viaMic)setTimeout(listen,350)});
     if(prac&&prac.perf&&a.rubric&&!prac.steps[prac.k+1]){showRubric(a.rubric,prac.perf);setTimeout(refreshTasks,2500)}
     if(prac&&(!talkMode()||prac.perf)&&!askedKo){const c=prac.steps[prac.k],n=prac.steps[prac.k+1];
       if(c.mission){const ns=text.split(/[.!?\n]+/).filter(x=>(x.match(/[A-Za-z']+/g)||[]).length>=3).length;
@@ -1273,7 +1274,7 @@ $("f").addEventListener("submit",async e=>{
         if(ns>=3)setTimeout(()=>pracNext(false),600);else guide(K(`지금 ${ns}문장이에요. 세 문장이 되게 더 써서 보내 주세요!`,`지금 ${ns}문장이야. 세 문장 되게 더 써서 보내 줘!`))}
       else if(!n||n.mission)setTimeout(()=>pracNext(false),600);
       else if(nrm(reply).includes(nrm(n.q).slice(0,24)))pracNext(false);}
-  }catch(err){wait.remove();
+  }catch(err){wait.remove();if(started)stopVoice();
     if(danger){const m="네 이야기 정말 중요해. 지금 혼자 있지 말고 부모님이나 선생님께 바로 말해 줘. 위에 있는 1388에 전화나 문자를 해도 돼.";add("ai",m);show(m,"")}
     else{add("ai","Oops, I couldn't hear that. Try again!");show("Oops, I couldn't hear that. Try again!",err.message)}stat(err.message)}
   busy=false;
@@ -1301,19 +1302,25 @@ function recordSpeech(btn,hint,idleMs){return new Promise(async(resolve,reject)=
   const buf2=new Uint8Array(1024);/* 티아 말풍선은 학생이 실제로 말을 시작할 때까지 그대로 둠 → 말소리가 들리면 그때 내 캐릭터로 바뀜 */if(!lessonSlot())stageView();const keepSay=[...say.childNodes].map(n=>n.cloneNode(true));let meOn=false;const back=()=>{if(meOn){meTalk(false);say.replaceChildren(...keepSay)}};
   /* 말이 끝났는지: 고정 크기(.035)만 보면 TV·교실 소음이 계속 넘어서 녹음이 안 끝남 → 이번 녹음에서 가장 컸던 소리·바닥 소음과 비교해 확실히 작아지면 끝난 것으로 봄 */
   let peak=0,floor=1,sm=0,top=0,talkN=0;const quiet=()=>btn===mic&&talkN>=20?1500:1800;/* 대화에서는 1초 넘게 말했으면 1.5초만 조용해도 보냄(답이 빨라짐). 짧게 "음…" 하고 멈춘 때와 따라 읽기는 1.8초 */
+  /* 대화: 0.6초 조용해지면 그때까지의 소리로 받아쓰기를 미리 시작. 그 뒤로 말이 더 없었으면 그 결과를 바로 씀(약 1초 절약), 더 말했으면 버리고 전체로 다시 */
+  let pre=null,preN=0;const sttReq=b=>apiFetch("/stt",{tmo:25000,method:"POST",headers:{"content-type":b.type,"X-Access-Code":$("code").value.trim()},body:b});const recType=()=>(mr.mimeType||mime||"audio/webm").split(";")[0];
+  const preStt=()=>{preN++;const b=new Blob(chunks,{type:recType()});pre={at:loudAt,size:b.size,p:sttReq(b).then(async r=>r.ok?((await r.json()).text||""):"").catch(()=>"")}};
   const watch=()=>{if(!R||R.mr!==mr||mr.state!=="recording")return clearInterval(wt);const now=performance.now();
     if(an2){an2.getByteTimeDomainData(buf2);let q=0;for(const x of buf2){const d=(x-128)/128;q+=d*d}const rms=Math.sqrt(q/buf2.length);top=Math.max(top,rms);sm=sm*.6+rms*.4;peak=Math.max(peak*.998,sm);if(now-t0>300)floor=Math.min(floor*1.002,sm);
       if(rms>.035&&!meOn&&(meOn=meTalk(true))){say.textContent=K("듣고 있어요. 다 말했으면 🎤","듣고 있어. 다 말했으면 🎤");say.dataset.v=""}if(meOn)micLv=rms<.03?0:Math.min(1,rms*4);
       if(rms>.035){spoke=true;if(sm>Math.max(.035,peak*.4,Math.min(floor*2,peak*.8))){loudAt=now;talkN++}}}
+    if(btn===mic&&talkN>=6&&preN<3&&now-loudAt>600&&(!pre||pre.at!==loudAt)&&chunks.length)preStt();
     if((spoke&&now-loudAt>quiet())||now-t0>30000||(!spoke&&idleMs&&now-t0>idleMs))stopRec()};
   const wt=setInterval(watch,50);stream.getTracks().forEach(t=>t.onended=()=>stopRec());
-  mr.onstop=async()=>{clearInterval(wt);micLv=null;stream.getTracks().forEach(t=>t.stop());try{srcN&&srcN.disconnect()}catch(e){}R=null;btn.classList.remove("on");
-    const blob=new Blob(chunks,{type:(mr.mimeType||mime||"audio/webm").split(";")[0]});
+  mr.onstop=async()=>{const total=performance.now()-t0;clearInterval(wt);micLv=null;stream.getTracks().forEach(t=>t.stop());try{srcN&&srcN.disconnect()}catch(e){}R=null;btn.classList.remove("on");
+    const blob=new Blob(chunks,{type:recType()});
     const dead=top<.002;/* 소리 크기를 전혀 못 재는 경우(아이폰 오디오가 잠깐 멈춤)에는 버리지 말고 받아쓰기로 확인 */
     if((!spoke&&!dead)||blob.size<2000)return back(),reject(new Error(K("잘 안 들렸어요. 다시 말해 보세요.","잘 안 들렸어. 다시 말해 봐!")));
     lastRec=blob;
     stat("알아듣는 중…");
-    try{const r=await apiFetch("/stt",{tmo:25000,method:"POST",headers:{"content-type":blob.type,"X-Access-Code":$("code").value.trim()},body:blob});
+    try{/* 미리 보낸 소리가 마지막 말까지 담고 있었는지 크기로 확인(기기에 따라 소리 조각이 늦게 나올 수 있음) → 모자라면 전체로 다시 */
+      if(pre&&pre.at===loudAt&&pre.size/blob.size*total>=loudAt-t0+50){const t=await pre.p;if(t){stat("");if(meOn){say.textContent=t;say.dataset.v=""}return resolve(t)}}
+      const r=await sttReq(blob);
       const d=await r.json().catch(()=>({}));
       if(!r.ok)throw new Error(d.status===401||d.status===403?"ElevenLabs 키에 '음성 텍스트 변환' 권한이 필요해요":"받아쓰기 오류 ("+(d.status||r.status)+")");
       stat("");if(!d.text)throw new Error(dead?"마이크로 소리가 안 들어와요. 통화나 다른 앱이 마이크를 쓰고 있으면 끄고 다시 해 주세요":K("잘 안 들렸어요. 다시 말해 보세요.","잘 안 들렸어. 다시 말해 봐!"));if(meOn){say.textContent=d.text;say.dataset.v=""}resolve(d.text);
