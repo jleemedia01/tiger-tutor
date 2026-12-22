@@ -1123,7 +1123,7 @@ JSON {"answer":"...","handoff":false}`, 600);
         const nm = x => String(x || "").replace(/\s+/g, "").toLowerCase(), want = nm(b.academy);
         let hit = Object.keys(all).filter(id => nm(all[id].name) === want);
         if (!hit.length) hit = Object.keys(all).filter(id => (all[id].old || []).some(o => nm(o) === want)); // 예전 이름으로도 로그인(다른 학원의 지금 이름과 겹치면 위에서 이미 그쪽으로 잡혀 제외됨)
-        if (!hit.length && want === nm(env.MAIN_NAME || "테스트")) hit.push("main"); // 기본 학원 = 테스트 학원
+        if (!hit.length && (want === nm(env.MAIN_NAME || "테스트") || (want && want === nm(await academyName(env, "main", null))))) hit.push("main"); // 기본 학원 = 테스트 학원. 선생님이 바꾼 이름(acname:main)으로도 로그인
         if (hit.length > 1) return json({ error: "academy", detail: "같은 이름의 학원이 있어요. 선생님께 받은 학원 코드로 넣어 주세요" }, 401, cors);
         if (hit.length === 1) { lid = hit[0]; byCode = false; } }
       if (!lid) { ctx.waitUntil(loginFail(env, req)); return json({ error: "academy", detail: "학원 이름이 맞지 않아요" }, 401, cors); }

@@ -505,6 +505,13 @@ await t("원장님 직접 가입: 학원 이름만으로 코드가 나오고 바
   assert.equal(A2.pending, undefined); assert.equal(A2.maxStudents, 30); assert.equal(A2.until, "");
 });
 
+await t("기본 학원: 선생님이 바꾼 이름으로도 로그인(학원 이름 단계 통과), 없는 이름은 그대로 거절", async () => {
+  const old = kv.get("acname:main"); kv.set("acname:main", "제이리영어");
+  const [, d] = await call("/login", { academy: "제이리 영어", student: "없는학생" }); assert.notEqual(d.error, "academy");
+  const [s2, d2] = await call("/login", { academy: "없는영어", student: "없는학생" }); assert.equal(s2, 401); assert.equal(d2.error, "academy");
+  if (old == null) kv.delete("acname:main"); else kv.set("acname:main", old);
+});
+
 // ---------- KV 한도 초과 대비 ----------
 await t("저장 한도 초과여도 강의는 열림 (캐시 저장 실패 무시)", async () => {
   const realPut = DATA.put; DATA.put = async k => { if (!String(k).startsWith("sess:")) throw new Error("429 limit"); return realPut(k); };
