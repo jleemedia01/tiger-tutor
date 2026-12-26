@@ -773,6 +773,29 @@ await t("AI·음성 업체가 바쁘면(429·529) 잠깐 쉬고 다시 시도, �
   assert.ok(h.busy && h.busy.day >= 2, JSON.stringify(h.busy));
 });
 
+await t("음성 업체가 계속 바쁘면 한 문장·받아쓰기에 3번까지만 부름, 다른 오류면 다른 모델로 한 번씩만 더", async () => {
+  globalThis.__UP_DELAY = 1; const real = globalThis.fetch; let n = 0, st = 429;
+  globalThis.fetch = async () => { n++; return new Response("{}", { status: st }); };
+  const count = async f => { n = 0; const s = await f(); return [s, n]; };
+  const say = b => async () => (await call("/tts", b, tok))[0];
+  const hear = async () => (await w.fetch(new Request("https://x/stt", { method: "POST", headers: { origin: "https://tiger.jleemedia.co.kr", "content-type": "audio/webm", "X-Access-Code": tok }, body: "abc" }), env, { waitUntil() {} })).status;
+  try {
+    for (st of [429, 503, 529]) {
+      assert.deepEqual(await count(say({ text: "Busy test one." })), [502, 3]);
+      assert.deepEqual(await count(say({ text: "Busy test two.", fast: true })), [502, 3]);
+      assert.deepEqual(await count(say({ text: "바쁠 때 한국어 설명이에요", lang: "ko" })), [502, 3]);
+      assert.deepEqual(await count(hear), [502, 3]);
+    }
+    st = 500;
+    assert.deepEqual(await count(say({ text: "Error test.", fast: true })), [502, 5]);
+    assert.deepEqual(await count(say({ text: "오류일 때 한국어 설명이에요", lang: "ko" })), [502, 5]);
+    assert.deepEqual(await count(hear), [502, 4]);
+    // 첫 모델만 안 되면(400) 다른 모델 목소리로 이어짐
+    globalThis.fetch = async (u, o) => JSON.parse(o.body).model_id === "eleven_v3" ? new Response(new Uint8Array([1, 2])) : new Response("{}", { status: 400 });
+    assert.equal(await say({ text: "Fallback model test." })(), 200);
+  } finally { globalThis.fetch = real; }
+});
+
 await t("빠른 대화: 첫 문장·나머지 목소리와 답 전체를 한 줄씩 보내고, 위험 발언 알림도 그대로", async () => {
   const real = globalThis.fetch; const said = [];
   const mk = o => { const j = JSON.stringify(o); const ev = []; for (let i = 0; i < j.length; i += 7) ev.push("data: " + JSON.stringify({ type: "content_block_delta", delta: { type: "input_json_delta", partial_json: j.slice(i, i + 7) } }) + "\n\n"); return new Response(ev.join("")); };
