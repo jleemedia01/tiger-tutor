@@ -13,17 +13,20 @@ button{font:inherit;color:inherit;border:1px solid #46393d;background:#211b1e;bo
 .v b{display:block}.v small{color:#c9bcbf;font-size:14px}.v i{font-style:normal;font-size:20px;width:26px;text-align:center}
 .v.on{background:#7b3044;border-color:#a3506a}.v.on small{color:#f3e3c3}.v.now{margin-bottom:18px}
 </style></head><body><main>
-<h1>티아 목소리 들어 보기</h1><p>문장을 고르고 목소리를 누르세요. 처음 누를 때는 몇 초 걸려요.</p>
+<h1>티아 목소리 들어 보기</h1><p>문장을 고르고 목소리를 누르세요. ▶가 보이면 바로 나와요.</p>
 <div class="s" id="s"></div><div id="t"></div><div id="v"></div>
 </main><script>
 const T=["Hi! I'm Tia. What did you do yesterday?","Wow, you went to the beach? That sounds so fun! Who did you go with?","Good try! We say, I went to school. Can you say that one more time?","Don't worry, take your time. You're doing really well today."];
 const N=["인사","놀람","고쳐 주기","격려"];
 const V=[["now","지금 티아","ElevenLabs"],["luna","1번 루나","젊은 목소리, 친근하고 자연스러움"],["aurora","2번 오로라","밝고 표현이 풍부함"],["delia","3번 델리아","젊은 목소리, 편하고 밝음"],["iris","4번 아이리스","젊은 목소리, 밝고 다가가기 쉬움"],["thalia","5번 탈리아","또렷하고 활기참"],["cora","6번 코라","부드럽고 다정함"]];
-const $=i=>document.getElementById(i),A=new Audio();let s=0,cur=null;
-const mark=(b,c)=>{document.querySelectorAll(".v").forEach(x=>{x.classList.remove("on");x.querySelector("i").textContent="▶"});if(b){b.classList.add("on");b.querySelector("i").textContent=c}};
-const pick=i=>{s=i;A.pause();mark();cur=null;$("t").textContent=T[i];[...$("s").children].forEach((b,j)=>b.classList.toggle("on",j===i))};
+const $=i=>document.getElementById(i),A=new Audio(),B={};let s=0,cur=null;
+const btn=id=>$("v-"+id),ico=(id,c)=>btn(id).querySelector("i").textContent=c;
+const draw=()=>V.forEach(([id])=>{const x=B[id+s];btn(id).classList.toggle("on",cur===id);ico(id,cur===id?"■":x==="x"?"↻":x&&x!=="…"?"▶":"…")});
+const load=async(id,n)=>{const k=id+n;if(B[k]&&B[k]!=="x")return;B[k]="…";try{const r=await fetch(`/voice-sample?v=${id}&s=${n}`);if(!r.ok)throw 0;B[k]=URL.createObjectURL(new Blob([await r.arrayBuffer()],{type:"audio/mpeg"}))}catch(e){B[k]="x"}draw()};
+const stop=()=>{A.pause();cur=null;draw()};
+const pick=i=>{s=i;stop();$("t").textContent=T[i];[...$("s").children].forEach((b,j)=>b.classList.toggle("on",j===i));V.forEach(([id])=>load(id,i));draw()};
 N.forEach((n,i)=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>pick(i);$("s").append(b)});
-V.forEach(([id,n,d])=>{const b=document.createElement("button");b.className="v"+(id==="now"?" now":"");b.innerHTML=`<i>▶</i><span><b>${n}</b><small>${d}</small></span>`;
- b.onclick=()=>{if(cur===b){A.pause();mark();cur=null;return}cur=b;mark(b,"…");A.src=`/voice-sample?v=${id}&s=${s}`;A.play().catch(e=>{if(cur===b&&e.name!=="AbortError"){mark();cur=null;$("t").textContent="소리를 못 가져왔어요. 다시 눌러 주세요."}})};$("v").append(b)});
-A.onplaying=()=>cur&&mark(cur,"■");A.onended=()=>{mark();cur=null};pick(0);
+V.forEach(([id,n,d])=>{const b=document.createElement("button");b.id="v-"+id;b.className="v"+(id==="now"?" now":"");b.innerHTML=`<i>…</i><span><b>${n}</b><small>${d}</small></span>`;
+ b.onclick=()=>{const x=B[id+s];if(cur===id)return stop();if(x==="x"){load(id,s);return draw()}if(!x||x==="…")return;cur=id;A.src=x;A.play().catch(()=>{if(cur===id)stop()});draw()};$("v").append(b)});
+A.onended=stop;pick(0);
 </script></body></html>
