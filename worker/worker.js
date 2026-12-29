@@ -334,6 +334,23 @@ async function tts(b, env, cors, ctx, opt = {}) {
   return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts-model": used, "access-control-expose-headers": [...TTS_DEBUG_HEADERS, "x-tts-model"].join(",") } });
 }
 
+const VS_TEXT = ["Hi! I'm Tia. What did you do yesterday?", "Wow, you went to the beach? That sounds so fun! Who did you go with?", "Good try! We say, I went to school. Can you say that one more time?", "Don't worry, take your time. You're doing really well today."];
+const VS_VOICE = ["now", "luna", "aurora", "delia", "iris", "thalia", "cora"];
+async function voiceSample(q, env, cors, ctx) {
+  const v = q.get("v"), text = VS_TEXT[+(q.get("s") ?? -1)];
+  if (!VS_VOICE.includes(v) || !text) return json({ error: "bad" }, 400, cors);
+  if (v === "now") return tts({ text, fast: true }, env, cors, ctx);
+  const key = "tts:aura:" + await sha(JSON.stringify([v, text])), h = { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store" };
+  const hit = await env.DATA.get(key, "arrayBuffer"); if (hit) return new Response(hit, { headers: { ...h, "x-tts": "cache" } });
+  try {
+    const t0 = Date.now(), r = await env.AI.run("@cf/deepgram/aura-2-en", { text, speaker: v, encoding: "mp3" }, { returnRawResponse: true });
+    if (!r.ok) throw new Error(r.status + " " + (await r.text()).slice(0, 200));
+    const buf = await r.arrayBuffer(); if (buf.byteLength < 500) throw new Error("short " + buf.byteLength);
+    await env.DATA.put(key, buf, { expirationTtl: 60 * 60 * 24 * 60 });
+    return new Response(buf, { headers: { ...h, "x-tts": "aura", "x-ms": String(Date.now() - t0) } });
+  } catch (e) { return json({ error: "aura", detail: String(e).slice(0, 250) }, 502, cors); }
+}
+
 const CUR_KEY = "curriculum";
 const DEFAULT_ORIGINS = ["https://tiger.jleemedia.co.kr", "http://tiger.jleemedia.co.kr", "https://jleemedia01.github.io"];
 const clean = (v, n) => String(v ?? "").slice(0, n);
@@ -1089,6 +1106,8 @@ async function handle(req, env, ctx) {
       const admC = String(env.ADMIN_CODE || "").trim().toUpperCase(), hc = (req.headers.get("X-Access-Code") || "").trim().toUpperCase();
       if (!admC || hc !== admC) return json({ ok: kv === "ok", kv }, 200, cors);
       return json({ ok: kv === "ok", kv, errors, busy, lastBackup, bindings: Object.keys(env).filter(k => !/KEY|CODE|TOKEN/.test(k)) }, 200, cors); }
+    // 연습 서버 전용 목소리 비교(voice.html): 정해진 문장·목소리만, 한 번 만들면 저장해 다시 씀
+    if (env.STAGING && req.method === "GET" && path === "/voice-sample") return voiceSample(new URL(req.url).searchParams, env, cors, ctx);
     if (!ok) return json({ error: "origin" }, 403, cors);
 
     // ---- 원장님 체험 시작: 로그인 없이 4시간짜리 체험 토큰 ----

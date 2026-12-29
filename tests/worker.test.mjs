@@ -835,6 +835,14 @@ await t("받아쓰기 위스퍼: 켜면 ElevenLabs를 부르지 않음(실패해
   globalThis.fetch = real;
 });
 
+await t("목소리 비교는 연습 서버에서만, 정해진 문장·목소리만", async () => {
+  let n = 0; const AI = { run: async () => { n++; return new Response("m".repeat(900)); } };
+  const go = async (q, e) => (await w.fetch(new Request("https://x/voice-sample?" + q, { headers: { origin: "https://tiger.jleemedia.co.kr", "X-Access-Code": "x" } }), { ...env, AI, ...e }, { waitUntil() {} })).status;
+  assert.equal(await go("v=luna&s=0", { STAGING: "1" }), 200); assert.equal(await go("v=luna&s=0", { STAGING: "1" }), 200); assert.equal(n, 1);
+  assert.equal(await go("v=zeus&s=0", { STAGING: "1" }), 400); assert.equal(await go("v=luna&s=9", { STAGING: "1" }), 400);
+  assert.notEqual(await go("v=luna&s=1", { STAGING: "" }), 200); assert.equal(n, 1);
+});
+
 await t("퇴원 90일 지난 학생만 새벽에 자동 삭제(기록까지), 89일·재등록·다니는 학생은 그대로", async () => {
   await call("/admin", { add: { consReq: false, name: "퇴원학원" } }, "ADM1"); const [aid, A] = Object.entries(JSON.parse(kv.get("academies"))).find(([, x]) => x.name === "퇴원학원");
   await call("/students", { addMany: ["구십", "팔구", "다시", "재학"].map(name => ({ name, lvl: 2 })) }, A.teacher);

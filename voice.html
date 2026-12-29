@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>티아 목소리 들어 보기</title>
+<style>
+body{margin:0;background:#161214;color:#f3ecec;font:17px/1.5 system-ui,"Apple SD Gothic Neo",sans-serif;word-break:keep-all}
+main{max-width:560px;margin:0 auto;padding:22px 16px 60px}
+h1{font-size:22px;margin:0 0 4px}p{margin:0 0 16px;color:#c9bcbf;font-size:15px}
+.s{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:8px}
+button{font:inherit;color:inherit;border:1px solid #46393d;background:#211b1e;border-radius:12px;min-height:50px;cursor:pointer}
+.s button.on{background:#e8b85f;color:#2b2025;border-color:#e8b85f;font-weight:700}
+#t{min-height:52px;margin:0 0 14px;color:#f3e3c3}
+.v{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;margin-bottom:10px}
+.v b{display:block}.v small{color:#c9bcbf;font-size:14px}.v i{font-style:normal;font-size:20px;width:26px;text-align:center}
+.v.on{background:#7b3044;border-color:#a3506a}.v.on small{color:#f3e3c3}.v.now{margin-bottom:18px}
+</style></head><body><main>
+<h1>티아 목소리 들어 보기</h1><p>문장을 고르고 목소리를 누르세요. 처음 누를 때는 몇 초 걸려요.</p>
+<div class="s" id="s"></div><div id="t"></div><div id="v"></div>
+</main><script>
+const T=["Hi! I'm Tia. What did you do yesterday?","Wow, you went to the beach? That sounds so fun! Who did you go with?","Good try! We say, I went to school. Can you say that one more time?","Don't worry, take your time. You're doing really well today."];
+const N=["인사","놀람","고쳐 주기","격려"];
+const V=[["now","지금 티아","ElevenLabs"],["luna","1번 루나","젊은 목소리, 친근하고 자연스러움"],["aurora","2번 오로라","밝고 표현이 풍부함"],["delia","3번 델리아","젊은 목소리, 편하고 밝음"],["iris","4번 아이리스","젊은 목소리, 밝고 다가가기 쉬움"],["thalia","5번 탈리아","또렷하고 활기참"],["cora","6번 코라","부드럽고 다정함"]];
+const $=i=>document.getElementById(i),A=new Audio();let s=0,cur=null;
+const mark=(b,c)=>{document.querySelectorAll(".v").forEach(x=>{x.classList.remove("on");x.querySelector("i").textContent="▶"});if(b){b.classList.add("on");b.querySelector("i").textContent=c}};
+const pick=i=>{s=i;A.pause();mark();cur=null;$("t").textContent=T[i];[...$("s").children].forEach((b,j)=>b.classList.toggle("on",j===i))};
+N.forEach((n,i)=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>pick(i);$("s").append(b)});
+V.forEach(([id,n,d])=>{const b=document.createElement("button");b.className="v"+(id==="now"?" now":"");b.innerHTML=`<i>▶</i><span><b>${n}</b><small>${d}</small></span>`;
+ b.onclick=()=>{if(cur===b){A.pause();mark();cur=null;return}cur=b;mark(b,"…");A.src=`/voice-sample?v=${id}&s=${s}`;A.play().catch(e=>{if(cur===b&&e.name!=="AbortError"){mark();cur=null;$("t").textContent="소리를 못 가져왔어요. 다시 눌러 주세요."}})};$("v").append(b)});
+A.onplaying=()=>cur&&mark(cur,"■");A.onended=()=>{mark();cur=null};pick(0);
+</script></body></html>
