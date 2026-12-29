@@ -12,7 +12,7 @@
 | 서버 | `worker/worker.js` (Cloudflare Worker `tiger-tutor-api`) | `worker/**` push → `.github/workflows/deploy-worker.yml` → https://tiger-api.jleemedia.co.kr |
 | 저장소 | Cloudflare KV `DATA` (유료 Workers 플랜, 2026-12-13부터) | |
 
-외부 서비스: Anthropic(대화 Haiku `claude-haiku-5-5`, 강의·문서 Sonnet `claude-sonnet-5-5`), ElevenLabs(영어·한국어 음성 TTS, Scribe 받아쓰기).
+외부 서비스: Anthropic(대화 Haiku `claude-haiku-5-5`, 강의·문서 Sonnet `claude-sonnet-5-5`), ElevenLabs(영어·한국어 음성 TTS만), Cloudflare Workers AI 위스퍼(받아쓰기).
 
 ## 작업 규칙 (지난 실수에서 나온 것)
 1. **작업 흐름:** 고치고 → `node tests/pages.test.mjs && node tests/worker.test.mjs` →
@@ -67,6 +67,7 @@
 - **대화 답 빠르게(2026-12-22):** 화면이 `/chat {stream:true, speak}`로 부르면 `chatStream()`이 한 줄에 JSON 하나씩(ndjson) 보냄: `{part:0,text,audio}`(첫 문장 목소리, 나오자마자 만들기 시작) · `{done:답}` · `{part:1,…}`(나머지). 화면은 `readChat`·`preParts`(첫 문장 나누는 규칙이 서버 `chatStream`의 정규식과 같아야 함)로 받고, 목소리가 안 오면 `/tts`로 따로 부름. `stream` 없이 부르면 예전 JSON 그대로. TTS 저장은 `ctx.waitUntil`로 뒤에서, 대화용 음질은 64kbps. 말 끝 판단은 대화 1.5초(1초 넘게 말했을 때), 짧은 말·따라 읽기 1.8초 — 1.2초로 줄이면 말하다 쉴 때 잘림.
 - **대화 더 빠르게(2026-12-22):** ① 첫 문장 목소리는 `eleven_flash_v2_5`(env `TTS_QUICK_MODEL`, 감정 태그는 빼고 읽음), 나머지는 `eleven_v4_turbo`. 목소리가 어색하다고 하면 env를 `eleven_v4_turbo`로 두면 예전과 같음. ② 첫 문장 목소리가 답 전체보다 먼저 오면 바로 말하기 시작(`readChat`의 `early`, `started`). ③ 대화 녹음에서 0.6초 조용하면 받아쓰기를 미리 보냄(`preStt`, 녹음당 최대 3번) — 그 뒤 말이 없었고 소리 조각이 마지막 말까지 담겼을 때만 씀. ④ 사용량·학생 기록을 같이 읽음.
 - **보호자 동의(2026-12-29):** 학원 문서 `consReq`(기본 학원은 KV `consreq:main`), 학생 문서 `cons:{d}`. 켜면 확인 안 된 학생은 `/login` 403 `consent`, 이미 받은 토큰도 401. 새로 만드는 학원은 켜진 채, 원래 있던 학원은 꺼진 채 시작(선생님이 「학생 관리」에서 켬). `/students {consReq}`·`{consent:{codes,on}}`. 동의서 원본은 학원 보관. 처리방침·동의서는 Claude 문서로 초안만 있음 — 연락처·업체 답변·전문가 확인 뒤 화면에 공개할 것.
+- **받아쓰기 위스퍼(2026-12-29):** env `STT_ENGINE="whisper"` + `[ai] binding="AI"` → `whisper()`(`@cf/openai/whisper-large-v3-turbo`, 1분 0.0005달러, 계정 전체 하루 1만 뉴런≈210분 무료). **ElevenLabs로 되돌리지 말 것** — 개인정보 정책 10조가 18세 미만 음성 데이터 전송을 금지. 실패해도 ElevenLabs로 넘기지 않음. `WHISPER_HINT`는 학생의 틀린 말을 고쳐 적지 않게 하는 예문. 속도 1~5초(미리 받아쓰기 `preStt`가 일부 가림). 연습 서버에서만 `/stt?engine=whisper|whisper0|eleven` 비교.
 - **배포 메모:** 새 화면 파일은 `.github/workflows/staging.yml`의 복사 목록에도 넣을 것(`report.html`·`trial.html`·`join.html`·`qr.js` 포함됨). `report.html`·`trial.html`·`join.html`은 APPV 검사 예외.
 
 ## 감시·백업
