@@ -68,6 +68,7 @@
 - **대화 더 빠르게(2026-12-22):** ① 첫 문장 목소리는 `eleven_flash_v2_5`(env `TTS_QUICK_MODEL`, 감정 태그는 빼고 읽음), 나머지는 `eleven_v4_turbo`. 목소리가 어색하다고 하면 env를 `eleven_v4_turbo`로 두면 예전과 같음. ② 첫 문장 목소리가 답 전체보다 먼저 오면 바로 말하기 시작(`readChat`의 `early`, `started`). ③ 대화 녹음에서 0.6초 조용하면 받아쓰기를 미리 보냄(`preStt`, 녹음당 최대 3번) — 그 뒤 말이 없었고 소리 조각이 마지막 말까지 담겼을 때만 씀. ④ 사용량·학생 기록을 같이 읽음.
 - **보호자 동의(2026-12-29):** 학원 문서 `consReq`(기본 학원은 KV `consreq:main`), 학생 문서 `cons:{d}`. 켜면 확인 안 된 학생은 `/login` 403 `consent`, 이미 받은 토큰도 401. 새로 만드는 학원은 켜진 채, 원래 있던 학원은 꺼진 채 시작(선생님이 「학생 관리」에서 켬). `/students {consReq}`·`{consent:{codes,on}}`. 동의서 원본은 학원 보관. 처리방침·동의서는 Claude 문서로 초안만 있음 — 연락처·업체 답변·전문가 확인 뒤 화면에 공개할 것.
 - **받아쓰기 위스퍼(2026-12-29):** env `STT_ENGINE="whisper"` + `[ai] binding="AI"` → `whisper()`(`@cf/openai/whisper-large-v3-turbo`, 1분 0.0005달러, 계정 전체 하루 1만 뉴런≈210분 무료). **ElevenLabs로 되돌리지 말 것** — 개인정보 정책 10조가 18세 미만 음성 데이터 전송을 금지. 실패해도 ElevenLabs로 넘기지 않음. `WHISPER_HINT`는 학생의 틀린 말을 고쳐 적지 않게 하는 예문. 속도 1~5초(미리 받아쓰기 `preStt`가 일부 가림). 연습 서버에서만 `/stt?engine=whisper|whisper0|eleven` 비교.
+- **퇴원 90일 자동 삭제(2026-12-29, 사용자 결정):** 매일 새벽 cron에서 백업 뒤 `purgeLeft()` — `left`가 90일 지난 학생의 명단·기록·출석·리포트 링크를 모두 지움(학원마다 하루 20명까지, `audit:`에 `who:"auto"`). 재등록하면 지우지 않음. 백업에는 최대 14일 더 남음. 개인정보 보호책임자는 이종은 대표.
 - **배포 메모:** 새 화면 파일은 `.github/workflows/staging.yml`의 복사 목록에도 넣을 것(`report.html`·`trial.html`·`join.html`·`qr.js` 포함됨). `report.html`·`trial.html`·`join.html`은 APPV 검사 예외.
 
 ## 감시·백업

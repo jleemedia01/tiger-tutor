@@ -135,7 +135,7 @@ const REPLY_TOOL = { name: "reply", description: "Tia's next turn in the convers
 // 학원 한 곳의 데이터: 내보내기·삭제에 같이 씀 (학원 id가 들어간 키 + 그 학원 학생 코드로 된 키)
 const ACAD_PREFIXES = id => [`att:${id}:`, `gs:${id}:`, `pf:${id}:`, `examd:${id}:`, `eq:${id}:`, `use:${id}:`];
 const ACAD_KEYS = id => [sKey(id), "groups:" + id, "alerts:" + id, cKey(id), "exam:" + id, "examshare:" + id];
-async function listAll(env, prefix) { const out = []; let cursor; do { const l = await env.DATA.list({ prefix, cursor }); out.push(...l.keys.map(k => k.name)); cursor = l.list_complete ? null : l.cursor; } while (cursor); return out; }
+async function listAll(env, prefix) { const out = []; let cursor; do { const l = await env.DATA.list({ prefix, cursor }); out.push(...l.keys.map(k => k.name).filter(n => n.startsWith(prefix))); /* 지우는 데도 쓰므로 앞부분이 맞는 것만 */ cursor = l.list_complete ? null : l.cursor; } while (cursor); return out; }
 async function academyData(env, id) {
   const st = await getStudents(env, id), out = {};
   const keys = [...ACAD_KEYS(id), ...Object.keys(st).map(c => "stats:" + c)];
@@ -155,7 +155,7 @@ async function purgeAcademy(env, id) {
 // 학생 삭제: 명단·기록(stats)·리포트 링크 말고도 출석·게임 점수·잠금 기록·알림·반 명단에서 지우고, 학생 코드는 다시 쓰지 않게 남겨 둠(gonecodes)
 // 접속 토큰(sess:)은 학생이 명단에 없으면 쓸 수 없고, 같은 코드는 다시 만들지 않으므로 그대로 두면 180일 뒤 저절로 사라짐(코드·학원만 들어 있음)
 async function purgeStudent(env, aid, code) {
-  const del = async prefix => { let cursor; do { const l = await env.DATA.list({ prefix, cursor }); for (const k of l.keys) if (prefix !== `gs:${aid}:` || k.name.endsWith(":" + code)) await env.DATA.delete(k.name).catch(() => {}); cursor = l.list_complete ? null : l.cursor; } while (cursor); };
+  const del = async prefix => { let cursor; do { const l = await env.DATA.list({ prefix, cursor }); for (const k of l.keys) if (k.name.startsWith(prefix) && (prefix !== `gs:${aid}:` || k.name.endsWith(":" + code))) await env.DATA.delete(k.name).catch(() => {}); cursor = l.list_complete ? null : l.cursor; } while (cursor); };
   await del(`att:${aid}:${code}:`).catch(() => {}); await del(`gs:${aid}:`).catch(() => {});
   await env.DATA.delete(`pf:${aid}:${code}`).catch(() => {});
   const L = (await env.DATA.get("alerts:" + aid, "json")) || []; const L2 = L.filter(x => x.code !== code); if (L2.length !== L.length) await env.DATA.put("alerts:" + aid, JSON.stringify(L2)).catch(() => {});
@@ -1784,6 +1784,21 @@ async function backup(env) {
   return { ok: true, day, n };
 }
 
+// 그만둔(퇴원 처리한) 학생은 90일 뒤 모든 기록을 지움 — 매일 새벽 백업 뒤에. 재등록하면 left가 없어져 지우지 않음
+const LEFT_KEEP = 90 * 864e5;
+async function purgeLeft(env, now = Date.now()) {
+  if (!env.DATA) return 0; let total = 0; const due = x => x && typeof x.left === "number" && x.left > 0 && now - x.left >= LEFT_KEEP;
+  for (const aid of ["main", ...Object.keys(await getAcademies(env))]) {
+    const gone = Object.entries(await getStudents(env, aid)).filter(([, x]) => due(x)).slice(0, 20); if (!gone.length) continue; // 하루에 학원마다 20명까지(나머지는 다음 날)
+    for (const [c, x] of gone) { if (x.share && x.share.tok) await env.DATA.delete("share:" + x.share.tok); await env.DATA.delete("stats:" + c); await purgeStudent(env, aid, c); }
+    const st = await getStudents(env, aid); const done = gone.map(([c]) => c).filter(c => due(st[c])); done.forEach(c => delete st[c]); // 명단은 맨 마지막에 → 중간에 실패하면 다음 날 다시 지움
+    await env.DATA.put(sKey(aid), JSON.stringify(st));
+    if (aid !== "main") { const idx = (await env.DATA.get("scodes", "json")) || {}; done.forEach(c => delete idx[c]); await env.DATA.put("scodes", JSON.stringify(idx)); }
+    await audit(env, { who: "auto", aid, path: "퇴원 90일 지난 학생 기록 삭제", m: done.length + "명" }); total += done.length;
+  }
+  return total;
+}
+
 export default {
   async fetch(req, env, ctx) {
     let res;
@@ -1794,6 +1809,7 @@ export default {
     return res;
   },
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(backup(env).then(r => { if (!r.ok) noteErr(env, ctx, "backup", r.why); }).catch(e => noteErr(env, ctx, "backup", e && e.message)));
+    ctx.waitUntil(backup(env).then(r => { if (!r.ok) noteErr(env, ctx, "backup", r.why); }).catch(e => noteErr(env, ctx, "backup", e && e.message))
+      .then(() => purgeLeft(env)).catch(e => noteErr(env, ctx, "purgeLeft", e && e.message)));
   },
 };

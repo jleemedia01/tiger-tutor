@@ -236,7 +236,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#7b3044;box-sh
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261229152634";
+const APPV="20261229163731";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -717,7 +717,7 @@ function mgSection(x,c,sec){const box=el("div");box.append(el("p",{className:"no
     const lv=el("button",{type:"button",className:m.left?"blue":"danger",textContent:m.left?"재등록 (다시 다니게 됨)":"퇴원 처리",style:"margin-top:12px"});let armed=false;
     lv.onclick=async()=>{if(!m.left&&!armed){armed=true;lv.textContent="한 번 더 누르면 퇴원 (로그인이 막혀요)";setTimeout(()=>{armed=false;lv.textContent="퇴원 처리"},4000);return}
       lv.disabled=true;try{await mgPost({leave:{code:x.code,left:!m.left}});MG=null;await loadStu()}catch(e){msg.textContent=e.message;lv.disabled=false}};
-    box.append(el("div",{},lv),el("p",{className:"note",textContent:m.left?`${new Date(m.left).toLocaleDateString("ko-KR")} 퇴원 처리됨 · 로그인할 수 없어요 · 기록은 남아 있어요`:"퇴원 처리하면 학생 로그인이 바로 막히고, 학생 수에서 빠져요. 기록은 남고 언제든 재등록할 수 있어요."}))})()}
+    box.append(el("div",{},lv),el("p",{className:"note",textContent:m.left?`${new Date(m.left).toLocaleDateString("ko-KR")} 퇴원 처리됨 · 로그인할 수 없어요 · ${new Date(m.left+90*864e5).toLocaleDateString("ko-KR")}이 지나면 모든 기록이 자동으로 지워져요. 그 전에 재등록하면 그대로 남아요.`:"퇴원 처리하면 학생 로그인이 바로 막히고, 학생 수에서 빠져요. 기록은 90일 동안 남아서 그 안에 재등록하면 이어서 쓸 수 있고, 90일이 지나면 출석·수강료 기록까지 모두 자동으로 지워져요."}))})()}
 function renderStu(){const box=$("sList");box.textContent="";if(!STU.length)return;
   if(!STU.some(x=>x.code===stuOpen))stuOpen=STU[0].code;
   const list=el("div",{className:"ulist"});box.append(list);

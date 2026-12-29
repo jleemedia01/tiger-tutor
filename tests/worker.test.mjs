@@ -835,4 +835,17 @@ await t("받아쓰기 위스퍼: 켜면 ElevenLabs를 부르지 않음(실패해
   globalThis.fetch = real;
 });
 
+await t("퇴원 90일 지난 학생만 새벽에 자동 삭제(기록까지), 89일·재등록·다니는 학생은 그대로", async () => {
+  await call("/admin", { add: { consReq: false, name: "퇴원학원" } }, "ADM1"); const [aid, A] = Object.entries(JSON.parse(kv.get("academies"))).find(([, x]) => x.name === "퇴원학원");
+  await call("/students", { addMany: ["구십", "팔구", "다시", "재학"].map(name => ({ name, lvl: 2 })) }, A.teacher);
+  const k = "students:" + aid, st = JSON.parse(kv.get(k)), code = n => Object.keys(st).find(c => st[c].name === n), D = 864e5;
+  st[code("구십")].left = Date.now() - 90 * D - 1000; st[code("팔구")].left = Date.now() - 89 * D; st[code("다시")].left = Date.now() - 200 * D; kv.set(k, JSON.stringify(st));
+  await call("/mgmt", { leave: { code: code("다시"), left: false } }, A.teacher);
+  for (const n of ["구십", "팔구", "다시"]) { kv.set("stats:" + code(n), "{}"); kv.set(`att:${aid}:${code(n)}:2026-01`, "{}"); }
+  const mainBefore = kv.get("students"), W = []; await w.scheduled({}, env, { waitUntil(p) { W.push(p); } }); await Promise.all(W);
+  assert.deepEqual(Object.values(JSON.parse(kv.get(k))).map(x => x.name).sort(), ["다시", "재학", "팔구"]);
+  assert.ok(!kv.has("stats:" + code("구십")) && !kv.has(`att:${aid}:${code("구십")}:2026-01`)); assert.ok(kv.has("stats:" + code("팔구")) && kv.has(`att:${aid}:${code("다시")}:2026-01`));
+  assert.ok(!(code("구십") in JSON.parse(kv.get("scodes")))); assert.ok(JSON.parse(kv.get("gonecodes"))[code("구십")]); assert.equal(kv.get("students"), mainBefore);
+});
+
 console.log(`\n${passed}개 통과${process.exitCode ? " (실패 있음)" : ""}`);
