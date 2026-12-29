@@ -86,8 +86,10 @@ jobs:
           u="${{ steps.sub.outputs.url }}"
           t=$(curl -s "$u/login" -H "Origin: $u" -H 'content-type: application/json' -d '{"academy":"테스트","student":"테스트","pin":"0000"}' | jq -r '.token // empty')
           [ -n "$t" ] || { echo "::error::테스트 계정 로그인 실패"; exit 1; }
-          for sim in "" busy slow; do
-            curl -s -o v.mp3 -D h.txt -w "[$sim] %{http_code} %{time_total}s %{size_download}B " "$u/tts" -H "Origin: $u" -H "X-Access-Code: $t" -H 'content-type: application/json' -d "{\"text\":\"Test ${sim:-normal} $GITHUB_RUN_ID. What did you eat today?\",\"fast\":true,\"sim\":\"$sim\"}"
+          w=(apple river tiger music pizza winter soccer garden movie rabbit); n=0
+          for sim in "" busy busy busy slow; do n=$((n+1)); x="${w[$((RANDOM%10))]} ${w[$((RANDOM%10))]}"
+            [ $n = 3 ] && x="Wow, that sounds fun! Tell me more about your $x." || x="Oh, you like the $x?"
+            curl -s -o v.mp3 -D h.txt -w "[$sim] %{http_code} %{time_total}s %{size_download}B " "$u/tts" -H "Origin: $u" -H "X-Access-Code: $t" -H 'content-type: application/json' -d "{\"text\":\"$x\",\"fast\":true,\"sim\":\"$sim\"}"
             grep -i '^x-tts' h.txt | tr -d '\r' | tr '\n' ' '; file -b v.mp3
-            [ -z "$sim" ] || grep -qi '^x-tts: aurora' h.txt || { echo "::error::예비 목소리가 안 나옴 ($sim)"; exit 1; }
+            [ -z "$sim" ] || grep -qiE '^x-tts: (aurora|cache)' h.txt || { echo "::error::예비 목소리가 안 나옴 ($sim)"; exit 1; }
           done
