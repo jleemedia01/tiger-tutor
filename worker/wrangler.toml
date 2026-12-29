@@ -4,6 +4,8 @@ compatibility_date = "2026-11-01"
 routes = [{ pattern = "tiger-api.jleemedia.co.kr", custom_domain = true }]
 
 [vars]
+# 받아쓰기: Cloudflare 안의 위스퍼 (ElevenLabs는 18세 미만 음성을 금지해서 쓰지 않음)
+STT_ENGINE = "whisper"
 # 화면 주소 (GitHub Pages). 여러 개면 쉼표로
 ALLOWED_ORIGINS = "https://tiger.jleemedia.co.kr,http://tiger.jleemedia.co.kr,https://jleemedia01.github.io"
 # ElevenLabs 목소리 ID — 보이스 라이브러리에서 고른 ID로 바꾸면 됩니다
@@ -11,3 +13,6 @@ VOICE_ID = "21m00Tcm4TlvDq8ikWAM"
 # 감정 표현 모델 (안 되면 자동으로 eleven_v3 사용)
 TTS_MODEL = "eleven_v4"
 CLAUDE_MODEL = "claude-haiku-5-5"
+
+[ai]
+binding = "AI"
