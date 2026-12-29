@@ -85,7 +85,7 @@ const t = async (name, fn) => { try { await fn(); passed++; console.log("✓", n
 // ---------- 학원·코드 ----------
 let acad;
 await t("운영자: 학원 추가", async () => {
-  const [s, d] = await call("/admin", { add: { name: "제이리학원", lvl: 2 } }, "ADM1");
+  const [s, d] = await call("/admin", { add: { consReq: false, name: "제이리학원", lvl: 2 } }, "ADM1");
   assert.equal(s, 200); acad = d.academies.find(x => x.name === "제이리학원"); assert.ok(acad);
 });
 await t("운영자: 학원 코드를 쉬운 말로 바꾸기", async () => {
@@ -386,7 +386,7 @@ await t("학생 삭제: 출석·게임 점수·잠금·알림·반 명단까지 
 });
 
 await t("학원 삭제: 운영자만, 이용 중지 + 이름 확인 필요, 내보내기는 비밀번호 빼고, 삭제하면 그 학원 데이터 전부 사라지고 다른 학원은 그대로", async () => {
-  const [, a1] = await call("/admin", { add: { name: "지울학원", maxStudents: 10 } }, "ADM1"); const X = a1.academies.find(x => x.name === "지울학원");
+  const [, a1] = await call("/admin", { add: { consReq: false, name: "지울학원", maxStudents: 10 } }, "ADM1"); const X = a1.academies.find(x => x.name === "지울학원");
   const [, a2] = await call("/admin", { update: { id: X.id, teacher: "DELT1", access: "DELA1" } }, "ADM1");
   await call("/students", { add: { name: "가", lvl: 1 } }, "DELT1"); const [, L] = await call("/students", null, "DELT1"); const c = L.students[0].code;
   await call("/login", { academy: "DELA1", student: c, newPin: "1234" });
@@ -608,7 +608,7 @@ await t("연습 서버(STAGING)만 Origin 없는 same-origin 요청 허용, 실�
 });
 
 await t("선생님이 학원 이름을 직접 바꿈: 학생 화면(/me)에 반영, 같은 이름 다른 학원·빈 이름은 거절, 학생은 못 바꿈", async () => {
-  await call("/admin", { add: { name: "다른학원", lvl: 2 } }, "ADM1");
+  await call("/admin", { add: { consReq: false, name: "다른학원", lvl: 2 } }, "ADM1");
   const [s0, d0] = await call("/students", { academyName: "  가산 타이거영어 " }, "JLEET"); assert.equal(s0, 200); assert.equal(d0.name, "가산 타이거영어");
   const [, L] = await call("/students", null, "JLEET"); assert.equal(L.academy.name, "가산 타이거영어");
   assert.equal((await call("/students", { academyName: "다른 학원" }, "JLEET"))[0], 400);
@@ -641,14 +641,14 @@ await t("샘플 데이터: 연습 서버에서만, 선생님만. 학생 6명·�
 });
 
 await t("학원 이름을 바꿔도 예전 이름으로 로그인됨(최대 5개), 다른 학원의 지금 이름과 겹치면 그쪽이 우선", async () => {
-  const [, a0] = await call("/admin", { add: { name: "옛이름학원", lvl: 2 } }, "ADM1"); const A = a0.academies.find(x => x.name === "옛이름학원"); const T = A.teacher;
+  const [, a0] = await call("/admin", { add: { consReq: false, name: "옛이름학원", lvl: 2 } }, "ADM1"); const A = a0.academies.find(x => x.name === "옛이름학원"); const T = A.teacher;
   await call("/students", { add: { name: "소라", lvl: 2 } }, T);
   assert.equal((await call("/students", { academyName: "새이름학원" }, T))[0], 200);
   const [, g] = await call("/login", { academy: "옛 이름 학원", student: "소라" }); assert.equal(g.need, "set"); // 예전 이름
   assert.equal((await call("/login", { academy: "새이름학원", student: "소라" }))[1].need, "set"); // 새 이름
   assert.equal((await call("/login", { academy: "전혀없는학원", student: "소라" }))[0], 401);
   // 다른 학원이 예전 이름을 지금 이름으로 쓰면 그 학원이 우선(소라는 거기 없으니 학생 오류)
-  const [, b0] = await call("/admin", { add: { name: "옛이름학원", lvl: 2 } }, "ADM1"); assert.ok(b0.academies.filter(x => x.name === "옛이름학원").length === 1);
+  const [, b0] = await call("/admin", { add: { consReq: false, name: "옛이름학원", lvl: 2 } }, "ADM1"); assert.ok(b0.academies.filter(x => x.name === "옛이름학원").length === 1);
   const [s2, d2] = await call("/login", { academy: "옛이름학원", student: "소라" }); assert.equal(s2, 401); assert.ok(!d2.need);
   // 예전 이름이 6개 넘게 쌓이면 오래된 것부터 잊음
   for (const n of ["이름1", "이름2", "이름3", "이름4", "이름5", "이름6"]) await call("/students", { academyName: n }, T);
@@ -810,6 +810,20 @@ await t("빠른 대화: 첫 문장·나머지 목소리와 답 전체를 한 줄
   o = { voice: "말해 줘서 고마워.", flag: "safety", risk: "high", alert_ko: "비밀" }; [r, L] = await go(false); const d = L.find(x => x.done).done; assert.equal(d.flag, "safety"); assert.ok(!("alert_ko" in d));
   o = null; [r, L] = await go(true); assert.ok(L.find(x => x.error));
   globalThis.fetch = real;
+});
+
+await t("보호자 동의: 켜면 확인한 학생만 로그인·이용, 이미 들어온 학생도 막힘, 끄면 그대로", async () => {
+  const [, a] = await call("/admin", { add: { name: "동의학원" } }, "ADM1"); const A = Object.values(JSON.parse(kv.get("academies"))).find(x => x.name === "동의학원"); assert.equal(A.consReq, true);
+  await call("/students", { addMany: [{ name: "가나", lvl: 2 }, { name: "다라", lvl: 1 }] }, A.teacher);
+  let [, d] = await call("/students", null, A.teacher); assert.equal(d.consReq, true); const c = d.students.find(x => x.name === "가나").code;
+  const L = b => call("/login", { academy: A.access, student: "가나", ...b });
+  let [s, r] = await L({ newPin: "1234" }); assert.equal(s, 403); assert.equal(r.error, "consent");
+  assert.equal((await call("/students", { consent: { codes: [c], on: true } }, A.access))[0], 403); // 학생 공용 코드로는 못 바꿈
+  await call("/students", { consent: { codes: [c, "없음"], on: true } }, A.teacher);
+  [s, r] = await L({ newPin: "1234" }); assert.equal(s, 200); assert.equal((await call("/me", null, r.token))[0], 200);
+  await call("/students", { consent: { codes: [c], on: false } }, A.teacher); assert.equal((await call("/me", null, r.token))[0], 401);
+  await call("/students", { consReq: false }, A.teacher); assert.equal((await call("/me", null, r.token))[0], 200);
+  [, d] = await call("/students", null, "MAINT").catch(() => [0, {}]); assert.ok(!d || !d.consReq); // 기본 학원은 꺼진 채 시작
 });
 
 console.log(`\n${passed}개 통과${process.exitCode ? " (실패 있음)" : ""}`);

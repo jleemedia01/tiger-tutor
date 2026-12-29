@@ -938,6 +938,9 @@ async function putAtt(env, aid, code, day, patch) {
   await env.DATA.put(k, JSON.stringify(cur), { expirationTtl: 60 * 60 * 24 * 800 }); return cur[dd] || null; }
 // 학원 이름: 일반 학원은 academies 문서의 name, 기본(테스트) 학원은 acname:main 에 따로 저장
 const academyName = async (env, aid, acad) => acad ? acad.name : aid === "main" ? clean(await env.DATA.get("acname:main").catch(() => ""), 40) : "";
+// 보호자 동의: 학원이 켜 두면(consReq) 선생님이 동의를 확인한(cons) 학생만 들어올 수 있음. 기본 학원은 KV consreq:main
+const consNeeded = async (env, aid, acad) => aid === "main" ? (await env.DATA.get("consreq:main")) === "1" : !!(acad && acad.consReq);
+const CONS_MSG = "보호자 동의 확인이 아직 안 됐어요. 선생님께 말씀해 주세요";
 async function buildReport(env, aid, code, week) {
   const all = await getStudents(env, aid), me = all[code]; if (!me) return null;
   const st = (await env.DATA.get("stats:" + code, "json")) || {};
@@ -1094,7 +1097,7 @@ async function handle(req, env, ctx) {
       let id; do { id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); } while (all[id]);
       const t = "T" + newCode(taken); taken.add(t); const a = newCode(taken);
       const until = new Date(Date.now() + 9 * 3600e3 + 30 * 864e5).toISOString().slice(0, 10);
-      all[id] = { name, teacher: t, access: a, active: true, pending: true, until, maxStudents: 10, daily: 300, perStudent: 40, memo: [who && "원장 " + who, contact].filter(Boolean).join(" · ").slice(0, 200), created: Date.now(), via: "join" };
+      all[id] = { name, teacher: t, access: a, active: true, pending: true, until, maxStudents: 10, daily: 300, perStudent: 40, memo: [who && "원장 " + who, contact].filter(Boolean).join(" · ").slice(0, 200), created: Date.now(), via: "join", consReq: true };
       await env.DATA.put("academies", JSON.stringify(all));
       try { await env.DATA.put(`jn:${day}:${ip}:${Math.random().toString(36).slice(2, 8)}`, "1", { expirationTtl: 2 * 86400 }); } catch (e) {}
       ctx.waitUntil(addAlert(env, "main", { type: "join", name: "새 학원 가입", said: `${name} 가입(승인 대기)${contact ? " · " + contact : ""}` }).catch(() => {}));
@@ -1187,6 +1190,7 @@ JSON {"answer":"...","handoff":false}`, 600);
       const me = st[sc];
       if (!me) { ctx.waitUntil(loginFail(env, req)); return json({ error: "student", detail: "이 학원에 없는 이름이나 학생 코드예요" }, 401, cors); }
       if (me.left) return json({ error: "left", detail: "퇴원 처리된 학생이에요. 다시 다니게 되면 선생님께 말씀해 주세요" }, 403, cors);
+      if (!me.cons && await consNeeded(env, lid, A)) return json({ error: "consent", detail: CONS_MSG }, 403, cors);
       // 계정별 잠금: 비밀번호 5번 틀리면 15분 잠금. 실패 횟수는 학생 명단 문서가 아니라 학생마다 따로 키(pf:)에 적음
       // (명단 문서를 로그인마다 다시 쓰면 한 반이 한꺼번에 로그인할 때 같은 키를 1초에 여러 번 써서 KV 한도에 걸리고, 동시에 고친 내용이 덮어써질 수 있음)
       const pfk = `pf:${lid}:${sc}`, pf = (await env.DATA.get(pfk, "json").catch(() => null)) || { n: 0, until: 0 };
@@ -1243,7 +1247,7 @@ JSON {"answer":"...","handoff":false}`, 600);
       if (!role && isS) {
         const ss = await ssP;
         if (ss && (ss.aid === "main" || academies[ss.aid])) { const st = await getStudents(env, ss.aid);
-          if (st[ss.code] && !st[ss.code].left) { aid = ss.aid; acad = ss.aid === "main" ? null : academies[ss.aid]; role = "student"; student = ss.code; sInfo = st[ss.code]; } }
+          if (st[ss.code] && !st[ss.code].left && (st[ss.code].cons || !(await consNeeded(env, ss.aid, academies[ss.aid])))) { aid = ss.aid; acad = ss.aid === "main" ? null : academies[ss.aid]; role = "student"; student = ss.code; sInfo = st[ss.code]; } }
       }
     }
     let demoDoc = null;
@@ -1302,7 +1306,7 @@ JSON {"answer":"...","handoff":false}`, 600);
         if (b.add) { let id; do { id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); } while (all[id]); // 같은 1천분의 1초에 두 학원을 만들어도 겹치지 않게
           const t = "T" + newCode(taken); taken.add(t); const a = newCode(taken);
           all[id] = { name: clean(b.add.name, 40) || "학원", teacher: t, access: a, active: true, until: /^\d{4}-\d{2}-\d{2}$/.test(b.add.until || "") ? b.add.until : "",
-            maxStudents: lim(b.add.maxStudents, 30, 500), daily: lim(b.add.daily, 600, 100000), perStudent: lim(b.add.perStudent, 80, 5000), memo: clean(b.add.memo, 200), created: Date.now() }; }
+            maxStudents: lim(b.add.maxStudents, 30, 500), daily: lim(b.add.daily, 600, 100000), perStudent: lim(b.add.perStudent, 80, 5000), memo: clean(b.add.memo, 200), created: Date.now(), consReq: b.add.consReq !== false }; }
         if (b.update && all[b.update.id]) { const a = all[b.update.id], u = b.update;
           if ("name" in u) a.name = clean(u.name, 40) || a.name; if ("active" in u) a.active = !!u.active;
           if ("until" in u) a.until = /^\d{4}-\d{2}-\d{2}$/.test(u.until || "") ? u.until : "";
@@ -1345,7 +1349,7 @@ JSON {"answer":"...","handoff":false}`, 600);
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
       const all = await getStudents(env, aid);
       const list = await Promise.all(Object.entries(all).map(async ([c, v]) => { const { pin, fails, lockUntil, ...rest } = v; return { code: c, ...rest, hasPin: !!pin, stats: (await env.DATA.get("stats:" + c, "json")) || null }; }));
-      return json({ students: list.sort((a, b) => (a.created || 0) - (b.created || 0)), academy: acad ? { name: acad.name, access: acad.access, maxStudents: acad.maxStudents, ...(acad.pending ? { pending: true, until: acad.until } : {}) } : { name: await academyName(env, "main", null), access: "", maxStudents: 0, main: true } }, 200, cors);
+      return json({ students: list.sort((a, b) => (a.created || 0) - (b.created || 0)), consReq: await consNeeded(env, aid, acad), academy: acad ? { name: acad.name, access: acad.access, maxStudents: acad.maxStudents, ...(acad.pending ? { pending: true, until: acad.until } : {}) } : { name: await academyName(env, "main", null), access: "", maxStudents: 0, main: true } }, 200, cors);
     }
     if (path === "/mgmt" && req.method === "GET") { // 학생 관리: 한 달 출석·숙제·수강료·등록일·퇴원
       if (!isTeacher) return json({ error: "teacher" }, 403, cors);
@@ -1597,6 +1601,13 @@ JSON만 출력:
           const prev = ac[aid] || {}, old = [prev.name, ...(prev.old || [])].filter(x => x && norm(x) !== norm(nm)); ac[aid] = { ...prev, name: nm, old: [...new Map(old.map(x => [norm(x), x])).values()].slice(0, 5) }; await env.DATA.put("academies", JSON.stringify(ac)); }
         else await env.DATA.put("acname:main", nm);
         return json({ ok: true, name: nm }, 200, cors); }
+      if (typeof b.consReq === "boolean") { // 보호자 동의를 확인한 학생만 들어오게 켜고 끄기
+        if (acad) { const ac = academies || await getAcademies(env); ac[aid] = { ...ac[aid], consReq: b.consReq }; await env.DATA.put("academies", JSON.stringify(ac)); }
+        else await env.DATA.put("consreq:main", b.consReq ? "1" : "0");
+        return json({ ok: true, consReq: b.consReq }, 200, cors); }
+      if (b.consent && Array.isArray(b.consent.codes)) { // 선생님이 보호자 동의서를 확인한 학생 표시(확인한 날짜만 남김)
+        let n = 0; for (const c of b.consent.codes.slice(0, 500)) if (all[c]) { if (b.consent.on) all[c].cons = all[c].cons || { d: kday() }; else delete all[c].cons; n++; }
+        await env.DATA.put(sKey(aid), JSON.stringify(all)); return json({ ok: true, n }, 200, cors); }
       const idx = aid === "main" ? null : ((await env.DATA.get("scodes", "json")) || {});
       if (b.add && ![1, 2, 3].includes(+b.add.lvl)) return json({ error: "lvl", detail: "학년(중1·중2·중3)을 골라 주세요. 학년을 정해야 티아가 그 학년 수준으로 말해요." }, 400, cors);
       if (b.setLvl && (!all[b.setLvl.code] || ![1, 2, 3].includes(+b.setLvl.lvl))) return json({ error: "lvl", detail: "학년(중1·중2·중3)을 골라 주세요." }, 400, cors);

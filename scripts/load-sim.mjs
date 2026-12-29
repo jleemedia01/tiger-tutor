@@ -26,7 +26,7 @@ const call = async (p, body, code, ip = "1.1.1.1") => { const t0 = Date.now();
   return [r.status, await r.json().catch(() => null), Date.now() - t0]; };
 // 준비: 학원·학생 등록, 비밀번호 정하기 (준비 단계 쓰기는 셈에서 뺌)
 const acads = [];
-for (let a = 0; a < ACADS; a++) { const [, d] = await call("/admin", { add: { name: "부하" + a, maxStudents: 500, daily: 100000, perStudent: 5000 } }, "ADM1");
+for (let a = 0; a < ACADS; a++) { const [, d] = await call("/admin", { add: { consReq: false, name: "부하" + a, maxStudents: 500, daily: 100000, perStudent: 5000 } }, "ADM1");
   const A = d.academies.find(x => x.name === "부하" + a); await sleep(1100); await call("/admin", { update: { id: A.id, teacher: "LT" + a, access: "LA" + a } }, "ADM1"); await sleep(1100);
   await call("/students", { addMany: Array.from({ length: N }, (_, i) => ({ name: "학생" + a + "_" + i, lvl: 2 })) }, "LT" + a); await sleep(1100);
   const [, L] = await call("/students", null, "LT" + a); acads.push({ id: A.id, acc: "LA" + a, codes: L.students.map(s => s.code) }); }

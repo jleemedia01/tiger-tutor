@@ -211,6 +211,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#7b3044;box-sh
     <p class="note">학생 이름을 넣고 코드를 만들어 나눠 주세요. 학생은 타이거튜터 첫 화면에서 <b>학원 이름 + 자기 이름</b>을 넣고, 처음 한 번 비밀번호를 정해요. 같은 반에 이름이 같은 학생이 있으면 이름을 다르게(예: 김민준A) 저장해 두세요. 이름 말고 연락처·생년월일은 받지 않고, 실명 대신 '3반 7번' 같은 별명으로 넣어도 돼요.</p>
     <div class="row" style="margin-top:10px"><input id="sName" placeholder="학생 이름 (예: 김민지)" style="flex:2"><input id="sCode" placeholder="코드 (비우면 자동)" style="flex:1;text-transform:uppercase" maxlength="12"><select id="sLvl" style="flex:1"><option value="">학년 선택</option><option value="1">중1</option><option value="2">중2</option><option value="3">중3</option></select><button class="main" id="sAdd">코드 만들기</button></div>
     <p class="note" id="sMsg"></p>
+    <div id="consBox"></div>
     <div id="sList"></div>
   </div>
 
@@ -235,7 +236,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#7b3044;box-sh
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261221211821";
+const APPV="20261229152634";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 (async()=>{try{const t=await (await fetch(location.pathname,{cache:"no-store"})).text();const m=t.match(/const APPV="([^"]+)"/);
   if(m&&m[1]!==APPV){const u=new URL(location.href);if(u.searchParams.get("v")===m[1])return;u.searchParams.set("v",m[1]);location.replace(u.toString())}}catch(e){}})();
@@ -565,9 +566,23 @@ function drawAlerts(){const box=$("aList");box.textContent="";if(!ALERTS.length)
 $("aReadAll").onclick=()=>postAlert({readAll:true});
 $("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(b)tab(b.dataset.t)});
 const ago=t=>{if(!t)return"아직 안 들어옴";const m=Math.round((Date.now()-t)/6e4);return m<1?"방금":m<60?m+"분 전":m<1440?Math.round(m/60)+"시간 전":Math.round(m/1440)+"일 전"};
-let STU=[],stuOpen=null,ACAD=null;
+let STU=[],stuOpen=null,ACAD=null,CONS=false;
+/* 보호자 동의: 종이 동의서는 학원이 보관, 여기엔 확인 표시와 날짜만. 켜 두면 확인한 학생만 로그인됨 */
+async function consPost(body){const r=await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify(body)});if(!r.ok)throw new Error("저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.");await loadStu()}
+function drawCons(){const box=$("consBox");box.textContent="";const L=STU.filter(x=>!x.left);if(!L.length)return;const no=L.filter(x=>!x.cons);
+  const w=el("div",{style:"border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0"}),m=el("p",{className:"note",style:"margin:6px 0 0"});
+  w.append(el("b",{textContent:`보호자 동의 확인 ${L.length-no.length}/${L.length}명`}),el("p",{className:"note",style:"margin:4px 0 8px",textContent:CONS?"동의를 확인한 학생만 로그인할 수 있어요.":"지금은 확인하지 않은 학생도 로그인할 수 있어요. 켜면 확인하지 않은 학생은 바로 막혀요."}));
+  const run=async(b,body)=>{b.disabled=true;try{await consPost(body)}catch(e){m.textContent=e.message;b.disabled=false}};
+  const two=(t,t2,body)=>{const b=el("button",{type:"button",textContent:t});let arm=false;b.onclick=()=>{if(!arm){arm=true;b.textContent=t2;setTimeout(()=>{if(b.isConnected&&!b.disabled){arm=false;b.textContent=t}},5000);return}run(b,body())};return b};
+  w.append(el("div",{className:"row",style:"flex-wrap:wrap"},two(CONS?"로그인 막기 끄기":"확인한 학생만 로그인하게 켜기",CONS?"한 번 더 누르면 꺼져요":no.length?`한 번 더 누르면 ${no.length}명이 막혀요`:"한 번 더 누르면 켜져요",()=>({consReq:!CONS}))));
+  if(no.length){const d=el("details",{style:"margin-top:8px"});d.append(el("summary",{textContent:`아직 확인하지 않은 학생 ${no.length}명`}));const ck=[];
+    no.forEach(x=>{const c=el("input",{type:"checkbox",value:x.code,style:"width:20px;height:20px;min-height:0;flex:none"});ck.push(c);d.append(el("label",{style:"display:flex;gap:8px;align-items:center;margin:8px 0;font-weight:400"},c,x.name))});
+    const al=el("button",{type:"button",textContent:"모두 고르기"});al.onclick=()=>ck.forEach(c=>c.checked=true);
+    const sv=el("button",{type:"button",className:"blue",textContent:"고른 학생 동의서 확인함"});sv.onclick=()=>{const codes=ck.filter(c=>c.checked).map(c=>c.value);if(!codes.length){m.textContent="학생을 먼저 골라 주세요.";return}run(sv,{consent:{codes,on:true}})};
+    d.append(el("div",{className:"row",style:"flex-wrap:wrap"},al,sv));w.append(d)}
+  w.append(el("p",{className:"note",style:"margin:8px 0 0",textContent:"보호자가 서명한 동의서를 받은 학생만 표시해 주세요. 동의서 원본은 학원에서 보관해요."}),m);box.append(w)}
 async function loadStu(){$("sMsg").textContent="불러오는 중…";
-  try{const r=await apiFetch("/students",{headers:H()});if(!r.ok)throw 0;const d=await r.json();STU=d.students||[];ACAD=d.academy||null;
+  try{const r=await apiFetch("/students",{headers:H()});if(!r.ok)throw 0;const d=await r.json();STU=d.students||[];ACAD=d.academy||null;CONS=!!d.consReq;drawCons();
     if(ACAD&&ACAD.pending&&!document.getElementById("pendBar")){const pb=el("div",{id:"pendBar",textContent:`⏳ 승인 대기 중이에요. ${ACAD.until||""}까지 학생 ${ACAD.maxStudents||10}명으로 써 볼 수 있고, 운영팀이 확인하면 정식 한도로 바뀌어요.`});pb.style.cssText="background:#f3e3c3;color:#5a2433;border-radius:10px;padding:10px 12px;margin:10px 0;font-size:14px;font-weight:600";const tb=document.querySelector(".tabs");if(tb)tb.before(pb)}
     $("sMsg").textContent=(d.academy&&d.academy.access?`${d.academy.name} · 학생 공용 코드 ${d.academy.access}${d.academy.maxStudents?` · 학생 ${d.academy.maxStudents}명까지`:""} · `:"")+(STU.length?`학생 ${STU.length}명`:"아직 학생이 없어요. 위에서 첫 학생 코드를 만들어 보세요.");
     if(d.academy&&d.academy.access){const link="https://tiger.jleemedia.co.kr/?ac="+encodeURIComponent(d.academy.access);let g=$("loginGuide");if(!g){g=el("div",{id:"loginGuide",className:"note",style:"margin:8px 0;padding:10px 12px;background:light-dark(#f1f4ff,#161e45);border-radius:12px;line-height:1.6"});$("sMsg").after(g)}
@@ -631,6 +646,8 @@ function stuDetail(x){const st=x.stats||{n:0,w:0,fixes:[],used:{},days:[]};
   {const box=el("div");box.append(el("p",{className:"note",textContent:x.hasPin?"학생이 비밀번호를 정해 두었어요. 잊어버렸으면 초기화하면, 다음 로그인 때 새로 정해요.":"아직 첫 로그인을 하지 않았어요. 학원 코드 + 학생 코드로 들어오면 비밀번호를 직접 정해요."}));
     if(x.hasPin){const rp=el("button",{type:"button",textContent:"비밀번호 초기화"});rp.onclick=async()=>{rp.disabled=true;await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({resetPin:x.code})});loadStu()};box.append(rp)}
     sec("🔑 로그인",box)}
+  {const b1=el("div"),cm=el("p",{className:"note"});b1.append(el("p",{className:"note",textContent:x.cons?`${x.cons.d}에 동의서를 확인했어요.`:"아직 보호자 동의서를 확인하지 않았어요."}));
+    const cb=el("button",{type:"button",textContent:x.cons?"확인 취소(동의 철회)":"동의서 확인함"});cb.onclick=async()=>{cb.disabled=true;try{await consPost({consent:{codes:[x.code],on:!x.cons}})}catch(e){cm.textContent=e.message;cb.disabled=false}};b1.append(cb,cm);sec("보호자 동의",b1)}
   const del=el("button",{type:"button",textContent:"학생 삭제",className:"danger",style:"margin-top:18px"});let armed=false;
   del.onclick=async()=>{if(!armed){armed=true;del.textContent="한 번 더 누르면 기록까지 삭제";setTimeout(()=>{armed=false;del.textContent="학생 삭제"},4000);return}
     await apiFetch("/students",{method:"POST",headers:H(),body:JSON.stringify({remove:x.code})});stuOpen=null;loadStu()};
