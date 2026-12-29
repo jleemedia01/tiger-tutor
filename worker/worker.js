@@ -352,8 +352,10 @@ function sanitizeCurriculum(c) {
   return { title: clean(c?.title, 60), book: clean(c?.book, 40), units, current, updated: new Date().toISOString() };
 }
 
-async function whisper(buf, env, cors) {
-  const audio = b64(buf), run = opt => env.AI.run(env.WHISPER_MODEL || "@cf/openai/whisper-large-v3-turbo", { audio, vad_filter: true, ...opt });
+// 학생이 틀리게 말한 것을 위스퍼가 고쳐 적지 않게, 틀린 말투의 예를 먼저 보여 줌
+const WHISPER_HINT = "Um, yesterday I go to school and I meeted two friend. She don't likes it. He buyed many book. I am boring. 음, 이거 영어로 뭐라고 해요?";
+async function whisper(buf, env, cors, hint = WHISPER_HINT) {
+  const audio = b64(buf), run = opt => env.AI.run(env.WHISPER_MODEL || "@cf/openai/whisper-large-v3-turbo", { audio, vad_filter: true, ...(hint ? { initial_prompt: hint } : {}), ...opt });
   try {
     let r = await run({}); const lang = String(r?.transcription_info?.language || "").toLowerCase();
     if (lang && !["en", "ko", "english", "korean"].includes(lang)) r = await run({ language: "en" }); // 한국식 영어를 엉뚱한 언어로 들으면 영어로 다시
@@ -368,7 +370,7 @@ async function stt(req, env, cors) {
   if (buf.byteLength > 15_000_000) return json({ error: "too_big" }, 413, cors);
   // STT_ENGINE="whisper": Cloudflare 안의 위스퍼로 받아쓰기(음성을 다른 업체로 보내지 않음, 저장·학습 안 함). 실패해도 ElevenLabs로 넘기지 않음 — 미성년자 음성을 받지 않는 업체라서
   const pick = env.STAGING && new URL(req.url).searchParams.get("engine"); // 연습 서버에서만 비교용
-  if (env.AI && (pick ? pick === "whisper" : env.STT_ENGINE === "whisper")) return whisper(buf, env, cors);
+  if (env.AI && (pick ? pick.startsWith("whisper") : env.STT_ENGINE === "whisper")) return whisper(buf, env, cors, pick === "whisper0" ? "" : undefined);
   const ext = type.includes("mp4") || type.includes("m4a") || type.includes("aac") ? "m4a" : type.includes("ogg") ? "ogg" : type.includes("wav") ? "wav" : "webm";
   const call = model => { const fd = new FormData(); fd.append("model_id", model); fd.append("tag_audio_events", "false"); fd.append("file", new Blob([buf], { type }), "speech." + ext);
     return upFetch("https://api.elevenlabs.io/v1/speech-to-text", { method: "POST", headers: { "xi-api-key": env.ELEVENLABS_API_KEY }, body: fd }); };
