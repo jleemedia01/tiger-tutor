@@ -356,7 +356,7 @@ async function tts(b, env, cors, ctx, opt = {}) {
   const job = eleven().catch(e => ({ r: new Response(String(e).slice(0, 200), { status: 502 }) }));
   let got = null;
   if (spare) {
-    const wait = globalThis.__AURA_WAIT ?? (quick ? 2500 : b.fast ? 3500 + text.length * 6 : 6000 + text.length * 12); let tm;
+    const wait = globalThis.__AURA_WAIT ?? (quick ? 1500 : b.fast ? 2000 + text.length * 8 : 5000 + text.length * 12); let tm;
     got = await Promise.race([job, new Promise(ok => { tm = setTimeout(ok, wait, null); })]); clearTimeout(tm);
     if (!got || !got.buf) {
       if (!sim) auraUntil = Date.now() + AURA_REST;
