@@ -52,6 +52,9 @@ jobs:
           TTS_MODEL = "eleven_v4"
           CLAUDE_MODEL = "claude-haiku-5-5"
           STAGING = "1"
+          STT_ENGINE = "whisper"
+          [ai]
+          binding = "AI"
           [[kv_namespaces]]
           binding = "DATA"
           id = "$id"

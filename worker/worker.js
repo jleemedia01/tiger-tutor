@@ -352,12 +352,23 @@ function sanitizeCurriculum(c) {
   return { title: clean(c?.title, 60), book: clean(c?.book, 40), units, current, updated: new Date().toISOString() };
 }
 
+async function whisper(buf, env, cors) {
+  const audio = b64(buf), run = opt => env.AI.run(env.WHISPER_MODEL || "@cf/openai/whisper-large-v3-turbo", { audio, vad_filter: true, ...opt });
+  try {
+    let r = await run({}); const lang = String(r?.transcription_info?.language || "").toLowerCase();
+    if (lang && !["en", "ko", "english", "korean"].includes(lang)) r = await run({ language: "en" }); // 한국식 영어를 엉뚱한 언어로 들으면 영어로 다시
+    return json({ text: String(r?.text || "").replace(/\s+/g, " ").trim(), engine: "whisper" }, 200, cors);
+  } catch (e) { console.log("whisper", String(e).slice(0, 200)); return json({ error: "stt", status: 502, ...(env.STAGING ? { detail: String(e).slice(0, 200) } : {}) }, 502, cors); }
+}
 async function stt(req, env, cors) {
   const type = (req.headers.get("content-type") || "audio/webm").split(";")[0];
   if (!/^audio\//.test(type)) return json({ error: "type" }, 400, cors);
   const buf = await req.arrayBuffer();
   if (!buf.byteLength) return json({ text: "" }, 200, cors);
   if (buf.byteLength > 15_000_000) return json({ error: "too_big" }, 413, cors);
+  // STT_ENGINE="whisper": Cloudflare 안의 위스퍼로 받아쓰기(음성을 다른 업체로 보내지 않음, 저장·학습 안 함). 실패해도 ElevenLabs로 넘기지 않음 — 미성년자 음성을 받지 않는 업체라서
+  const pick = env.STAGING && new URL(req.url).searchParams.get("engine"); // 연습 서버에서만 비교용
+  if (env.AI && (pick ? pick === "whisper" : env.STT_ENGINE === "whisper")) return whisper(buf, env, cors);
   const ext = type.includes("mp4") || type.includes("m4a") || type.includes("aac") ? "m4a" : type.includes("ogg") ? "ogg" : type.includes("wav") ? "wav" : "webm";
   const call = model => { const fd = new FormData(); fd.append("model_id", model); fd.append("tag_audio_events", "false"); fd.append("file", new Blob([buf], { type }), "speech." + ext);
     return upFetch("https://api.elevenlabs.io/v1/speech-to-text", { method: "POST", headers: { "xi-api-key": env.ELEVENLABS_API_KEY }, body: fd }); };
