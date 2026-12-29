@@ -281,6 +281,20 @@ async function typecast(text, env) {
   if (env.DATA && buf.byteLength < 20_000_000) await env.DATA.put(key, buf, { expirationTtl: 60 * 60 * 24 * 120 });
   return buf;
 }
+/* 예비 목소리(오로라): ElevenLabs가 바쁘거나(429·503·529) 오류이거나 정해 둔 시간 안에 답이 없으면 Cloudflare 안의 딥그램 목소리로 바로 대신한다.
+   영어만 됨. 친구 목소리도 티아와 헷갈리지 않게 다른 목소리로. env BACKUP_VOICE="0"이면 끔. 한 번 늦으면 AURA_REST 동안은 기다리지 않고 바로 예비로(대화만) */
+let auraUntil = 0; const AURA_REST = 30_000;
+const auraOn = (env, text) => !!(env.AI && env.BACKUP_VOICE !== "0" && !isKorean(text));
+const auraWho = (env, voice, own) => !own ? (env.BACKUP_VOICE || "aurora") : voice === "pNInz6obpgDQGcFmaJgB" ? "apollo" : "thalia";
+async function aura(text, env, speaker, later) {
+  const t = stripTags(text), key = "tts:aura:" + await sha(JSON.stringify([speaker, t]));
+  const hit = env.DATA ? await env.DATA.get(key, "arrayBuffer") : null; if (hit) return hit;
+  const r = await env.AI.run("@cf/deepgram/aura-2-en", { text: t, speaker, encoding: "mp3" }, { returnRawResponse: true });
+  if (!r.ok) throw new Error("aura " + r.status); const buf = await r.arrayBuffer(); if (buf.byteLength < 200) throw new Error("aura short");
+  if (env.DATA) later(env.DATA.put(key, buf, { expirationTtl: 60 * 60 * 24 * 30 }));
+  return buf;
+}
+// opt.lead = 같은 답의 첫 문장을 누가 읽었는지(약속). 첫 문장이 예비 목소리였으면 나머지도 예비로 이어서 한 답 안에서 목소리가 바뀌지 않게
 // opt.quick = 대화 첫 문장용 가장 빠른 모델(감정 표시는 못 읽어서 뺌), opt.fresh = 방금 만든 문장이라 저장된 음성을 찾아보지 않음
 async function tts(b, env, cors, ctx, opt = {}) {
   const later = p => { p = p.catch(() => {}); return ctx ? ctx.waitUntil(p) : p; }; // 저장이 끝나길 기다리지 않고 소리부터 보냄
@@ -324,14 +338,37 @@ async function tts(b, env, cors, ctx, opt = {}) {
   const ek = "tts:en:" + await sha(JSON.stringify([voice, want, text]));
   const hit = env.DATA && !opt.fresh ? await env.DATA.get(ek, "arrayBuffer") : null;
   if (hit) return new Response(hit, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": "cache", "x-tts-model": want, "access-control-expose-headers": [...TTS_DEBUG_HEADERS, "x-tts-model"].join(",") } });
-  // 재시도는 첫 모델에서만. 업체가 바쁜 것(429·503·529)이면 모델을 바꿔도 똑같이 막히므로 그만두고, 다른 오류일 때만 다른 모델로 한 번씩
-  let r = await call(want, koFailed ? 0 : 2), used = want;
-  if (!r.ok && !BUSY_ST.has(r.status) && want !== base) { r = await call(base, 0); used = base; }
-  if (!r.ok && !BUSY_ST.has(r.status) && base !== "eleven_v3") { r = await call("eleven_v3", 0); used = "eleven_v3"; }
-  if (!r.ok) return json({ error: "tts", detail: (await r.text()).slice(0, 300) }, 502, cors);
-  const buf = await r.arrayBuffer();
-  if (env.DATA && used === want && !quick) await later(env.DATA.put(ek, buf, { expirationTtl: 60 * 60 * 24 * 120 }));
-  return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts-model": used, "access-control-expose-headers": [...TTS_DEBUG_HEADERS, "x-tts-model"].join(",") } });
+  const EH = { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "access-control-expose-headers": [...TTS_DEBUG_HEADERS, "x-tts-model"].join(",") };
+  const spare = auraOn(env, text), who = auraWho(env, voice, !!b.voice && voice === b.voice), sim = env.STAGING ? b.sim : ""; // sim = 연습 서버에서 바쁨·느림 흉내
+  // 재시도는 첫 모델에서만(예비 목소리가 있으면 재시도로 기다리지 않음). 업체가 바쁜 것(429·503·529)이면 모델을 바꿔도 똑같이 막히므로 그만두고, 다른 오류일 때만 다른 모델로 한 번씩
+  const eleven = async () => {
+    if (sim === "busy") return { r: new Response("{}", { status: 429 }) }; if (sim === "slow") await new Promise(ok => setTimeout(ok, 15000));
+    let r = await call(want, koFailed || spare ? 0 : 2), used = want;
+    if (!r.ok && !BUSY_ST.has(r.status) && want !== base) { r = await call(base, 0); used = base; }
+    if (!r.ok && !BUSY_ST.has(r.status) && base !== "eleven_v3") { r = await call("eleven_v3", 0); used = "eleven_v3"; }
+    if (!r.ok) return { r };
+    const buf = await r.arrayBuffer();
+    if (env.DATA && used === want && !quick) await later(env.DATA.put(ek, buf, { expirationTtl: 60 * 60 * 24 * 120 }));
+    return { r, buf, used };
+  };
+  const auraRes = async why => { const buf = await aura(text, env, who, later); console.log("backup voice", why); return new Response(buf, { headers: { ...EH, "x-tts": "aurora", "x-tts-model": who, "x-tts-err": why } }); };
+  if (spare && b.fast && !sim && Date.now() < auraUntil) { try { return await auraRes("rest"); } catch (e) {} }
+  const job = eleven().catch(e => ({ r: new Response(String(e).slice(0, 200), { status: 502 }) }));
+  let got = null;
+  if (spare) {
+    const wait = globalThis.__AURA_WAIT ?? (quick ? 2500 : b.fast ? 3500 + text.length * 6 : 6000 + text.length * 12); let tm;
+    got = await Promise.race([job, new Promise(ok => { tm = setTimeout(ok, wait, null); })]); clearTimeout(tm);
+    if (!got || !got.buf) {
+      if (!sim) auraUntil = Date.now() + AURA_REST;
+      const why = got ? "status " + got.r.status : "slow"; if (!got) later(job); // 늦게 온 티아 목소리는 다음에 쓰게 저장만
+      const sub = auraRes(why).catch(e => { console.log(String(e).slice(0, 120)); return null; });
+      const first = got ? await sub : await Promise.race([sub.then(x => x || job), job.then(x => x.buf ? x : sub)]); // 둘 중 먼저 온 쪽
+      if (first instanceof Response) return first;
+      got = first && first.buf ? first : await job;
+    } else if (opt.lead && await opt.lead === "aurora") { try { return await auraRes("lead"); } catch (e) {} }
+  } else got = await job;
+  if (!got.buf) return json({ error: "tts", detail: (await got.r.text().catch(() => "")).slice(0, 300) }, 502, cors);
+  return new Response(got.buf, { headers: { ...EH, "x-tts-model": got.used } });
 }
 
 const VS_TEXT = ["Hi! I'm Tia. What did you do yesterday?", "Wow, you went to the beach? That sounds so fun! Who did you go with?", "Good try! We say, I went to school. Can you say that one more time?", "Don't worry, take your time. You're doing really well today."];
@@ -1720,7 +1757,8 @@ JSON만 출력:
       b._freeUsed = used; }
     if (path === "/chat" && role === "student" && sInfo && [1, 2, 3].includes(+sInfo.lvl)) b.lvl = +sInfo.lvl; // 학생이 고른 학년보다 선생님이 정한 학년이 우선
     if (path === "/chat") { const g = await dgate("chat"); if (g) return g; count("chat"); 
-      const say = async (text, part) => { if (await dgate("tts", "check")) return null; const r = await tts({ text, fast: true }, env, cors, ctx, { quick: part === 0, fresh: true }); if (!r.ok) return null;
+      let ledBy; const lead = new Promise(ok => { ledBy = ok; }); // 첫 문장을 읽은 목소리 → 나머지 문장도 같은 목소리로
+      const say = async (text, part) => { let r; try { if (await dgate("tts", "check")) return null; r = await tts({ text, fast: true, sim: b.sim }, env, cors, ctx, { quick: part === 0, fresh: true, lead: part ? lead : null }); } finally { if (part === 0) ledBy(r?.headers.get("x-tts") || ""); } if (!r.ok) return null;
         if (r.headers.get("x-tts") !== "cache") { count("tts"); if (role === "demo") await demoTake(env, code, "tts", "mark"); } return r.arrayBuffer(); };
       return chat(b, env, cors, ctx, student, role === "demo" ? null : { aid, name: sInfo ? sInfo.name : "" }, say); }
     if (path === "/tts") { const g = await dgate("tts", "check"); if (g) return g; const r = await tts(b, env, cors, ctx); if (r.headers.get("x-tts") !== "cache") { count("tts"); if (role === "demo") await demoTake(env, code, "tts", "mark"); } return r; }

@@ -843,6 +843,37 @@ await t("목소리 비교는 연습 서버에서만, 정해진 문장·목소리
   assert.notEqual(await go("v=luna&s=1", { STAGING: "" }), 200); assert.equal(n, 1);
 });
 
+await t("예비 목소리(오로라): 바쁘거나 늦으면 바로 대신, 한국어는 제외, 끄면 예전대로, 한 답은 한 목소리", async () => {
+  const real = globalThis.fetch; let st = 429, delay = 0, up = 0; const ai = [];
+  globalThis.fetch = async (u, o) => { up++; if (delay) await new Promise(k => setTimeout(k, delay)); return st === 200 ? new Response("e".repeat(300)) : new Response("{}", { status: st }); };
+  const AI = { run: async (m, o) => { ai.push(o.speaker); return new Response("a".repeat(400)); } };
+  const go = async (b, e = {}) => { const r = await w.fetch(new Request("https://x/tts", { method: "POST", headers: { origin: "https://tiger.jleemedia.co.kr", "content-type": "application/json", "X-Access-Code": tok }, body: JSON.stringify(b) }), { ...env, STAGING: "", AI, ...e }, { waitUntil() {} }); return [r.status, r.headers.get("x-tts"), (await r.text()).length]; };
+  const now = Date.now; let skip = 0; Date.now = () => now() + skip; const rest = () => { skip += 31000; };
+  try {
+    assert.deepEqual(await go({ text: "Aurora one, please.", fast: true }), [200, "aurora", 400]); assert.equal(up, 1); assert.deepEqual(ai, ["aurora"]); // 바쁨 → 재시도 없이 바로
+    up = 0; assert.equal((await go({ text: "Aurora two, please.", fast: true }))[1], "aurora"); assert.equal(up, 0); // 쉬는 동안은 바로 예비로
+    rest(); st = 200; assert.deepEqual(await go({ text: "Tia is back now.", fast: true }), [200, null, 300]);
+    globalThis.__AURA_WAIT = 20; delay = 120; assert.equal((await go({ text: "Slow one here.", fast: true }))[1], "aurora"); // 늦음
+    rest(); assert.equal((await go({ text: "Slow friend here.", fast: true, voice: "pNInz6obpgDQGcFmaJgB" }))[1], "aurora"); assert.equal(ai.at(-1), "apollo");
+    rest(); assert.deepEqual(await go({ text: "Slow and backup broken.", fast: true }, { AI: { run: async () => { throw new Error("x"); } } }), [200, null, 300]); // 예비도 안 되면 늦게라도 티아
+    rest(); delay = 0; st = 429; ai.length = 0; globalThis.__UP_DELAY = 1;
+    assert.equal((await go({ text: "예비 목소리는 한국어를 못 읽어요", lang: "ko" }))[0], 502); assert.equal((await go({ text: "Backup is off.", fast: true }, { BACKUP_VOICE: "0" }))[0], 502); assert.equal(ai.length, 0);
+  } finally { globalThis.fetch = real; Date.now = now; delete globalThis.__AURA_WAIT; }
+});
+
+await t("예비 목소리: 첫 문장이 오로라였으면 나머지 문장도 오로라", async () => {
+  const real = globalThis.fetch; let n = 0; globalThis.__AURA_WAIT = 30; const now = Date.now; Date.now = () => now() + 200000;
+  const J = JSON.stringify({ voice: "That sounds really great! What did you eat there with your family?", cheer: "좋아요" });
+  globalThis.fetch = async (u, o) => { if (!/elevenlabs/.test(u)) return new Response("data: " + JSON.stringify({ type: "content_block_delta", delta: { type: "input_json_delta", partial_json: J } }) + "\n\n");
+    const mine = JSON.parse(o.body).text; if (/great/.test(mine)) await new Promise(k => setTimeout(k, 200)); return new Response("e".repeat(300)); };
+  try {
+    const said = []; const AI = { run: async (m, o) => { said.push(o.text); return new Response("a".repeat(400)); } };
+    const r = await w.fetch(new Request("https://x/chat", { method: "POST", headers: { origin: "https://tiger.jleemedia.co.kr", "content-type": "application/json", "X-Access-Code": tok }, body: JSON.stringify({ stream: true, speak: true, lvl: 2, text: "I went out.", hist: [] }) }), { ...env, STAGING: "", AI }, { waitUntil() {} });
+    const parts = (await r.text()).trim().split("\n").map(x => JSON.parse(x)).filter(x => "part" in x);
+    assert.equal(parts.length, 2); for (const p of parts) assert.equal(atob(p.audio)[0], "a"); assert.equal(said.length, 2);
+  } finally { globalThis.fetch = real; Date.now = now; delete globalThis.__AURA_WAIT; }
+});
+
 await t("퇴원 90일 지난 학생만 새벽에 자동 삭제(기록까지), 89일·재등록·다니는 학생은 그대로", async () => {
   await call("/admin", { add: { consReq: false, name: "퇴원학원" } }, "ADM1"); const [aid, A] = Object.entries(JSON.parse(kv.get("academies"))).find(([, x]) => x.name === "퇴원학원");
   await call("/students", { addMany: ["구십", "팔구", "다시", "재학"].map(name => ({ name, lvl: 2 })) }, A.teacher);
