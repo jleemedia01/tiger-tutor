@@ -81,3 +81,13 @@ jobs:
           curl -s "$u/health" | tee /dev/stderr | jq -e '.kv == "ok"' >/dev/null || { echo "::error::연습 서버 저장소 연결 실패"; exit 1; }
           echo "::notice title=연습 서버::$u"
           echo "### 연습 서버: $u" >> "$GITHUB_STEP_SUMMARY"
+      - name: 예비 목소리 확인 (테스트 계정, 바쁨·느림 흉내)
+        run: |
+          u="${{ steps.sub.outputs.url }}"
+          t=$(curl -s "$u/login" -H "Origin: $u" -H 'content-type: application/json' -d '{"academy":"테스트","student":"테스트","pin":"0000"}' | jq -r '.token // empty')
+          [ -n "$t" ] || { echo "::error::테스트 계정 로그인 실패"; exit 1; }
+          for sim in "" busy slow; do
+            curl -s -o v.mp3 -D h.txt -w "[$sim] %{http_code} %{time_total}s %{size_download}B " "$u/tts" -H "Origin: $u" -H "X-Access-Code: $t" -H 'content-type: application/json' -d "{\"text\":\"Run number $GITHUB_RUN_NUMBER. What did you eat today?\",\"fast\":true,\"sim\":\"$sim\"}"
+            grep -i '^x-tts' h.txt | tr -d '\r' | tr '\n' ' '; file -b v.mp3
+            [ -z "$sim" ] || grep -qi '^x-tts: aurora' h.txt || { echo "::error::예비 목소리가 안 나옴 ($sim)"; exit 1; }
+          done
