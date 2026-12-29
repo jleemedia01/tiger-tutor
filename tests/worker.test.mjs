@@ -828,7 +828,7 @@ await t("보호자 동의: 켜면 확인한 학생만 로그인·이용, 이미 
 
 await t("받아쓰기 위스퍼: 켜면 ElevenLabs를 부르지 않음(실패해도), 다른 언어로 들으면 영어로 다시", async () => {
   const real = globalThis.fetch; let ext = 0; globalThis.fetch = async () => { ext++; return new Response("{}"); }; const opts = [];
-  const e2 = { ...env, STT_ENGINE: "whisper", AI: { run: async (m, o) => { opts.push(o); return o.language ? { text: " I am  hungry. " } : { text: "x", transcription_info: { language: "ja" } }; } } };
+  const e2 = { ...env, STAGING: "", STT_ENGINE: "whisper", AI: { run: async (m, o) => { opts.push(o); return o.language ? { text: " I am  hungry. " } : { text: "x", transcription_info: { language: "ja" } }; } } };
   const go = async e => { const r = await w.fetch(new Request("https://x/stt?engine=eleven", { method: "POST", headers: { origin: "https://tiger.jleemedia.co.kr", "content-type": "audio/mp4", "X-Access-Code": tok }, body: "abc" }), e, { waitUntil() {} }); return [r.status, await r.json()]; };
   let [s, d] = await go(e2); assert.equal(s, 200); assert.equal(d.text, "I am hungry."); assert.equal(opts[0].audio, "YWJj"); assert.equal(opts.length, 2);
   e2.AI = { run: async () => { throw new Error("busy"); } }; [s, d] = await go(e2); assert.equal(s, 502); assert.ok(!d.detail); assert.equal(ext, 0);
