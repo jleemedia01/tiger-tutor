@@ -773,6 +773,29 @@ await t("AI·음성 업체가 바쁘면(429·529) 잠깐 쉬고 다시 시도, �
   assert.ok(h.busy && h.busy.day >= 2, JSON.stringify(h.busy));
 });
 
+await t("음성 업체가 계속 바쁘면 한 문장·받아쓰기에 3번까지만 부름, 다른 오류면 다른 모델로 한 번씩만 더", async () => {
+  globalThis.__UP_DELAY = 1; const real = globalThis.fetch; let n = 0, st = 429;
+  globalThis.fetch = async () => { n++; return new Response("{}", { status: st }); };
+  const count = async f => { n = 0; const s = await f(); return [s, n]; };
+  const say = b => async () => (await call("/tts", b, tok))[0];
+  const hear = async () => (await w.fetch(new Request("https://x/stt", { method: "POST", headers: { origin: "https://tiger.jleemedia.co.kr", "content-type": "audio/webm", "X-Access-Code": tok }, body: "abc" }), env, { waitUntil() {} })).status;
+  try {
+    for (st of [429, 503, 529]) {
+      assert.deepEqual(await count(say({ text: "Busy test one." })), [502, 3]);
+      assert.deepEqual(await count(say({ text: "Busy test two.", fast: true })), [502, 3]);
+      assert.deepEqual(await count(say({ text: "바쁠 때 한국어 설명이에요", lang: "ko" })), [502, 3]);
+      assert.deepEqual(await count(hear), [502, 3]);
+    }
+    st = 500;
+    assert.deepEqual(await count(say({ text: "Error test.", fast: true })), [502, 5]);
+    assert.deepEqual(await count(say({ text: "오류일 때 한국어 설명이에요", lang: "ko" })), [502, 5]);
+    assert.deepEqual(await count(hear), [502, 4]);
+    // 첫 모델만 안 되면(400) 다른 모델 목소리로 이어짐
+    globalThis.fetch = async (u, o) => JSON.parse(o.body).model_id === "eleven_v3" ? new Response(new Uint8Array([1, 2])) : new Response("{}", { status: 400 });
+    assert.equal(await say({ text: "Fallback model test." })(), 200);
+  } finally { globalThis.fetch = real; }
+});
+
 await t("빠른 대화: 첫 문장·나머지 목소리와 답 전체를 한 줄씩 보내고, 위험 발언 알림도 그대로", async () => {
   const real = globalThis.fetch; const said = [];
   const mk = o => { const j = JSON.stringify(o); const ev = []; for (let i = 0; i < j.length; i += 7) ev.push("data: " + JSON.stringify({ type: "content_block_delta", delta: { type: "input_json_delta", partial_json: j.slice(i, i + 7) } }) + "\n\n"); return new Response(ev.join("")); };
@@ -810,6 +833,45 @@ await t("받아쓰기 위스퍼: 켜면 ElevenLabs를 부르지 않음(실패해
   let [s, d] = await go(e2); assert.equal(s, 200); assert.equal(d.text, "I am hungry."); assert.equal(opts[0].audio, "YWJj"); assert.equal(opts.length, 2);
   e2.AI = { run: async () => { throw new Error("busy"); } }; [s, d] = await go(e2); assert.equal(s, 502); assert.ok(!d.detail); assert.equal(ext, 0);
   globalThis.fetch = real;
+});
+
+await t("목소리 비교는 연습 서버에서만, 정해진 문장·목소리만", async () => {
+  let n = 0; const AI = { run: async () => { n++; return new Response("m".repeat(900)); } };
+  const go = async (q, e) => (await w.fetch(new Request("https://x/voice-sample?" + q, { headers: { origin: "https://tiger.jleemedia.co.kr", "X-Access-Code": "x" } }), { ...env, AI, ...e }, { waitUntil() {} })).status;
+  assert.equal(await go("v=luna&s=0", { STAGING: "1" }), 200); assert.equal(await go("v=luna&s=0", { STAGING: "1" }), 200); assert.equal(n, 1);
+  assert.equal(await go("v=zeus&s=0", { STAGING: "1" }), 400); assert.equal(await go("v=luna&s=9", { STAGING: "1" }), 400);
+  assert.notEqual(await go("v=luna&s=1", { STAGING: "" }), 200); assert.equal(n, 1);
+});
+
+await t("예비 목소리(오로라): 바쁘거나 늦으면 바로 대신, 한국어는 제외, 끄면 예전대로, 한 답은 한 목소리", async () => {
+  const real = globalThis.fetch; let st = 429, delay = 0, up = 0; const ai = [];
+  globalThis.fetch = async (u, o) => { up++; if (delay) await new Promise(k => setTimeout(k, delay)); return st === 200 ? new Response("e".repeat(300)) : new Response("{}", { status: st }); };
+  const AI = { run: async (m, o) => { ai.push(o.speaker); return new Response("a".repeat(400)); } };
+  const go = async (b, e = {}) => { const r = await w.fetch(new Request("https://x/tts", { method: "POST", headers: { origin: "https://tiger.jleemedia.co.kr", "content-type": "application/json", "X-Access-Code": tok }, body: JSON.stringify(b) }), { ...env, STAGING: "", AI, ...e }, { waitUntil() {} }); return [r.status, r.headers.get("x-tts"), (await r.text()).length]; };
+  const now = Date.now; let skip = 0; Date.now = () => now() + skip; const rest = () => { skip += 31000; };
+  try {
+    assert.deepEqual(await go({ text: "Aurora one, please.", fast: true }), [200, "aurora", 400]); assert.equal(up, 1); assert.deepEqual(ai, ["aurora"]); // 바쁨 → 재시도 없이 바로
+    up = 0; assert.equal((await go({ text: "Aurora two, please.", fast: true }))[1], "aurora"); assert.equal(up, 0); // 쉬는 동안은 바로 예비로
+    rest(); st = 200; assert.deepEqual(await go({ text: "Tia is back now.", fast: true }), [200, null, 300]);
+    globalThis.__AURA_WAIT = 20; delay = 120; assert.equal((await go({ text: "Slow one here.", fast: true }))[1], "aurora"); // 늦음
+    rest(); assert.equal((await go({ text: "Slow friend here.", fast: true, voice: "pNInz6obpgDQGcFmaJgB" }))[1], "aurora"); assert.equal(ai.at(-1), "apollo");
+    rest(); assert.deepEqual(await go({ text: "Slow and backup broken.", fast: true }, { AI: { run: async () => { throw new Error("x"); } } }), [200, null, 300]); // 예비도 안 되면 늦게라도 티아
+    rest(); delay = 0; st = 429; ai.length = 0; globalThis.__UP_DELAY = 1;
+    assert.equal((await go({ text: "예비 목소리는 한국어를 못 읽어요", lang: "ko" }))[0], 502); assert.equal((await go({ text: "Backup is off.", fast: true }, { BACKUP_VOICE: "0" }))[0], 502); assert.equal(ai.length, 0);
+  } finally { globalThis.fetch = real; Date.now = now; delete globalThis.__AURA_WAIT; }
+});
+
+await t("예비 목소리: 첫 문장이 오로라였으면 나머지 문장도 오로라", async () => {
+  const real = globalThis.fetch; let n = 0; globalThis.__AURA_WAIT = 30; const now = Date.now; Date.now = () => now() + 200000;
+  const J = JSON.stringify({ voice: "That sounds really great! What did you eat there with your family?", cheer: "좋아요" });
+  globalThis.fetch = async (u, o) => { if (!/elevenlabs/.test(u)) return new Response("data: " + JSON.stringify({ type: "content_block_delta", delta: { type: "input_json_delta", partial_json: J } }) + "\n\n");
+    const mine = JSON.parse(o.body).text; if (/great/.test(mine)) await new Promise(k => setTimeout(k, 200)); return new Response("e".repeat(300)); };
+  try {
+    const said = []; const AI = { run: async (m, o) => { said.push(o.text); return new Response("a".repeat(400)); } };
+    const r = await w.fetch(new Request("https://x/chat", { method: "POST", headers: { origin: "https://tiger.jleemedia.co.kr", "content-type": "application/json", "X-Access-Code": tok }, body: JSON.stringify({ stream: true, speak: true, lvl: 2, text: "I went out.", hist: [] }) }), { ...env, STAGING: "", AI }, { waitUntil() {} });
+    const parts = (await r.text()).trim().split("\n").map(x => JSON.parse(x)).filter(x => "part" in x);
+    assert.equal(parts.length, 2); for (const p of parts) assert.equal(atob(p.audio)[0], "a"); assert.equal(said.length, 2);
+  } finally { globalThis.fetch = real; Date.now = now; delete globalThis.__AURA_WAIT; }
 });
 
 await t("퇴원 90일 지난 학생만 새벽에 자동 삭제(기록까지), 89일·재등록·다니는 학생은 그대로", async () => {

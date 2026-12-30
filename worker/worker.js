@@ -281,11 +281,26 @@ async function typecast(text, env) {
   if (env.DATA && buf.byteLength < 20_000_000) await env.DATA.put(key, buf, { expirationTtl: 60 * 60 * 24 * 120 });
   return buf;
 }
+/* 예비 목소리(오로라): ElevenLabs가 바쁘거나(429·503·529) 오류이거나 정해 둔 시간 안에 답이 없으면 Cloudflare 안의 딥그램 목소리로 바로 대신한다.
+   영어만 됨. 친구 목소리도 티아와 헷갈리지 않게 다른 목소리로. env BACKUP_VOICE="0"이면 끔. 한 번 늦으면 AURA_REST 동안은 기다리지 않고 바로 예비로(대화만) */
+let auraUntil = 0; const AURA_REST = 30_000;
+const auraOn = (env, text) => !!(env.AI && env.BACKUP_VOICE !== "0" && !isKorean(text));
+const auraWho = (env, voice, own) => !own ? (env.BACKUP_VOICE || "aurora") : voice === "pNInz6obpgDQGcFmaJgB" ? "apollo" : "thalia";
+async function aura(text, env, speaker, later) {
+  const t = stripTags(text), key = "tts:aura:" + await sha(JSON.stringify([speaker, t]));
+  const hit = env.DATA ? await env.DATA.get(key, "arrayBuffer") : null; if (hit) return hit;
+  const r = await env.AI.run("@cf/deepgram/aura-2-en", { text: t, speaker, encoding: "mp3" }, { returnRawResponse: true });
+  if (!r.ok) throw new Error("aura " + r.status); const buf = await r.arrayBuffer(); if (buf.byteLength < 200) throw new Error("aura short");
+  if (env.DATA) later(env.DATA.put(key, buf, { expirationTtl: 60 * 60 * 24 * 30 }));
+  return buf;
+}
+// opt.lead = 같은 답의 첫 문장을 누가 읽었는지(약속). 첫 문장이 예비 목소리였으면 나머지도 예비로 이어서 한 답 안에서 목소리가 바뀌지 않게
 // opt.quick = 대화 첫 문장용 가장 빠른 모델(감정 표시는 못 읽어서 뺌), opt.fresh = 방금 만든 문장이라 저장된 음성을 찾아보지 않음
 async function tts(b, env, cors, ctx, opt = {}) {
   const later = p => { p = p.catch(() => {}); return ctx ? ctx.waitUntil(p) : p; }; // 저장이 끝나길 기다리지 않고 소리부터 보냄
   const text = String(b.text || "").slice(0, 700);
   if (!text.trim()) return json({ error: "empty" }, 400, cors);
+  let koFailed = false;
   const ko = !b.voice && (b.lang === "ko" || isKorean(text)); // 한국어 설명은 영어 표현이 많이 섞여도 티아 한국어 목소리로
   if (ko && env.TYPECAST_API_KEY && env.KO_ENGINE === "typecast") {
     try { const buf = await typecast(speakableKo(text), env);
@@ -296,25 +311,26 @@ async function tts(b, env, cors, ctx, opt = {}) {
   if (ko) {
     const kv = env.KO_VOICE_ID || "UmVsCJauYwXB4cGF0OlH", t = speakableKo(text);
     const ck = "tts:ko:" + await sha(JSON.stringify([kv, t]));
-    let buf = env.DATA ? await env.DATA.get(ck, "arrayBuffer") : null; const hitKo = !!buf;
+    let buf = env.DATA ? await env.DATA.get(ck, "arrayBuffer") : null; const hitKo = !!buf; let koBusy = false;
     if (!buf) {
       const r = await upFetch(`https://api.elevenlabs.io/v1/text-to-speech/${kv}?output_format=mp3_44100_128`, { method: "POST",
         headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "content-type": "application/json", accept: "audio/mpeg" },
         body: JSON.stringify({ text: t, model_id: env.KO_MODEL || "eleven_v4", language_code: "ko", voice_settings: { stability: 0.5, similarity_boost: 0.8 } }) });
       if (r.ok) { buf = await r.arrayBuffer(); if (env.DATA) await later(env.DATA.put(ck, buf, { expirationTtl: 60 * 60 * 24 * 120 })); }
-      else { cors = { ...cors, "x-tts-err": ("ko " + r.status + " " + (await r.text())).slice(0, 150), "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") };
+      else { koFailed = true; koBusy = BUSY_ST.has(r.status); cors = { ...cors, "x-tts-err": ("ko " + r.status + " " + (await r.text())).slice(0, 150), "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") };
         // 일레븐랩스가 바쁘거나 실패하면 타입캐스트 한국어 목소리로 대신 (키가 있을 때)
         if (env.TYPECAST_API_KEY && env.KO_ENGINE !== "typecast") { try { const tb = await typecast(t, env); return new Response(tb, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": "typecast-fallback" } }); } catch (e) {} } }
     }
     if (buf) return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": hitKo ? "cache" : "eleven-ko", "access-control-expose-headers": TTS_DEBUG_HEADERS.join(",") } });
+    if (koBusy) return json({ error: "tts", detail: "busy" }, 502, cors); // 업체가 바쁨 → 같은 업체를 더 부르지 않고 바로 알림(화면이 휴대폰 목소리로 읽음)
   }
   const voice = /^[A-Za-z0-9]{10,40}$/.test(b.voice || "") ? b.voice : (env.VOICE_ID || "21m00Tcm4TlvDq8ikWAM");
   const QUICK = env.TTS_QUICK_MODEL || "eleven_flash_v2_5", quick = opt.quick && stripTags(text);
-  const call = model => upFetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=${b.fast ? "mp3_44100_64" : "mp3_44100_128"}`, {
+  const call = (model, tries) => upFetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=${b.fast ? "mp3_44100_64" : "mp3_44100_128"}`, {
     method: "POST",
     headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "content-type": "application/json", accept: "audio/mpeg" },
     body: JSON.stringify({ text: model === QUICK && quick ? quick : text, model_id: model, voice_settings: { stability: 0.4, similarity_boost: 0.8 } }),
-  });
+  }, tries);
   // 모델: 기본(고품질) / fast(자유 대화용 빠른 모델, 절반 값) / 연습 서버에서만 비교용으로 직접 지정
   const base = env.TTS_MODEL || "eleven_v4", FAST = env.TTS_FAST_MODEL || "eleven_v4_turbo";
   const want = env.STAGING && ["eleven_v4", "eleven_v4_turbo", "eleven_flash_v2_5", "eleven_v3"].includes(b.model) ? b.model : (quick ? QUICK : b.fast ? FAST : base);
@@ -322,13 +338,54 @@ async function tts(b, env, cors, ctx, opt = {}) {
   const ek = "tts:en:" + await sha(JSON.stringify([voice, want, text]));
   const hit = env.DATA && !opt.fresh ? await env.DATA.get(ek, "arrayBuffer") : null;
   if (hit) return new Response(hit, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts": "cache", "x-tts-model": want, "access-control-expose-headers": [...TTS_DEBUG_HEADERS, "x-tts-model"].join(",") } });
-  let r = await call(want), used = want;
-  if (!r.ok && want !== base) { r = await call(base); used = base; }
-  if (!r.ok && base !== "eleven_v3") { r = await call("eleven_v3"); used = "eleven_v3"; }
-  if (!r.ok) return json({ error: "tts", detail: (await r.text()).slice(0, 300) }, 502, cors);
-  const buf = await r.arrayBuffer();
-  if (env.DATA && used === want && !quick) await later(env.DATA.put(ek, buf, { expirationTtl: 60 * 60 * 24 * 120 }));
-  return new Response(buf, { headers: { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "x-tts-model": used, "access-control-expose-headers": [...TTS_DEBUG_HEADERS, "x-tts-model"].join(",") } });
+  const EH = { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store", "access-control-expose-headers": [...TTS_DEBUG_HEADERS, "x-tts-model"].join(",") };
+  const spare = auraOn(env, text), who = auraWho(env, voice, !!b.voice && voice === b.voice), sim = env.STAGING ? b.sim : ""; // sim = 연습 서버에서 바쁨·느림 흉내
+  // 재시도는 첫 모델에서만(예비 목소리가 있으면 재시도로 기다리지 않음). 업체가 바쁜 것(429·503·529)이면 모델을 바꿔도 똑같이 막히므로 그만두고, 다른 오류일 때만 다른 모델로 한 번씩
+  const eleven = async () => {
+    if (sim === "busy") return { r: new Response("{}", { status: 429 }) }; if (sim === "slow") await new Promise(ok => setTimeout(ok, 15000));
+    let r = await call(want, koFailed || spare ? 0 : 2), used = want;
+    if (!r.ok && !BUSY_ST.has(r.status) && want !== base) { r = await call(base, 0); used = base; }
+    if (!r.ok && !BUSY_ST.has(r.status) && base !== "eleven_v3") { r = await call("eleven_v3", 0); used = "eleven_v3"; }
+    if (!r.ok) return { r };
+    const buf = await r.arrayBuffer();
+    if (env.DATA && used === want && !quick) await later(env.DATA.put(ek, buf, { expirationTtl: 60 * 60 * 24 * 120 }));
+    return { r, buf, used };
+  };
+  const auraRes = async why => { const buf = await aura(text, env, who, later); console.log("backup voice", why); return new Response(buf, { headers: { ...EH, "x-tts": "aurora", "x-tts-model": who, "x-tts-err": why } }); };
+  if (spare && b.fast && !sim && Date.now() < auraUntil) { try { return await auraRes("rest"); } catch (e) {} }
+  const job = eleven().catch(e => ({ r: new Response(String(e).slice(0, 200), { status: 502 }) }));
+  let got = null;
+  if (spare) {
+    const wait = globalThis.__AURA_WAIT ?? (quick ? 1500 : b.fast ? 2000 + text.length * 8 : 5000 + text.length * 12); let tm;
+    got = await Promise.race([job, new Promise(ok => { tm = setTimeout(ok, wait, null); })]); clearTimeout(tm);
+    if (!got || !got.buf) {
+      if (!sim) auraUntil = Date.now() + AURA_REST;
+      const why = got ? "status " + got.r.status : "slow"; if (!got) later(job); // 늦게 온 티아 목소리는 다음에 쓰게 저장만
+      const sub = auraRes(why).catch(e => { console.log(String(e).slice(0, 120)); return null; });
+      const first = got ? await sub : await Promise.race([sub.then(x => x || job), job.then(x => x.buf ? x : sub)]); // 둘 중 먼저 온 쪽
+      if (first instanceof Response) return first;
+      got = first && first.buf ? first : await job;
+    } else if (opt.lead && await opt.lead === "aurora") { try { return await auraRes("lead"); } catch (e) {} }
+  } else got = await job;
+  if (!got.buf) return json({ error: "tts", detail: (await got.r.text().catch(() => "")).slice(0, 300) }, 502, cors);
+  return new Response(got.buf, { headers: { ...EH, "x-tts-model": got.used } });
+}
+
+const VS_TEXT = ["Hi! I'm Tia. What did you do yesterday?", "Wow, you went to the beach? That sounds so fun! Who did you go with?", "Good try! We say, I went to school. Can you say that one more time?", "Don't worry, take your time. You're doing really well today."];
+const VS_VOICE = ["now", "luna", "aurora", "delia", "iris", "thalia", "cora"];
+async function voiceSample(q, env, cors, ctx) {
+  const v = q.get("v"), text = VS_TEXT[+(q.get("s") ?? -1)];
+  if (!VS_VOICE.includes(v) || !text) return json({ error: "bad" }, 400, cors);
+  if (v === "now") return tts({ text, fast: true }, env, cors, ctx);
+  const key = "tts:aura:" + await sha(JSON.stringify([v, text])), h = { ...cors, "content-type": "audio/mpeg", "cache-control": "no-store" };
+  const hit = await env.DATA.get(key, "arrayBuffer"); if (hit) return new Response(hit, { headers: { ...h, "x-tts": "cache" } });
+  try {
+    const t0 = Date.now(), r = await env.AI.run("@cf/deepgram/aura-2-en", { text, speaker: v, encoding: "mp3" }, { returnRawResponse: true });
+    if (!r.ok) throw new Error(r.status + " " + (await r.text()).slice(0, 200));
+    const buf = await r.arrayBuffer(); if (buf.byteLength < 500) throw new Error("short " + buf.byteLength);
+    await env.DATA.put(key, buf, { expirationTtl: 60 * 60 * 24 * 60 });
+    return new Response(buf, { headers: { ...h, "x-tts": "aura", "x-ms": String(Date.now() - t0) } });
+  } catch (e) { return json({ error: "aura", detail: String(e).slice(0, 250) }, 502, cors); }
 }
 
 const CUR_KEY = "curriculum";
@@ -372,10 +429,10 @@ async function stt(req, env, cors) {
   const pick = env.STAGING && new URL(req.url).searchParams.get("engine"); // 연습 서버에서만 비교용
   if (env.AI && (pick ? pick.startsWith("whisper") : env.STT_ENGINE === "whisper")) return whisper(buf, env, cors, pick === "whisper0" ? "" : undefined);
   const ext = type.includes("mp4") || type.includes("m4a") || type.includes("aac") ? "m4a" : type.includes("ogg") ? "ogg" : type.includes("wav") ? "wav" : "webm";
-  const call = model => { const fd = new FormData(); fd.append("model_id", model); fd.append("tag_audio_events", "false"); fd.append("file", new Blob([buf], { type }), "speech." + ext);
-    return upFetch("https://api.elevenlabs.io/v1/speech-to-text", { method: "POST", headers: { "xi-api-key": env.ELEVENLABS_API_KEY }, body: fd }); };
+  const call = (model, tries) => { const fd = new FormData(); fd.append("model_id", model); fd.append("tag_audio_events", "false"); fd.append("file", new Blob([buf], { type }), "speech." + ext);
+    return upFetch("https://api.elevenlabs.io/v1/speech-to-text", { method: "POST", headers: { "xi-api-key": env.ELEVENLABS_API_KEY }, body: fd }, tries); };
   let r = await call(env.STT_MODEL || "scribe_v2");
-  if (!r.ok && r.status !== 401 && r.status !== 403) r = await call("scribe_v1");
+  if (!r.ok && r.status !== 401 && r.status !== 403 && !BUSY_ST.has(r.status)) r = await call("scribe_v1", 0); // 바쁜 것이면 모델을 바꿔도 막히므로 그만둠
   if (!r.ok) return json({ error: "stt", status: r.status, detail: (await r.text()).slice(0, 200) }, 502, cors);
   const j = await r.json().catch(() => ({}));
   return json({ text: String(j.text || "").replace(/\s+/g, " ").trim() }, 200, cors);
@@ -1086,6 +1143,8 @@ async function handle(req, env, ctx) {
       const admC = String(env.ADMIN_CODE || "").trim().toUpperCase(), hc = (req.headers.get("X-Access-Code") || "").trim().toUpperCase();
       if (!admC || hc !== admC) return json({ ok: kv === "ok", kv }, 200, cors);
       return json({ ok: kv === "ok", kv, errors, busy, lastBackup, bindings: Object.keys(env).filter(k => !/KEY|CODE|TOKEN/.test(k)) }, 200, cors); }
+    // 연습 서버 전용 목소리 비교(voice.html): 정해진 문장·목소리만, 한 번 만들면 저장해 다시 씀
+    if (env.STAGING && req.method === "GET" && path === "/voice-sample") return voiceSample(new URL(req.url).searchParams, env, cors, ctx);
     if (!ok) return json({ error: "origin" }, 403, cors);
 
     // ---- 원장님 체험 시작: 로그인 없이 4시간짜리 체험 토큰 ----
@@ -1698,7 +1757,8 @@ JSON만 출력:
       b._freeUsed = used; }
     if (path === "/chat" && role === "student" && sInfo && [1, 2, 3].includes(+sInfo.lvl)) b.lvl = +sInfo.lvl; // 학생이 고른 학년보다 선생님이 정한 학년이 우선
     if (path === "/chat") { const g = await dgate("chat"); if (g) return g; count("chat"); 
-      const say = async (text, part) => { if (await dgate("tts", "check")) return null; const r = await tts({ text, fast: true }, env, cors, ctx, { quick: part === 0, fresh: true }); if (!r.ok) return null;
+      let ledBy; const lead = new Promise(ok => { ledBy = ok; }); // 첫 문장을 읽은 목소리 → 나머지 문장도 같은 목소리로
+      const say = async (text, part) => { let r; try { if (await dgate("tts", "check")) return null; r = await tts({ text, fast: true, sim: b.sim }, env, cors, ctx, { quick: part === 0, fresh: true, lead: part ? lead : null }); } finally { if (part === 0) ledBy(r?.headers.get("x-tts") || ""); } if (!r.ok) return null;
         if (r.headers.get("x-tts") !== "cache") { count("tts"); if (role === "demo") await demoTake(env, code, "tts", "mark"); } return r.arrayBuffer(); };
       return chat(b, env, cors, ctx, student, role === "demo" ? null : { aid, name: sInfo ? sInfo.name : "" }, say); }
     if (path === "/tts") { const g = await dgate("tts", "check"); if (g) return g; const r = await tts(b, env, cors, ctx); if (r.headers.get("x-tts") !== "cache") { count("tts"); if (role === "demo") await demoTake(env, code, "tts", "mark"); } return r; }
@@ -1713,7 +1773,7 @@ JSON만 출력:
 /* ---------- 바쁨(동시 사용 한도) 대비 ---------- */
 // AI·음성 업체가 "지금 바빠요"(429·529)나 일시 오류(500·502·503·504)를 주면 잠깐 쉬고 최대 2번 다시 시도.
 // 바쁨 횟수는 시간별로 세어 /health 의 busy 로 보여 줌 → 매시간 감시가 한도에 가까워지는 걸 미리 알림
-const RETRY_ST = new Set([429, 500, 502, 503, 504, 529]);
+const RETRY_ST = new Set([429, 500, 502, 503, 504, 529]), BUSY_ST = new Set([429, 503, 529]);
 let busyMem = { h: "", n: 0, pend: 0, at: 0 };
 function noteBusy() { const h = hourKey(); if (busyMem.h !== h) busyMem = { h, n: 0, pend: 0, at: 0 }; busyMem.n++; busyMem.pend++; }
 async function flushBusy(env) {
@@ -1732,7 +1792,7 @@ async function upFetch(url, init, tries = 2) {
   for (let i = 0; ; i++) {
     try { r = await fetch(url, init); } catch (e) { if (i >= tries) throw e; noteBusy(); await new Promise(ok => setTimeout(ok, (globalThis.__UP_DELAY ?? 600) * (i + 1))); continue; }
     if (r.ok || !RETRY_ST.has(r.status) || i >= tries) return r;
-    if (r.status === 429 || r.status === 529 || r.status === 503) noteBusy();
+    if (BUSY_ST.has(r.status)) noteBusy();
     const ra = Math.min(2000, (+r.headers.get("retry-after") || 0) * 1000);
     await new Promise(ok => setTimeout(ok, ra || (globalThis.__UP_DELAY ?? 600) * (i + 1)));
   }
