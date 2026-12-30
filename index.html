@@ -568,7 +568,7 @@ body{background:var(--bg);-webkit-font-smoothing:antialiased}
 <script src="textbooks.js?v=2"></script>
 <script>
 /* 새 버전 자동 적용: 휴대폰이 예전 화면을 붙잡고 있으면 새 화면으로 바꿔 열기 */
-const APPV="20261222154611";
+const APPV="20261229194022";
 if(window.ELLIE_STAGING){document.title="[연습] "+document.title;addEventListener("DOMContentLoaded",()=>{const b=document.createElement("div");b.textContent="🧪 연습 서버 — 실제 학생 서비스와 분리돼 있어요";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2000;background:#ffd43b;color:#222;font:700 13px sans-serif;text-align:center;padding:3px;pointer-events:none";document.body.appendChild(b)})}
 let lessonNow=null; /* 지금 보고 있는 강의 단계 → 대화창 질문에 티아가 이 내용을 알고 답함 */
 let srvResume,meReadyRes;const meReady=new Promise(r=>meReadyRes=r);
@@ -692,8 +692,10 @@ function setPause(on){if(!ctx||paused===on)return;paused=on;
   if(on){pauseAt=performance.now();ctx.suspend()}else{pauseAcc+=performance.now()-pauseAt;ctx.resume()}}
 /* 음성 서버가 바쁘거나 실패하면 휴대폰 기본 목소리로 대신 읽음 (소리가 끊기는 것보다 낫게) */
 function sayBrowser(text,lang){return new Promise(done=>{try{const ss=window.speechSynthesis;if(!ss)return done(false);const t=String(text).replace(/\[[^\]]*\]\s*/g,"").trim();if(!t)return done(true);
-  const u=new SpeechSynthesisUtterance(t);u.lang=lang==="ko"||/[가-힣]/.test(t)?"ko-KR":"en-US";u.rate=.95;let fin=false;const end=ok=>{if(!fin){fin=true;done(ok)}};u.onend=()=>end(true);u.onerror=()=>end(false);
-  ss.cancel();ss.speak(u);setTimeout(()=>end(true),Math.min(30000,2500+t.length*90))}catch(e){done(false)}})}
+  const u=new SpeechSynthesisUtterance(t),ko=lang==="ko"||/[가-힣]/.test(t);u.lang=ko?"ko-KR":"en-US";u.rate=.95;let fin=false,began=false,idle=0,iv=0;const end=ok=>{if(!fin){fin=true;clearInterval(iv);done(ok)}};u.onstart=()=>{began=true};u.onend=()=>end(true);u.onerror=()=>end(false);
+  /* 다 읽을 때까지 기다림(긴 한국어가 중간에 끊기던 문제). 끝났다는 신호가 안 오는 휴대폰: 말이 멈춘 게 두 번 보이면 넘어감, 소리가 아예 안 나면 예전 시간만큼, 그래도 안 끝나면 넉넉한 상한에서 */
+  const t0=Date.now(),mute=Math.min(30000,2500+t.length*90),cap=Math.min(180000,5000+t.length*(ko?350:180));
+  ss.cancel();ss.speak(u);iv=setInterval(()=>{const e=Date.now()-t0;if(ss.speaking)began=true;idle=ss.speaking||ss.pending?0:idle+1;if(e>=cap||(began?idle>=2:e>=mute))end(true)},400)}catch(e){done(false)}})}
 function stopVoice(){try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}if(paused)setPause(false);try{myPlay&&myPlay.stop()}catch(e){}myPlay=null;speakSeq++;try{if(src){src.onended=null;src.stop()}}catch(e){}src=null}
 function splitVoice(v){if(v.length>220){const ss=v.match(/[^.!?。]+[.!?。]*\s*/g)||[v];const out=[];let cur="";for(const x of ss){if((cur+x).length>(out.length?400:120)&&cur){out.push(cur.trim());cur=""}cur+=x}if(cur.trim())out.push(cur.trim());return out}
   const m=v.match(/^(.{12,}?[.!?])\s+(\S[\s\S]{8,})$/);return m?[m[1],m[2]]:[v]}
