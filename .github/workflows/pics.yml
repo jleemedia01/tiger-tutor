@@ -1,0 +1,22 @@
+name: pics
+# pics/job.json을 바꿔 올리면 그림을 만들고, 잠근 파일로만 남김(저장소에는 넣지 않음).
+on:
+  push:
+    branches: [claude/project-thread-lxcfjd]
+    paths: [pics/job.json]
+permissions:
+  contents: read
+jobs:
+  pics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node pics/run.mjs
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      - run: tar cf out.tar out && openssl smime -encrypt -binary -aes-256-cbc -in out.tar -out out.enc -outform DER pics/pub.pem
+      - uses: actions/upload-artifact@v4
+        with: { name: out, path: out.enc, retention-days: 1 }
